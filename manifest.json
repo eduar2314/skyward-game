@@ -1,0 +1,18 @@
+{
+  "name": "SKYWARD — Infinite Vertical Climb",
+  "short_name": "SKYWARD",
+  "description": "Climb from Earth's Core to Deep Space with friends in Live Online Multiplayer.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#52BCF5",
+  "theme_color": "#F5C23B",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

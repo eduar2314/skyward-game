@@ -1,0 +1,2449 @@
+import { PALETTE, WORLD, getSectorForMeters } from './palette.js';
+import { createTowerLevel } from './level.js';
+import { SoundFX } from './audio.js';
+
+export class NightHawkGame {
+  constructor(rankingStore, onHudUpdate, onStateChange, cosmeticsStore = null, multiplayerClient = null) {
+    this.ranking = rankingStore;
+    this.cosmetics = cosmeticsStore;
+    this.multiplayer = multiplayerClient;
+    this.onHudUpdate = onHudUpdate || (() => {});
+    this.onStateChange = onStateChange || (() => {});
+    this.sfx = new SoundFX();
+
+    // Física estilo Mario Bros (ágil y precisa)
+    this.physics = {
+      gravity: 1650,
+      maxFallSpeed: 1080,
+      accelGround: 2600,
+      accelAir: 1850,
+      frictionGround: 2200,
+      frictionAir: 350,
+      maxSpeed: 335,
+      jumpVelocity: -665,
+      wallJumpVy: -625,
+      wallJumpVx: 330,
+      wallSlideMaxVy: 220,
+      bounceVelocity: -985,
+      stompVelocity: -700,
+      coyoteMax: 0.11,
+      jumpBufferMax: 0.12
+    };
+
+    this.keys = {
+      left: false,
+      right: false,
+      down: false,
+      up: false,
+      turbo: false,
+      jump: false,
+      jumpJustPressed: false
+    };
+
+    this.state = 'title';
+    this.nightModeOverride = false;
+    this.nightFactor = 0;
+    this.flyMode = false;
+    this.usedFlyThisRun = false;
+    this.resetWorld(true);
+  }
+
+  toggleFlyMode() {
+    this.flyMode = !this.flyMode;
+    if (this.flyMode) {
+      this.usedFlyThisRun = true;
+      this.player.grounded = false;
+      this.player.onPlatform = null;
+      this.player.crouching = false;
+      this.player.h = this.player.standH;
+      this.player.stunTimer = 0;
+      this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 18, '🪽 MODO VOLAR (TEST)', PALETTE.sparkCyan);
+    } else {
+      this.player.fallPeakY = this.player.y;
+      this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 18, 'MODO NORMAL', PALETTE.goldDeep);
+    }
+    this.emitHud();
+    return this.flyMode;
+  }
+
+  toggleNightMode() {
+    this.nightModeOverride = !this.nightModeOverride;
+    return this.nightModeOverride;
+  }
+
+  resetWorld(keepTitle = false) {
+    if (this.maxMeters >= 5 && !this.usedFlyThisRun) {
+      this.commitCurrentScore();
+    }
+
+    this.level = createTowerLevel();
+    this.time = 0;
+    this.runTime = 0;
+    this.falls = 0;
+    this.coresCollected = 0;
+    this.currentMeters = 0;
+    this.maxMeters = 0;
+    this.currentSectorId = 1;
+    this.nextMilestoneM = 500;
+    this.passedFriends = new Set();
+    this.usedFlyThisRun = this.flyMode;
+
+    this.milestoneBanner = null;
+    this.confetti = [];
+    this.projectiles = [];
+    this.fallingRocks = [];
+    // Bolas de fuego verticales al azar en el mundo de lava (0m-500m) — más frecuentes en 250m-500m (Solo Trampolines)!
+    this.fireballs = [];
+    this.fireballSpawnTimer = 2.4;
+
+    this.player = {
+      x: this.level.spawn.x,
+      y: this.level.spawn.y,
+      w: 34,
+      h: 44,
+      standH: 44,
+      crouchH: 24,
+      crouching: false,
+      crouchBlend: 0, // 0 = de pie, 1 = completamente agachado (animación fluida!)
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      grounded: false,
+      onPlatform: null,
+      wallDir: 0,
+      wallJumpsUsed: 0,
+      inWind: false,
+      springBoost: false,
+      sideWindDir: 0,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
+      stunTimer: 0,
+      invulnTimer: 0,
+      splatTimer: 0,
+      freezeTimer: 0,
+      stickyTimer: 0,
+      bubbleTimer: 0,
+      bubbleDir: 1,
+      confuseTimer: 0,
+      emote: null,
+      emoteTimer: 0,
+      fallPeakY: this.level.spawn.y,
+      scaleX: 1,
+      scaleY: 1,
+      runCycle: 0,
+      antennaAngle: 0,
+      antennaVel: 0
+    };
+
+    this.camera = {
+      y: -215,
+      shake: 0,
+      shakeX: 0,
+      shakeY: 0
+    };
+
+    this.particles = [];
+    this.popups = [];
+
+    if (!keepTitle) {
+      this.state = 'playing';
+      this.onStateChange(this.state);
+    }
+    this.emitHud();
+  }
+
+  commitCurrentScore() {
+    if (this.maxMeters < 5 || this.usedFlyThisRun) return null;
+    const payload = {
+      name: this.ranking.getPlayerName(),
+      meters: this.maxMeters,
+      stars: this.coresCollected,
+      falls: this.falls,
+      time: this.runTime,
+      skin: this.cosmetics ? this.cosmetics.getEquippedSkin().id : 'classic'
+    };
+    if (this.multiplayer) {
+      this.multiplayer.submitScore(payload);
+    }
+    return this.ranking.submitScore(payload);
+  }
+
+  triggerEmote(emoji) {
+    this.player.emote = emoji;
+    this.player.emoteTimer = 2.4;
+    if (this.multiplayer) {
+      this.multiplayer.sendEmote(emoji);
+    }
+  }
+
+  getTrailColor() {
+    if (!this.cosmetics) return PALETTE.cream;
+    const cols = this.cosmetics.getEquippedTrail().colors;
+    return cols[Math.floor(Math.random() * cols.length)] || PALETTE.cream;
+  }
+
+  start() {
+    this.sfx.ensureContext();
+    if (this.state === 'title') {
+      this.resetWorld(false);
+    } else if (this.state === 'paused') {
+      this.state = 'playing';
+      this.onStateChange(this.state);
+    }
+  }
+
+  togglePause() {
+    if (this.state === 'playing') {
+      this.commitCurrentScore();
+      this.state = 'paused';
+      this.onStateChange(this.state);
+    } else if (this.state === 'paused') {
+      this.state = 'playing';
+      this.onStateChange(this.state);
+    }
+  }
+
+  setInput(action, pressed) {
+    if (action === 'jump') {
+      if (pressed && !this.keys.jump) {
+        this.keys.jumpJustPressed = true;
+      }
+      this.keys.jump = pressed;
+    } else if (action === 'left' || action === 'right' || action === 'down' || action === 'up' || action === 'turbo') {
+      this.keys[action] = pressed;
+    }
+  }
+
+  spawnParticles(x, y, count, opts = {}) {
+    const color = opts.color || PALETTE.steelBright;
+    const speedMin = opts.speedMin ?? 40;
+    const speedMax = opts.speedMax ?? 190;
+    const lifeMin = opts.lifeMin ?? 0.22;
+    const lifeMax = opts.lifeMax ?? 0.55;
+    const sizeMin = opts.sizeMin ?? 2.5;
+    const sizeMax = opts.sizeMax ?? 6;
+    const gravity = opts.gravity ?? 420;
+    const angleMin = opts.angleMin ?? 0;
+    const angleMax = opts.angleMax ?? Math.PI * 2;
+
+    for (let i = 0; i < count; i++) {
+      const ang = angleMin + Math.random() * (angleMax - angleMin);
+      const spd = speedMin + Math.random() * (speedMax - speedMin);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: sizeMin + Math.random() * (sizeMax - sizeMin),
+        color,
+        life: lifeMin + Math.random() * (lifeMax - lifeMin),
+        maxLife: lifeMax,
+        gravity
+      });
+    }
+  }
+
+  spawnConfettiBurst(count = 95) {
+    const colors = [
+      PALETTE.goldBright,
+      PALETTE.heroGreen,
+      PALETTE.roofRed,
+      PALETTE.sparkCyan,
+      '#FF9E4F',
+      '#FFFFFF'
+    ];
+    for (let i = 0; i < count; i++) {
+      const angle = -Math.PI * 0.92 + Math.random() * Math.PI * 0.84;
+      const speed = 180 + Math.random() * 460;
+      this.confetti.push({
+        x: WORLD.width / 2 + (Math.random() - 0.5) * 300,
+        y: 260 + (Math.random() - 0.5) * 60,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 140,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 14,
+        w: 7 + Math.random() * 6,
+        h: 4 + Math.random() * 5,
+        color: colors[i % colors.length],
+        life: 2.0 + Math.random() * 1.3,
+        maxLife: 3.3
+      });
+    }
+  }
+
+  triggerMilestoneCelebration({ title, subtitle, badge, accent }) {
+    this.milestoneBanner = {
+      title,
+      subtitle,
+      badge,
+      accent: accent || PALETTE.goldMain,
+      timer: 3.5,
+      duration: 3.5,
+      huge: true
+    };
+    this.spawnConfettiBurst(100);
+    this.triggerShake(8);
+    this.sfx.milestone();
+  }
+
+  spawnPopup(x, y, text, color = PALETTE.neon) {
+    this.popups.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.35,
+      maxLife: 1.35
+    });
+  }
+
+  triggerShake(intensity) {
+    this.camera.shake = Math.max(this.camera.shake, intensity);
+  }
+
+  update(dt) {
+    const step = Math.min(dt, 0.033);
+    this.time += step;
+
+    // Transición suave de oscuridad nocturna incluso en pausa/menú si el jugador pulsa el botón Noche
+    const curSec = getSectorForMeters(this.currentMeters);
+    const targetNightNow = this.nightModeOverride ? Math.max(0.66, curSec.night || 0) : (curSec.night || 0);
+    this.nightFactor += (targetNightNow - this.nightFactor) * Math.min(1, step * 3.5);
+
+    if (this.player.emoteTimer > 0) {
+      this.player.emoteTimer = Math.max(0, this.player.emoteTimer - step);
+      if (this.player.emoteTimer <= 0) this.player.emote = null;
+    }
+
+    // Sincronizar multijugador en vivo incluso si estás esperando o pausado!
+    if (this.multiplayer) {
+      const p = this.player;
+      this.multiplayer.tick(step, this.state === 'playing' ? {
+        name: this.ranking.getPlayerName(),
+        skin: this.cosmetics ? this.cosmetics.getEquippedSkin().id : 'classic',
+        trail: this.cosmetics ? this.cosmetics.getEquippedTrail().id : 'classic',
+        x: p.x,
+        y: p.y,
+        vx: p.vx,
+        vy: p.vy,
+        facing: p.facing,
+        crouching: p.crouching,
+        crouchBlend: p.crouchBlend,
+        grounded: p.grounded,
+        flyMode: this.flyMode,
+        freeze: p.freezeTimer > 0,
+        sticky: p.stickyTimer > 0,
+        bubble: p.bubbleTimer > 0,
+        confuse: p.confuseTimer > 0,
+        meters: this.currentMeters,
+        maxMeters: this.maxMeters
+      } : null);
+    }
+
+    if (this.state !== 'playing') {
+      this.updateParticles(step);
+      this.updateConfetti(step);
+      this.updatePopups(step);
+      this.keys.jumpJustPressed = false;
+      return;
+    }
+
+    this.runTime += step;
+
+    // 1. Generar torre infinita por delante del jugador
+    this.level.ensureGeneratedUpTo(this.player.y - 2600);
+
+    // 2. Actualizar plataformas, enemigos, trampas y proyectiles
+    this.updatePlatforms(step);
+    this.updateDrones(step);
+    this.updateHoppers(step);
+    this.updateSpikies(step);
+    this.updateBats(step);
+    this.updateGhosts(step);
+    this.updateJellies(step);
+    this.updateBombers(step);
+    this.updateTurrets(step);
+    this.updateProjectiles(step);
+    this.updateRockSpawners(step);
+    this.updateFallingRocks(step);
+    this.updateFireballs(step);
+    this.updateSaws(step);
+    this.updateThwomps(step);
+    this.updatePendulums(step);
+    this.updateBumpers(step);
+    this.updateLasers();
+    this.updateLightnings();
+
+    // 3. Actualizar jugador
+    this.updatePlayer(step);
+
+    // 4. Coleccionables
+    this.checkCores(step);
+
+    // 5. Efectos visuales y cámara
+    this.updateParticles(step);
+    this.updateConfetti(step);
+    this.updatePopups(step);
+    if (this.milestoneBanner) {
+      this.milestoneBanner.timer -= step;
+      if (this.milestoneBanner.timer <= 0) {
+        this.milestoneBanner = null;
+      }
+    }
+    this.updateCamera(step);
+
+    // 6. Altitud (pies = 0m exactos), anuncio central SOLO cada 500 metros + ranking
+    const feetY = this.player.y + this.player.h;
+    const meters = Math.max(0, Math.round(-feetY / WORLD.pixelsPerMeter));
+    this.currentMeters = meters;
+
+    if (meters > this.maxMeters) {
+      this.maxMeters = meters;
+
+      if (meters >= 5 && meters > this.ranking.getPlayerBest()) {
+        this.commitCurrentScore();
+      }
+
+      // Celebración central épica: cada 500m hasta 7000m (Transbordador, ISS, Luna, Hubble, Webb, Challenger, Constelaciones),
+      // y cada 1500m en el Espacio Profundo (7000m 3 Soles, 8500m Vía Láctea, 10000m Andrómeda...)
+      while (meters >= this.nextMilestoneM) {
+        const reachedM = this.nextMilestoneM;
+        const stepM = reachedM >= 7000 ? 1500 : 500;
+        this.nextMilestoneM += stepM;
+        const sec = getSectorForMeters(reachedM);
+
+        this.triggerMilestoneCelebration({
+          badge: `★ ¡ROMPIENDO RÉCORDS · ${reachedM} METROS! ★`,
+          title: sec.name,
+          subtitle: reachedM >= 7000
+            ? `¡Nueva maravilla cósmica! Próxima maravilla: ${reachedM + 1500}m`
+            : `¡Nuevo mundo desbloqueado! Próxima meta: ${reachedM + 500}m`,
+          accent: sec.accent
+        });
+      }
+
+      // Aviso discreto cuando superas el banderín de un amigo
+      const myName = this.ranking.getPlayerName().toLowerCase();
+      for (const entry of this.ranking.getTop(20)) {
+        const key = entry.name.toLowerCase();
+        if (key === myName) continue;
+        if (meters > entry.meters && !this.passedFriends.has(key)) {
+          this.passedFriends.add(key);
+          this.sfx.sectorUp();
+          this.spawnPopup(
+            this.player.x + this.player.w / 2,
+            this.player.y - 26,
+            `★ ¡SUPERASTE A ${entry.name.toUpperCase()} (${entry.meters}m)!`,
+            PALETTE.goldDeep
+          );
+        }
+      }
+    }
+
+    const sector = getSectorForMeters(meters);
+    if (sector.id !== this.currentSectorId) {
+      this.currentSectorId = sector.id;
+    }
+
+    // Transición suave de oscuridad nocturna (o modo noche activado manualmente)
+    const targetNight = this.nightModeOverride ? Math.max(0.66, sector.night || 0) : (sector.night || 0);
+    this.nightFactor += (targetNight - this.nightFactor) * Math.min(1, step * 2.8);
+
+    this.keys.jumpJustPressed = false;
+    this.emitHud();
+  }
+
+  updatePlatforms(dt) {
+    // Reloj global para bloques rítmicos alternantes ('blink': cada 2.3s alternan Grupo 0 y Grupo 1)
+    const blinkCycle = 4.6;
+    const blinkT = this.time % blinkCycle;
+    const activeBlinkGroup = blinkT < 2.3 ? 0 : 1;
+    const blinkTimeLeft = blinkT < 2.3 ? (2.3 - blinkT) : (blinkCycle - blinkT);
+
+    for (const p of this.level.platforms) {
+      const prevX = p.x;
+      const prevY = p.y;
+
+      if (p.type === 'moving') {
+        const offset = Math.sin(this.time * p.moveSpeed + p.movePhase) * p.moveRange;
+        if (p.moveAxis === 'x') {
+          p.x = p.baseX + offset;
+        } else {
+          p.y = p.baseY + offset;
+        }
+      }
+
+      p.vx = (p.x - prevX) / dt;
+      p.vy = (p.y - prevY) / dt;
+
+      if (p.type === 'blink') {
+        p.blinkSolid = (p.blinkGroup === activeBlinkGroup);
+        p.blinkWarn = p.blinkSolid && blinkTimeLeft < 0.55;
+      }
+
+      if (p.hasSpikes) {
+        const cyc = (this.time + p.spikePhase) % p.spikePeriod;
+        if (cyc < 0.95) {
+          p.spikeState = 'out';
+        } else if (cyc > p.spikePeriod - 0.65) {
+          p.spikeState = 'warn';
+        } else {
+          p.spikeState = 'hidden';
+        }
+      }
+
+      if (p.type === 'crumble') {
+        if (p.crumbleState === 'shaking') {
+          p.crumbleTimer -= dt;
+          if (p.crumbleTimer <= 0) {
+            p.crumbleState = 'gone';
+            p.crumbleTimer = 3.1;
+            this.sfx.crumble();
+            this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 14, {
+              color: PALETTE.stoneLight,
+              speedMin: 50,
+              speedMax: 180,
+              gravity: 600
+            });
+          }
+        } else if (p.crumbleState === 'gone') {
+          p.crumbleTimer -= dt;
+          if (p.crumbleTimer <= 0) {
+            p.crumbleState = 'solid';
+          }
+        }
+      }
+
+      if (p.type === 'bounce' && p.bounceAnim > 0) {
+        p.bounceAnim = Math.max(0, p.bounceAnim - dt * 4.5);
+      }
+
+      if (p.type === 'seesaw') {
+        const rider = (this.player.grounded && this.player.onPlatform === p) ? this.player : null;
+        if (rider) {
+          const offsetNorm = ((rider.x + rider.w / 2) - (p.x + p.w / 2)) / (p.w / 2);
+          p.tilt += Math.max(-1, Math.min(1, offsetNorm)) * 1.45 * dt;
+          p.tilt = Math.max(-0.42, Math.min(0.42, p.tilt));
+        } else {
+          p.tilt += (0 - p.tilt) * Math.min(1, dt * 4.5);
+        }
+      }
+    }
+  }
+
+  updateDrones(dt) {
+    for (const d of this.level.drones) {
+      if (!d.alive) {
+        d.respawnTimer -= dt;
+        if (d.respawnTimer <= 0) {
+          d.alive = true;
+          this.spawnParticles(d.x + d.w / 2, d.y + d.h / 2, 10, {
+            color: PALETTE.sparkCyan,
+            speedMin: 40,
+            speedMax: 140,
+            gravity: 0
+          });
+        }
+        continue;
+      }
+
+      const prevX = d.x;
+      d.x = d.baseX + Math.sin(this.time * (d.speed / Math.max(40, d.patrolRange)) + d.phase) * d.patrolRange - d.w / 2;
+      d.y = d.baseY + Math.sin(this.time * 4.2 + d.phase) * 5;
+      d.dir = d.x >= prevX ? 1 : -1;
+    }
+  }
+
+  updateHoppers(dt) {
+    for (const h of this.level.hoppers) {
+      if (!h.alive) {
+        h.respawnTimer -= dt;
+        if (h.respawnTimer <= 0) {
+          h.alive = true;
+          h.y = h.floorY - h.h;
+          h.vy = 0;
+          h.grounded = true;
+          this.spawnParticles(h.x + h.w / 2, h.y + h.h / 2, 10, {
+            color: PALETTE.goldBright,
+            speedMin: 40,
+            speedMax: 140,
+            gravity: 0
+          });
+        }
+        continue;
+      }
+
+      if (h.grounded) {
+        if (h.crouchTimer > 0) {
+          h.crouchTimer -= dt;
+          if (h.crouchTimer <= 0) {
+            h.vy = -440;
+            h.grounded = false;
+          }
+        } else {
+          h.x += h.vx * dt;
+          if (h.x <= h.minX) {
+            h.x = h.minX;
+            h.vx = Math.abs(h.vx);
+          } else if (h.x >= h.maxX) {
+            h.x = h.maxX;
+            h.vx = -Math.abs(h.vx);
+          }
+          h.jumpTimer -= dt;
+          if (h.jumpTimer <= 0) {
+            h.crouchTimer = 0.35;
+            h.jumpTimer = 1.65;
+          }
+        }
+      } else {
+        h.vy += 1200 * dt;
+        h.x += h.vx * 0.75 * dt;
+        h.x = Math.max(h.minX, Math.min(h.maxX, h.x));
+        h.y += h.vy * dt;
+        if (h.y + h.h >= h.floorY) {
+          h.y = h.floorY - h.h;
+          h.vy = 0;
+          h.grounded = true;
+        }
+      }
+    }
+  }
+
+  updateTurrets(dt) {
+    const camY = this.camera.y;
+    const px = this.player.x + this.player.w / 2;
+    const py = this.player.y + this.player.h / 2;
+
+    for (const t of this.level.turrets) {
+      if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 5);
+      if (Math.abs(t.y - camY) > 540) continue;
+
+      t.timer += dt;
+      if (t.timer >= t.period) {
+        t.timer -= t.period;
+        t.recoil = 1.0;
+        const dir = t.side === -1 ? 1 : -1;
+        const cx = t.x + t.w / 2;
+        const cy = t.y + t.h / 2;
+
+        let sx = t.side === -1 ? t.x + t.w + 4 : t.x - 4;
+        let sy = cy;
+        let vx = dir * 225;
+        let vy = 0;
+        let ay = 0;
+
+        if (t.variant === 'fan') {
+          // Cañón Abanico: 3 bolitas más lentas y pequeñas en abanico con huecos claros!
+          const angles = [-0.26, 0, 0.26];
+          const spd = 182;
+          for (const a of angles) {
+            this.projectiles.push({
+              x: sx,
+              y: sy,
+              vx: dir * Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              ay: 0,
+              variant: 'fan',
+              r: 9,
+              dir,
+              spin: 0,
+              trail: [],
+              life: 4.5
+            });
+          }
+          this.sfx.cannon();
+          this.spawnParticles(sx, sy, 10, {
+            color: '#FF9E4F',
+            speedMin: 40,
+            speedMax: 130,
+            gravity: 35,
+            lifeMin: 0.14,
+            lifeMax: 0.28
+          });
+          continue;
+        }
+
+        if (t.variant === 'diagonal') {
+          const spd = 238;
+          const ang = t.angle || -0.45;
+          sx = cx + dir * Math.cos(ang) * 22;
+          sy = cy + Math.sin(ang) * 22;
+          vx = dir * Math.cos(ang) * spd;
+          vy = Math.sin(ang) * spd;
+        } else if (t.variant === 'curve') {
+          const speedX = 215;
+          vx = dir * speedX;
+          const distX = Math.max(110, Math.min(540, Math.abs(px - sx)));
+          const flightT = distX / speedX;
+          const dy = Math.max(-240, Math.min(240, py - sy));
+          const curveSign = dy === 0 ? -1 : Math.sign(dy);
+          const initialOffsetVy = -curveSign * 75;
+          const rawAy = (2 * (dy - initialOffsetVy * flightT)) / (flightT * flightT);
+          ay = Math.max(-340, Math.min(340, rawAy));
+          vy = initialOffsetVy;
+        } else if (t.variant === 'freeze') {
+          vx = dir * 212;
+        } else if (t.variant === 'sticky') {
+          vx = dir * 208;
+        } else if (t.variant === 'bubble') {
+          vx = dir * 165;
+        } else if (t.variant === 'confuse') {
+          vx = dir * 205;
+        }
+
+        const pRadius = t.variant === 'bubble' ? 15 : (t.variant === 'freeze' || t.variant === 'sticky' ? 13 : 12);
+        this.projectiles.push({
+          x: sx,
+          y: sy,
+          vx,
+          vy,
+          ay,
+          variant: t.variant || 'straight',
+          r: pRadius,
+          dir,
+          spin: 0,
+          bobPhase: Math.random() * Math.PI * 2,
+          trail: [],
+          life: 5.0
+        });
+        this.sfx.cannon();
+        const muzzleColor = {
+          curve: '#D6B8FF',
+          diagonal: PALETTE.sparkCyan,
+          freeze: '#98F5FF',
+          sticky: '#FFD24D',
+          bubble: '#FFB8F0',
+          confuse: '#C48CFF'
+        }[t.variant] || PALETTE.cream;
+        this.spawnParticles(sx, sy, 8, {
+          color: muzzleColor,
+          speedMin: 35,
+          speedMax: 120,
+          gravity: 40,
+          lifeMin: 0.15,
+          lifeMax: 0.3
+        });
+      }
+    }
+  }
+
+  updateProjectiles(dt) {
+    const minX = WORLD.wallThickness;
+    const maxX = WORLD.width - WORLD.wallThickness;
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const b = this.projectiles[i];
+      b.life -= dt;
+
+      // Guardar rastro breve para ver claramente la curva o diagonal
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 7) b.trail.shift();
+
+      if (b.ay) {
+        b.vy += b.ay * dt;
+        // Limitar velocidad vertical para que la curva siga siendo limpia y esquivable
+        b.vy = Math.max(-340, Math.min(340, b.vy));
+      }
+      if (b.variant === 'bubble') {
+        b.bobPhase = (b.bobPhase || 0) + dt * 5.2;
+        b.vy = Math.sin(b.bobPhase) * 48;
+      }
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.spin += dt * (b.variant === 'curve' ? 14 : 6) * b.dir;
+
+      const outBounds =
+        b.life <= 0 ||
+        b.x - b.r < minX ||
+        b.x + b.r > maxX ||
+        b.y > 40 ||
+        Math.abs(b.y - this.camera.y) > 950;
+
+      if (outBounds) {
+        this.spawnParticles(b.x, b.y, 6, {
+          color: b.variant === 'curve' ? '#C7A6FF' : PALETTE.goldBright,
+          speedMin: 40,
+          speedMax: 130,
+          gravity: 160,
+          lifeMin: 0.12,
+          lifeMax: 0.25
+        });
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  updateRockSpawners(dt) {
+    const camY = this.camera.y;
+    for (const rs of this.level.rockSpawners) {
+      if (Math.abs(rs.y - camY) > 640) continue;
+      rs.timer += dt;
+      if (rs.timer >= rs.period) {
+        rs.timer -= rs.period;
+        this.fallingRocks.push({
+          x: rs.x,
+          y: rs.y,
+          vy: 70,
+          r: 15,
+          rot: 0,
+          vRot: (Math.random() < 0.5 ? 1 : -1) * 4.5,
+          life: 3.2
+        });
+      }
+    }
+  }
+
+  updateFallingRocks(dt) {
+    for (let i = this.fallingRocks.length - 1; i >= 0; i--) {
+      const rk = this.fallingRocks[i];
+      rk.life -= dt;
+      rk.vy = Math.min(540, rk.vy + 760 * dt);
+      rk.y += rk.vy * dt;
+      rk.rot += rk.vRot * dt;
+      if (rk.life <= 0 || rk.y > 40) {
+        this.fallingRocks.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * Bolas de Fuego verticales al azar (temática de lava 0m–500m):
+   * - De 0m a 250m: cae una bola de fuego ocasional (~cada 4.6s) para dar ambiente volcánico.
+   * - De 250m a 500m (LLUVIA DE FUEGO · SOLO TRAMPOLINES): ¡caen al azar cada ~1.8s mientras saltas de trampolín en trampolín!
+   * - Cada bola muestra primero un aviso `🔥 !` arriba durante 0.95s antes de caer en vertical.
+   */
+  updateFireballs(dt) {
+    const sector = getSectorForMeters(this.currentMeters);
+    const inLavaWorld = sector.biome === 'core';
+    const inFireRain = Boolean(sector.isFireRain);
+
+    if (inLavaWorld && this.currentMeters >= 15) {
+      this.fireballSpawnTimer -= dt;
+      if (this.fireballSpawnTimer <= 0) {
+        const minX = WORLD.wallThickness + 68;
+        const maxX = WORLD.width - WORLD.wallThickness - 68;
+        // Posición X al azar (con ligera probabilidad de caer cerca del carril actual para dar emoción)
+        let fx = minX + Math.random() * (maxX - minX);
+        if (Math.random() < 0.35) {
+          fx = Math.max(minX, Math.min(maxX, this.player.x + this.player.w / 2 + (Math.random() - 0.5) * 260));
+        }
+
+        const r = inFireRain ? (26 + Math.random() * 8) : (28 + Math.random() * 6);
+        this.fireballs.push({
+          x: fx,
+          y: this.camera.y - 430,
+          vy: 0,
+          r,
+          state: 'warn', // 'warn' -> 'fall'
+          warnTimer: 0.95,
+          life: 4.5
+        });
+
+        this.fireballSpawnTimer = inFireRain
+          ? (1.55 + Math.random() * 0.75)
+          : (4.4 + Math.random() * 2.2);
+      }
+    }
+
+    for (let i = this.fireballs.length - 1; i >= 0; i--) {
+      const fb = this.fireballs[i];
+      if (fb.state === 'warn') {
+        fb.warnTimer -= dt;
+        // Mantener la alerta arriba siguiendo suavemente la cámara
+        fb.y = this.camera.y - 430;
+        if (fb.warnTimer <= 0) {
+          fb.state = 'fall';
+          fb.vy = 180;
+          this.sfx.fireball();
+        }
+      } else {
+        fb.life -= dt;
+        fb.vy = Math.min(520, fb.vy + 520 * dt);
+        fb.y += fb.vy * dt;
+
+        if (Math.random() < 0.45) {
+          this.spawnParticles(fb.x + (Math.random() - 0.5) * fb.r, fb.y - fb.r * 0.5, 1, {
+            color: Math.random() < 0.5 ? PALETTE.goldBright : PALETTE.lavaMain,
+            speedMin: 20,
+            speedMax: 80,
+            angleMin: -Math.PI * 0.8,
+            angleMax: -Math.PI * 0.2,
+            gravity: -60,
+            lifeMin: 0.16,
+            lifeMax: 0.32,
+            sizeMin: 3,
+            sizeMax: 6
+          });
+        }
+
+        if (fb.life <= 0 || fb.y > 60 || fb.y > this.camera.y + 620) {
+          this.fireballs.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  updateSaws(dt) {
+    for (const s of this.level.saws) {
+      s.x = s.cx + Math.sin(this.time * s.speed + s.phase) * s.range;
+      s.angle += dt * 8.5;
+    }
+  }
+
+  updateBumpers(dt) {
+    for (const bp of this.level.bumpers) {
+      if (bp.hitAnim > 0) bp.hitAnim = Math.max(0, bp.hitAnim - dt * 5);
+    }
+  }
+
+  updateLasers() {
+    for (const l of this.level.lasers) {
+      const cycle = (this.time + l.phase) % l.period;
+      if (cycle < l.activeDur) {
+        l.state = 'on';
+      } else if (cycle > l.period - l.warnDur) {
+        l.state = 'warn';
+      } else {
+        l.state = 'off';
+      }
+    }
+  }
+
+  updateLightnings() {
+    const camY = this.camera.y;
+    for (const lt of this.level.lightnings) {
+      const prev = lt.state;
+      const cyc = (this.time + lt.phase) % lt.period;
+      if (cyc < lt.strikeDur) {
+        lt.state = 'strike';
+      } else if (cyc > lt.period - lt.warnDur) {
+        lt.state = 'warn';
+      } else {
+        lt.state = 'idle';
+      }
+
+      // Al iniciar el relámpago cerca de la cámara: sonido eléctrico + chispas en el punto de impacto!
+      if (lt.state === 'strike' && prev !== 'strike' && Math.abs((lt.y + lt.h * 0.5) - camY) < 520) {
+        lt.boltSeed = Math.floor(Math.random() * 10000);
+        this.sfx.lightning();
+        this.triggerShake(4);
+        this.spawnParticles(lt.x, lt.y + lt.h, 12, {
+          color: PALETTE.goldBright,
+          speedMin: 60,
+          speedMax: 210,
+          angleMin: -Math.PI,
+          angleMax: 0,
+          lifeMin: 0.16,
+          lifeMax: 0.34
+        });
+        this.spawnParticles(lt.x, lt.y + lt.h, 6, {
+          color: PALETTE.sparkCyan,
+          speedMin: 50,
+          speedMax: 180,
+          angleMin: -Math.PI,
+          angleMax: 0,
+          lifeMin: 0.15,
+          lifeMax: 0.3
+        });
+      }
+    }
+  }
+
+  updatePlayer(dt) {
+    const p = this.player;
+    const ph = this.physics;
+
+    // === MODO VOLAR (SOLO TESTEO) ===
+    // Vuelo libre sin gravedad ni daño, con Shift para Turbo!
+    if (this.flyMode) {
+      const flySpeed = this.keys.turbo ? 3600 : 620;
+      const dx = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+      const dy = (this.keys.down ? 1 : 0) - ((this.keys.up || this.keys.jump) ? 1 : 0);
+
+      p.vx += (dx * flySpeed - p.vx) * Math.min(1, dt * 14);
+      p.vy += (dy * flySpeed - p.vy) * Math.min(1, dt * 14);
+      if (dx !== 0) p.facing = dx;
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      const minX = WORLD.wallThickness;
+      const maxX = WORLD.width - WORLD.wallThickness - p.w;
+      p.x = Math.max(minX, Math.min(maxX, p.x));
+      if (p.y + p.h > 0) {
+        p.y = -p.h;
+        p.vy = Math.min(0, p.vy);
+      }
+
+      p.grounded = false;
+      p.onPlatform = null;
+      p.crouching = false;
+      p.crouchBlend = 0;
+      p.freezeTimer = 0;
+      p.stickyTimer = 0;
+      p.bubbleTimer = 0;
+      p.confuseTimer = 0;
+      p.fallPeakY = p.y;
+      p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 12);
+      p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 12);
+
+      if (Math.random() < 0.45) {
+        this.spawnParticles(p.x + p.w / 2, p.y + p.h * 0.7, 1, {
+          color: this.keys.turbo ? PALETTE.goldBright : PALETTE.sparkCyan,
+          speedMin: 15,
+          speedMax: 70,
+          gravity: 40,
+          lifeMin: 0.16,
+          lifeMax: 0.34,
+          sizeMin: 3,
+          sizeMax: 5.5
+        });
+      }
+      return;
+    }
+
+    if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.splatTimer > 0) p.splatTimer = Math.max(0, p.splatTimer - dt);
+    if (p.freezeTimer > 0) p.freezeTimer = Math.max(0, p.freezeTimer - dt);
+    if (p.stickyTimer > 0) p.stickyTimer = Math.max(0, p.stickyTimer - dt);
+    if (p.confuseTimer > 0) p.confuseTimer = Math.max(0, p.confuseTimer - dt);
+
+    // === ESTADO ATRAPADO EN BURBUJA 🫧 ===
+    // Flota suavemente hacia arriba y de lado; pulsar Salto revienta la burbuja antes!
+    if (p.bubbleTimer > 0) {
+      p.bubbleTimer = Math.max(0, p.bubbleTimer - dt);
+      p.grounded = false;
+      p.onPlatform = null;
+      p.vx = p.bubbleDir * 82 + ((this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0)) * 55;
+      p.vy = -118 + Math.sin(this.time * 5.5) * 28;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const minX = WORLD.wallThickness;
+      const maxX = WORLD.width - WORLD.wallThickness - p.w;
+      if (p.x <= minX) { p.x = minX; p.bubbleDir = 1; }
+      if (p.x >= maxX) { p.x = maxX; p.bubbleDir = -1; }
+      p.fallPeakY = p.y;
+
+      if (this.keys.jumpJustPressed || p.bubbleTimer <= 0) {
+        p.bubbleTimer = 0;
+        p.vy = -340;
+        this.sfx.bubblePop();
+        this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 14, {
+          color: '#FFB8F0',
+          speedMin: 60,
+          speedMax: 180,
+          gravity: 40
+        });
+      }
+      this.checkSawCollisions();
+      this.checkLaserCollisions();
+      this.checkLightningCollisions();
+      this.checkPendulumCollisions();
+      return;
+    }
+
+    // Si está CONGELADO ❄️, pulsar salto ayuda a romper el hielo antes!
+    if (p.freezeTimer > 0 && this.keys.jumpJustPressed) {
+      p.freezeTimer = Math.max(0, p.freezeTimer - 0.34);
+      p.scaleX = 1.16;
+      p.scaleY = 0.88;
+      this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 6, {
+        color: '#A8F5FF',
+        speedMin: 40,
+        speedMax: 140
+      });
+      if (p.freezeTimer <= 0) {
+        this.sfx.bubblePop();
+        this.spawnPopup(p.x + p.w / 2, p.y - 12, '¡LIBRE!', '#6EEBFF');
+      }
+    }
+
+    if (p.grounded && p.onPlatform) {
+      const plat = p.onPlatform;
+      if ((plat.type === 'crumble' && plat.crumbleState === 'gone') || (plat.type === 'blink' && !plat.blinkSolid)) {
+        p.grounded = false;
+        p.onPlatform = null;
+      } else {
+        p.x += plat.vx * dt;
+        const surfY = this.getPlatformSurfaceY(plat, p.x + p.w / 2);
+        p.y = surfY - p.h;
+        if (plat.type === 'conveyor' && p.stunTimer <= 0) {
+          p.x += plat.beltSpeed * dt;
+        }
+      }
+    }
+
+    if (p.grounded) {
+      p.coyoteTimer = ph.coyoteMax;
+    } else {
+      p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+    }
+
+    if (this.keys.jumpJustPressed) {
+      p.jumpBufferTimer = ph.jumpBufferMax;
+    } else {
+      p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+    }
+
+    // Estado de agacharse (S / ↓ / Ctrl / C): funciona en suelo y también se encoge en el aire!
+    const wantCrouch = this.keys.down && p.stunTimer <= 0;
+    if (wantCrouch !== p.crouching) {
+      const feetY = p.y + p.h;
+      p.crouching = wantCrouch;
+      p.h = wantCrouch ? p.crouchH : p.standH;
+      p.y = feetY - p.h;
+      if (wantCrouch) {
+        p.scaleX = 1.28;
+        p.scaleY = 0.72;
+        if (p.grounded) {
+          this.sfx.crouch();
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h, 5, {
+            color: PALETTE.cream,
+            speedMin: 25,
+            speedMax: 85,
+            angleMin: -Math.PI,
+            angleMax: 0,
+            lifeMin: 0.14,
+            lifeMax: 0.26,
+            sizeMin: 2.5,
+            sizeMax: 4.5
+          });
+        }
+      } else {
+        p.scaleX = 0.86;
+        p.scaleY = 1.16;
+      }
+    }
+
+    // Mezcla suave de animación de agachado (0 -> 1 en ~0.11s)
+    const targetCrouchBlend = p.crouching ? 1 : 0;
+    p.crouchBlend += (targetCrouchBlend - p.crouchBlend) * Math.min(1, dt * 18);
+
+    const rawMoveDir = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+    const moveDir = (p.stunTimer > 0 || p.splatTimer > 0.14 || p.freezeTimer > 0)
+      ? 0
+      : (p.confuseTimer > 0 ? -rawMoveDir : rawMoveDir);
+
+    const onIce = p.grounded && p.onPlatform && p.onPlatform.type === 'ice';
+    const onSeesaw = p.grounded && p.onPlatform && p.onPlatform.type === 'seesaw';
+    const isSticky = p.stickyTimer > 0;
+
+    if (moveDir !== 0) {
+      let accel = p.grounded ? (p.crouching ? ph.accelGround * 0.45 : ph.accelGround) : ph.accelAir;
+      let maxSpd = p.crouching ? ph.maxSpeed * 0.36 : ph.maxSpeed;
+      if (onIce) {
+        accel *= 0.48;
+        maxSpd *= 1.08;
+      }
+      if (isSticky && p.grounded) {
+        accel *= 0.34;
+        maxSpd *= 0.28;
+      }
+      const reversing = Math.sign(p.vx) !== 0 && Math.sign(p.vx) !== moveDir;
+      p.vx += moveDir * accel * (reversing ? (onIce ? 1.15 : 1.55) : 1.0) * dt;
+      if (reversing && p.grounded && Math.abs(p.vx) > 150 && Math.random() < 0.45) {
+        this.spawnParticles(p.x + p.w / 2, p.y + p.h, 2, {
+          color: onIce ? '#B8F6FF' : PALETTE.cream,
+          speedMin: 20,
+          speedMax: 75,
+          angleMin: -Math.PI * 0.9,
+          angleMax: -Math.PI * 0.1,
+          lifeMin: 0.14,
+          lifeMax: 0.25,
+          sizeMin: 3,
+          sizeMax: 5
+        });
+      }
+      if (Math.abs(p.vx) > maxSpd && p.stunTimer <= 0 && p.sideWindDir === 0) {
+        if ((p.crouching || onIce) && Math.abs(p.vx) > maxSpd + 15) {
+          p.vx -= Math.sign(p.vx) * ph.frictionGround * (onIce ? 0.18 : 0.65) * dt;
+        } else {
+          p.vx = Math.sign(p.vx) * maxSpd;
+        }
+      }
+      p.facing = moveDir;
+    } else {
+      let fric = p.grounded ? (p.crouching ? ph.frictionGround * 0.72 : ph.frictionGround) : ph.frictionAir;
+      if (p.freezeTimer > 0 && p.grounded) fric = ph.frictionGround * 0.16;
+      else if (onIce) fric = ph.frictionGround * (p.crouching ? 0.38 : 0.16);
+      else if (isSticky && p.grounded) fric = ph.frictionGround * 2.4;
+      else if (onSeesaw && Math.abs(p.onPlatform.tilt) > 0.05) {
+        // En el balancín inclinado pierdes agarre para resbalar realmente hacia el borde bajo!
+        fric *= Math.max(0.05, 1 - Math.abs(p.onPlatform.tilt) * 2.5);
+      }
+
+      if (Math.abs(p.vx) <= fric * dt) {
+        p.vx = 0;
+      } else {
+        p.vx -= Math.sign(p.vx) * fric * dt;
+      }
+    }
+
+    // Deslizamiento real por gravedad sobre plataforma Balancín (seesaw ⚖️)
+    if (onSeesaw && !isSticky) {
+      p.vx += Math.sin(p.onPlatform.tilt) * 1150 * dt;
+      const maxSlide = ph.maxSpeed * 1.15;
+      if (Math.abs(p.vx) > maxSlide) p.vx = Math.sign(p.vx) * maxSlide;
+    }
+
+    // Ráfaga de VIENTO LATERAL (agacharse o estar pegado con miel reduce el empuje del viento!)
+    p.sideWindDir = 0;
+    for (const sw of this.level.sideWinds) {
+      if (p.y + p.h > sw.y && p.y < sw.y + sw.h) {
+        p.sideWindDir = sw.dir;
+        const pushFactor = (isSticky && p.grounded) ? 0.08 : (p.grounded ? (p.crouching ? 0.22 : 0.52) : 1.0);
+        p.vx += sw.dir * sw.force * pushFactor * dt;
+        const cap = ph.maxSpeed + 160;
+        if (Math.abs(p.vx) > cap) p.vx = Math.sign(p.vx) * cap;
+        break;
+      }
+    }
+
+    if (p.jumpBufferTimer > 0 && p.stunTimer <= 0 && p.freezeTimer <= 0) {
+      if (p.coyoteTimer > 0) {
+        if (p.crouching) {
+          const feetY = p.y + p.h;
+          p.crouching = false;
+          p.h = p.standH;
+          p.y = feetY - p.h;
+        }
+        // Si está pegado con miel/slime 🍯, solo da un saltito pegajoso bajito (y acorta un poco el efecto!)
+        if (isSticky) {
+          p.vy = ph.jumpVelocity * 0.36;
+          p.stickyTimer = Math.max(0, p.stickyTimer - 0.35);
+          this.sfx.sticky();
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h, 6, {
+            color: '#FFD24D',
+            speedMin: 20,
+            speedMax: 85,
+            angleMin: -Math.PI * 0.9,
+            angleMax: -Math.PI * 0.1
+          });
+        } else {
+          p.vy = ph.jumpVelocity;
+          this.sfx.jump();
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h, 8, {
+            color: this.getTrailColor(),
+            speedMin: 30,
+            speedMax: 120,
+            angleMin: -Math.PI * 0.9,
+            angleMax: -Math.PI * 0.1,
+            lifeMin: 0.16,
+            lifeMax: 0.34
+          });
+        }
+        p.grounded = false;
+        p.onPlatform = null;
+        p.coyoteTimer = 0;
+        p.jumpBufferTimer = 0;
+        p.splatTimer = 0;
+        p.scaleX = 0.78;
+        p.scaleY = 1.28;
+      } else if (p.wallDir !== 0 && p.wallJumpsUsed < 1) {
+        // Máximo 1 salto de muro por vuelo (evita escalar infinitamente por la pared!)
+        p.wallJumpsUsed += 1;
+        p.vy = ph.wallJumpVy;
+        p.vx = -p.wallDir * ph.wallJumpVx;
+        p.facing = -p.wallDir;
+        p.jumpBufferTimer = 0;
+        p.scaleX = 0.76;
+        p.scaleY = 1.26;
+        this.sfx.wallJump();
+        this.spawnParticles(p.wallDir === -1 ? p.x : p.x + p.w, p.y + p.h * 0.5, 9, {
+          color: PALETTE.goldBright,
+          speedMin: 60,
+          speedMax: 180,
+          lifeMin: 0.16,
+          lifeMax: 0.32
+        });
+      }
+    }
+
+    if (!this.keys.jump && p.vy < -220 && p.stunTimer <= 0 && !p.inWind && !p.springBoost) {
+      p.vy *= Math.pow(0.28, dt * 8);
+    }
+    if (p.vy >= 0) p.springBoost = false;
+
+    // Corrientes ascendentes / géiseres
+    p.inWind = false;
+    for (const w of this.level.winds) {
+      const inside =
+        p.x + p.w > w.x + 4 &&
+        p.x < w.x + w.w - 4 &&
+        p.y + p.h > w.y &&
+        p.y < w.y + w.h;
+
+      if (inside) {
+        p.inWind = true;
+        p.wallJumpsUsed = 0;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.vy -= w.force * dt;
+        if (p.vy < -470) p.vy = -470;
+        p.fallPeakY = Math.max(p.fallPeakY, p.y - 40);
+        if (Math.random() < 0.25) {
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h, 1, {
+            color: PALETTE.white,
+            speedMin: 20,
+            speedMax: 60,
+            angleMin: -Math.PI * 0.65,
+            angleMax: -Math.PI * 0.35,
+            gravity: -140,
+            lifeMin: 0.2,
+            lifeMax: 0.35
+          });
+        }
+        break;
+      }
+    }
+
+    // Vórtices / Imanes aéreos 🌀 (atraen suavemente al jugador cuando salta cerca!)
+    this.applyVortexForces(dt);
+
+    // Gravedad (mantener ↓ en el aire permite bajar ligeramente más rápido!)
+    const fastFallMult = (!p.grounded && this.keys.down && p.vy > 0 && !p.inWind) ? 1.45 : 1.0;
+    p.vy += ph.gravity * fastFallMult * dt;
+    if (p.vy > ph.maxFallSpeed) p.vy = ph.maxFallSpeed;
+
+    if (p.grounded || p.vy <= 0) {
+      p.fallPeakY = p.y;
+    }
+
+    p.x += p.vx * dt;
+    p.wallDir = 0;
+    const minX = WORLD.wallThickness;
+    const maxX = WORLD.width - WORLD.wallThickness - p.w;
+
+    if (p.x <= minX) {
+      p.x = minX;
+      if (p.vx < 0) p.vx = 0;
+      if (!p.grounded) p.wallDir = -1;
+    } else if (p.x >= maxX) {
+      p.x = maxX;
+      if (p.vx > 0) p.vx = 0;
+      if (!p.grounded) p.wallDir = 1;
+    }
+
+    if (p.wallDir !== 0 && p.vy > ph.wallSlideMaxVy && p.stunTimer <= 0) {
+      const pushingWall = (p.wallDir === -1 && this.keys.left) || (p.wallDir === 1 && this.keys.right);
+      if (pushingWall) {
+        p.vy = ph.wallSlideMaxVy;
+        p.fallPeakY = Math.max(p.fallPeakY, p.y - 60);
+        if (Math.random() < 0.35) {
+          this.spawnParticles(p.wallDir === -1 ? p.x : p.x + p.w, p.y + p.h * 0.4, 1, {
+            color: PALETTE.goldBright,
+            speedMin: 15,
+            speedMax: 60,
+            lifeMin: 0.12,
+            lifeMax: 0.25,
+            sizeMin: 2.5,
+            sizeMax: 4
+          });
+        }
+      }
+    }
+
+    const prevBottom = p.y + p.h;
+    p.y += p.vy * dt;
+    const newBottom = p.y + p.h;
+    const pcx = p.x + p.w / 2;
+
+    let landedPlat = null;
+    let landedSurfY = 0;
+    if (p.vy >= 0) {
+      for (const plat of this.level.platforms) {
+        if (plat.type === 'crumble' && plat.crumbleState === 'gone') continue;
+        if (plat.type === 'blink' && !plat.blinkSolid) continue;
+
+        let overlapX;
+        if (plat.type === 'seesaw') {
+          const cx = plat.x + plat.w / 2;
+          const halfSpan = (plat.w / 2) * Math.cos(plat.tilt || 0);
+          overlapX = (p.x + p.w - 6) > (cx - halfSpan) && (p.x + 6) < (cx + halfSpan);
+        } else {
+          overlapX = (p.x + p.w - 4) > plat.x && (p.x + 4) < (plat.x + plat.w);
+        }
+        if (!overlapX) continue;
+
+        const surfY = this.getPlatformSurfaceY(plat, pcx);
+        const prevPlatTop = surfY - plat.vy * dt;
+        const ridingThisSeesaw = p.grounded && p.onPlatform === plat && plat.type === 'seesaw';
+        const crossedTop = ridingThisSeesaw
+          ? (newBottom >= surfY - 14 && prevBottom <= surfY + 24)
+          : (prevBottom <= prevPlatTop + 12 && newBottom >= surfY);
+
+        if (crossedTop) {
+          if (!landedPlat || surfY < landedSurfY) {
+            landedPlat = plat;
+            landedSurfY = surfY;
+          }
+        }
+      }
+    }
+
+    if (landedPlat) {
+      const wasAirborne = !p.grounded;
+      const fallPixels = p.y - p.fallPeakY;
+
+      p.y = landedSurfY - p.h;
+      p.vy = 0;
+      p.grounded = true;
+      p.wallJumpsUsed = 0;
+      p.onPlatform = landedPlat;
+
+      if (landedPlat.type === 'bounce') {
+        p.vy = ph.bounceVelocity;
+        p.springBoost = true;
+        p.grounded = false;
+        p.wallJumpsUsed = 0;
+        p.onPlatform = null;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.68;
+        p.scaleY = 1.42;
+        landedPlat.bounceAnim = 1.0;
+        this.sfx.bounce();
+        this.triggerShake(6);
+        this.spawnParticles(p.x + p.w / 2, landedPlat.y, 16, {
+          color: PALETTE.goldBright,
+          speedMin: 80,
+          speedMax: 260,
+          angleMin: -Math.PI,
+          angleMax: 0,
+          lifeMin: 0.2,
+          lifeMax: 0.45
+        });
+      } else {
+        if (landedPlat.type === 'crumble' && landedPlat.crumbleState === 'solid') {
+          landedPlat.crumbleState = 'shaking';
+          landedPlat.crumbleTimer = 0.6;
+        }
+
+        if (wasAirborne) {
+          if (fallPixels >= 240) {
+            const dropM = Math.round(fallPixels / WORLD.pixelsPerMeter);
+            this.falls += 1;
+            p.splatTimer = Math.min(0.45, 0.16 + dropM * 0.0025);
+            p.scaleX = 1.38;
+            p.scaleY = 0.62;
+            this.sfx.land(true);
+            this.triggerShake(Math.min(14, 5 + dropM * 0.08));
+            this.spawnParticles(p.x + p.w / 2, p.y + p.h, 16, {
+              color: PALETTE.cream,
+              speedMin: 60,
+              speedMax: 220,
+              angleMin: -Math.PI,
+              angleMax: 0,
+              lifeMin: 0.22,
+              lifeMax: 0.48
+            });
+            const msg = landedPlat.y === 0 && dropM >= 45
+              ? `¡HASTA EL NÚCLEO! -${dropM}m`
+              : `¡UPS! -${dropM}m`;
+            this.spawnPopup(p.x + p.w / 2, p.y - 12, msg, PALETTE.roofRed);
+          } else {
+            p.scaleX = 1.18;
+            p.scaleY = 0.84;
+            this.sfx.land(false);
+            this.spawnParticles(p.x + p.w / 2, p.y + p.h, 4, {
+              color: PALETTE.cream,
+              speedMin: 20,
+              speedMax: 80,
+              angleMin: -Math.PI,
+              angleMax: 0,
+              lifeMin: 0.12,
+              lifeMax: 0.22,
+              sizeMin: 2.5,
+              sizeMax: 4
+            });
+          }
+        }
+      }
+    } else {
+      p.grounded = false;
+      p.onPlatform = null;
+    }
+
+    // Colisiones con todas las trampas, enemigos y bumpers
+    this.checkBumperCollisions();
+    this.checkSpikeCollisions();
+    this.checkDroneCollisions();
+    this.checkHopperCollisions();
+    this.checkSpikyCollisions();
+    this.checkBatCollisions();
+    this.checkGhostCollisions();
+    this.checkJellyCollisions();
+    this.checkBomberCollisions();
+    this.checkProjectileCollisions();
+    this.checkFallingRockCollisions();
+    this.checkFireballCollisions();
+    this.checkOrbiterCollisions();
+    this.checkSawCollisions();
+    this.checkThwompCollisions();
+    this.checkPendulumCollisions();
+    this.checkLaserCollisions();
+    this.checkLightningCollisions();
+
+    p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 14);
+    p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 14);
+
+    if (p.grounded && Math.abs(p.vx) > 20) {
+      p.runCycle += dt * (Math.abs(p.vx) / 26);
+      // Estela cosmética sutil al correr si equipó una estela especial!
+      if (this.cosmetics && this.cosmetics.getEquippedTrail().id !== 'classic' && Math.random() < 0.28) {
+        this.spawnParticles(p.x + p.w / 2 - p.facing * 8, p.y + p.h - 4, 1, {
+          color: this.getTrailColor(),
+          speedMin: 12,
+          speedMax: 45,
+          gravity: 50,
+          lifeMin: 0.18,
+          lifeMax: 0.32,
+          sizeMin: 3,
+          sizeMax: 5
+        });
+      }
+    } else if (p.grounded) {
+      p.runCycle = 0;
+    } else if (!p.grounded && this.cosmetics && this.cosmetics.getEquippedTrail().id !== 'classic' && Math.random() < 0.34) {
+      this.spawnParticles(p.x + p.w / 2, p.y + p.h - 6, 1, {
+        color: this.getTrailColor(),
+        speedMin: 10,
+        speedMax: 42,
+        gravity: 30,
+        lifeMin: 0.2,
+        lifeMax: 0.38,
+        sizeMin: 3,
+        sizeMax: 5.5
+      });
+    }
+
+    const targetAnt = -p.vx * 0.0014;
+    p.antennaVel += (targetAnt - p.antennaAngle) * 120 * dt;
+    p.antennaVel *= Math.pow(0.08, dt);
+    p.antennaAngle += p.antennaVel * dt;
+  }
+
+  getPlatformSurfaceY(plat, centerX) {
+    if (plat.type !== 'seesaw' || !plat.tilt) return plat.y;
+    const cx = plat.x + plat.w / 2;
+    const cy = plat.y + plat.h / 2;
+    const dx = Math.max(-plat.w / 2, Math.min(plat.w / 2, centerX - cx));
+    return cy + dx * Math.tan(plat.tilt) - (plat.h / 2) / Math.cos(plat.tilt);
+  }
+
+  checkBumperCollisions() {
+    const p = this.player;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    for (const bp of this.level.bumpers) {
+      if (bp.hitAnim > 0.6) continue;
+      const dx = pcx - bp.x;
+      const dy = pcy - bp.y;
+      const minDist = bp.r + 18;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= minDist * minDist) {
+        const dist = Math.max(1, Math.sqrt(d2));
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        // Rebote elástico 360° (si golpeas desde arriba te da un gran impulso vertical!)
+        p.vx = nx * 420;
+        p.vy = ny < 0.2 ? Math.min(-560, ny * 680) : ny * 420;
+        p.springBoost = true;
+        p.grounded = false;
+        p.wallJumpsUsed = 0;
+        p.onPlatform = null;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.72;
+        p.scaleY = 1.32;
+        bp.hitAnim = 1.0;
+
+        this.sfx.bumper();
+        this.triggerShake(5);
+        this.spawnParticles(bp.x, bp.y, 14, {
+          color: PALETTE.goldBright,
+          speedMin: 90,
+          speedMax: 240,
+          gravity: 160
+        });
+        this.spawnPopup(bp.x, bp.y - 24, '¡BOING!', PALETTE.goldDeep);
+        return;
+      }
+    }
+  }
+
+  checkOrbiterCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (const o of this.level.orbiters) {
+      for (let i = 0; i < o.count; i++) {
+        const ang = this.time * o.speed + o.phase + (i * Math.PI * 2) / o.count;
+        const ox = o.cx + Math.cos(ang) * o.radius;
+        const oy = o.cy + Math.sin(ang) * o.radius;
+
+        const closestX = Math.max(p.x + 4, Math.min(ox, p.x + p.w - 4));
+        const closestY = Math.max(p.y + 4, Math.min(oy, p.y + p.h - 4));
+        const dx = ox - closestX;
+        const dy = oy - closestY;
+        if (dx * dx + dy * dy <= (o.orbR - 1) * (o.orbR - 1)) {
+          const pushDir = (p.x + p.w / 2) < ox ? -1 : 1;
+          this.applyKnockback(pushDir * 310, -320, '¡ORBE!');
+          return;
+        }
+      }
+    }
+  }
+
+  checkFallingRockCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (let i = this.fallingRocks.length - 1; i >= 0; i--) {
+      const rk = this.fallingRocks[i];
+      const closestX = Math.max(p.x + 4, Math.min(rk.x, p.x + p.w - 4));
+      const closestY = Math.max(p.y + 4, Math.min(rk.y, p.y + p.h - 4));
+      const dx = rk.x - closestX;
+      const dy = rk.y - closestY;
+      if (dx * dx + dy * dy <= (rk.r - 2) * (rk.r - 2)) {
+        this.fallingRocks.splice(i, 1);
+        const pushDir = (p.x + p.w / 2) < rk.x ? -1 : 1;
+        this.applyKnockback(pushDir * 290, -240, '¡ROCA!');
+        return;
+      }
+    }
+  }
+
+  checkFireballCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (let i = this.fireballs.length - 1; i >= 0; i--) {
+      const fb = this.fireballs[i];
+      if (fb.state !== 'fall') continue;
+
+      const closestX = Math.max(p.x + 4, Math.min(fb.x, p.x + p.w - 4));
+      const closestY = Math.max(p.y + 4, Math.min(fb.y, p.y + p.h - 4));
+      const dx = fb.x - closestX;
+      const dy = fb.y - closestY;
+      // Radio ligeramente generoso a favor del jugador (r - 5) para que esquivar se sienta justo!
+      if (dx * dx + dy * dy <= (fb.r - 5) * (fb.r - 5)) {
+        const pushDir = (p.x + p.w / 2) < fb.x ? -1 : 1;
+        this.applyKnockback(pushDir * 330, -290, '🔥 ¡BOLA DE FUEGO!');
+        this.spawnParticles(fb.x, fb.y, 20, {
+          color: PALETTE.goldBright,
+          speedMin: 80,
+          speedMax: 260
+        });
+        return;
+      }
+    }
+  }
+
+  checkSpikeCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+    if (p.grounded && p.onPlatform && p.onPlatform.hasSpikes && p.onPlatform.spikeState === 'out') {
+      const plat = p.onPlatform;
+      const spikeL = plat.x + 18;
+      const spikeR = plat.x + plat.w - 18;
+      if (p.x + p.w > spikeL && p.x < spikeR) {
+        const pushDir = (p.x + p.w / 2) < (plat.x + plat.w / 2) ? -1 : 1;
+        this.applyKnockback(pushDir * 240, -370, '¡PÚAS!');
+      }
+    }
+  }
+
+  checkDroneCollisions() {
+    const p = this.player;
+    for (const d of this.level.drones) {
+      if (!d.alive) continue;
+
+      const hit =
+        p.x < d.x + d.w - 4 &&
+        p.x + p.w > d.x + 4 &&
+        p.y < d.y + d.h - 2 &&
+        p.y + p.h > d.y + 2;
+
+      if (!hit) continue;
+
+      const playerPrevBottom = p.y + p.h - p.vy * 0.02;
+      if (p.vy > 0 && playerPrevBottom <= d.y + d.h * 0.68) {
+        d.alive = false;
+        d.respawnTimer = 5.0;
+        p.vy = this.physics.stompVelocity;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.72;
+        p.scaleY = 1.32;
+        this.sfx.stomp();
+        this.triggerShake(7);
+        this.spawnParticles(d.x + d.w / 2, d.y + d.h / 2, 18, {
+          color: PALETTE.goldBright,
+          speedMin: 70,
+          speedMax: 240,
+          lifeMin: 0.2,
+          lifeMax: 0.45
+        });
+        this.spawnPopup(d.x + d.w / 2, d.y - 10, '¡REBOTE!', PALETTE.heroGreenDark);
+      } else if (p.invulnTimer <= 0) {
+        const pushDir = (p.x + p.w / 2) < (d.x + d.w / 2) ? -1 : 1;
+        this.applyKnockback(pushDir * 310, -340, '¡AUCH!');
+      }
+    }
+  }
+
+  checkHopperCollisions() {
+    const p = this.player;
+    for (const h of this.level.hoppers) {
+      if (!h.alive) continue;
+
+      const hit =
+        p.x + 3 < h.x + h.w - 3 &&
+        p.x + p.w - 3 > h.x + 3 &&
+        p.y + 3 < h.y + h.h &&
+        p.y + p.h > h.y + 2;
+
+      if (!hit) continue;
+
+      const playerPrevBottom = p.y + p.h - p.vy * 0.022;
+      if (p.vy > 0 && playerPrevBottom <= h.y + h.h * 0.65) {
+        h.alive = false;
+        h.respawnTimer = 5.5;
+        p.vy = this.physics.stompVelocity - 40;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.7;
+        p.scaleY = 1.35;
+        this.sfx.stomp();
+        this.triggerShake(7);
+        this.spawnParticles(h.x + h.w / 2, h.y + h.h / 2, 18, {
+          color: PALETTE.sparkCyan,
+          speedMin: 70,
+          speedMax: 230,
+          lifeMin: 0.2,
+          lifeMax: 0.45
+        });
+        this.spawnPopup(h.x + h.w / 2, h.y - 10, '¡SUPER REBOTE!', PALETTE.heroGreenDark);
+      } else if (p.invulnTimer <= 0) {
+        const pushDir = (p.x + p.w / 2) < (h.x + h.w / 2) ? -1 : 1;
+        this.applyKnockback(pushDir * 300, -330, '¡SLIME!');
+      }
+    }
+  }
+
+  checkProjectileCollisions() {
+    const p = this.player;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const b = this.projectiles[i];
+      const closestX = Math.max(p.x + 3, Math.min(b.x, p.x + p.w - 3));
+      const closestY = Math.max(p.y + 3, Math.min(b.y, p.y + p.h - 2));
+      const dx = b.x - closestX;
+      const dy = b.y - closestY;
+      if (dx * dx + dy * dy > b.r * b.r) continue;
+
+      const playerPrevBottom = p.y + p.h - p.vy * 0.02;
+      if (p.vy > 0 && playerPrevBottom <= b.y + 4) {
+        this.projectiles.splice(i, 1);
+        p.vy = this.physics.stompVelocity;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.74;
+        p.scaleY = 1.3;
+        this.sfx.stomp();
+        this.triggerShake(6);
+        this.spawnParticles(b.x, b.y, 14, {
+          color: PALETTE.goldBright,
+          speedMin: 60,
+          speedMax: 210
+        });
+        this.spawnPopup(b.x, b.y - 14, '¡BALA PISADA!', PALETTE.heroGreenDark);
+      } else if (p.invulnTimer <= 0) {
+        this.projectiles.splice(i, 1);
+        if (b.variant === 'freeze') {
+          p.freezeTimer = 1.85;
+          p.invulnTimer = 0.55;
+          p.vx *= 0.45;
+          this.sfx.freeze();
+          this.triggerShake(5);
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 16, {
+            color: '#98F5FF',
+            speedMin: 50,
+            speedMax: 180
+          });
+          this.spawnPopup(p.x + p.w / 2, p.y - 16, '❄️ ¡CONGELADO!', '#38B6FF');
+        } else if (b.variant === 'sticky') {
+          p.stickyTimer = 2.1;
+          p.invulnTimer = 0.55;
+          p.vx *= 0.25;
+          this.sfx.sticky();
+          this.triggerShake(4);
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h, 16, {
+            color: '#FFD24D',
+            speedMin: 40,
+            speedMax: 160
+          });
+          this.spawnPopup(p.x + p.w / 2, p.y - 16, '🍯 ¡PEGAJOSO!', '#D98218');
+        } else if (b.variant === 'bubble') {
+          p.bubbleTimer = 2.4;
+          p.bubbleDir = b.dir;
+          p.invulnTimer = 0.55;
+          p.grounded = false;
+          p.onPlatform = null;
+          this.sfx.bubblePop();
+          this.spawnPopup(p.x + p.w / 2, p.y - 18, '🫧 ¡BURBUJA! (SALTA)', '#D94BC8');
+        } else if (b.variant === 'confuse') {
+          p.confuseTimer = 2.6;
+          p.invulnTimer = 0.55;
+          this.sfx.confuse();
+          this.triggerShake(5);
+          this.spawnParticles(p.x + p.w / 2, p.y, 16, {
+            color: '#C48CFF',
+            speedMin: 50,
+            speedMax: 170
+          });
+          this.spawnPopup(p.x + p.w / 2, p.y - 16, '🧲 ¡CONTROLES INVERTIDOS!', '#8E48E8');
+        } else {
+          this.applyKnockback(b.dir * 320, -310, '¡CAÑONAZO!');
+        }
+      }
+    }
+  }
+
+  checkSawCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (const s of this.level.saws) {
+      const closestX = Math.max(p.x + 4, Math.min(s.x, p.x + p.w - 4));
+      const closestY = Math.max(p.y + 4, Math.min(s.y, p.y + p.h - 4));
+      const dx = s.x - closestX;
+      const dy = s.y - closestY;
+      if (dx * dx + dy * dy <= (s.r - 3) * (s.r - 3)) {
+        const pushDir = (p.x + p.w / 2) < s.x ? -1 : 1;
+        this.applyKnockback(pushDir * 330, -320, '¡SIERRA!');
+        return;
+      }
+    }
+  }
+
+  checkLaserCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (const l of this.level.lasers) {
+      if (l.state !== 'on') continue;
+
+      const hit =
+        p.x + 4 < l.x + l.w &&
+        p.x + p.w - 4 > l.x &&
+        p.y + 4 < l.y + l.h &&
+        p.y + p.h - 4 > l.y;
+
+      if (hit) {
+        const centerLaser = l.x + l.w / 2;
+        const pushDir = (p.x + p.w / 2) < centerLaser ? -1 : 1;
+        this.applyKnockback(pushDir * 290, -280, '¡RAYO PRISMA!');
+        return;
+      }
+    }
+  }
+
+  checkLightningCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (const lt of this.level.lightnings) {
+      if (lt.state !== 'strike') continue;
+
+      const hit =
+        p.x + 5 < lt.x + lt.w / 2 &&
+        p.x + p.w - 5 > lt.x - lt.w / 2 &&
+        p.y + 4 < lt.y + lt.h &&
+        p.y + p.h - 2 > lt.y + 18;
+
+      if (hit) {
+        const pushDir = (p.x + p.w / 2) < lt.x ? -1 : 1;
+        this.applyKnockback(pushDir * 310, -330, '⚡ ¡ELECTROCUTADO!');
+        this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 16, {
+          color: PALETTE.goldBright,
+          speedMin: 80,
+          speedMax: 240
+        });
+        return;
+      }
+    }
+  }
+
+  // =========================================================================
+  // ACTUALIZACIONES Y COLISIONES DE LAS 15 NUEVAS TRAMPAS Y ENEMIGOS
+  // =========================================================================
+
+  updateThwomps(dt) {
+    const p = this.player;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+    const camY = this.camera.y;
+
+    for (const th of this.level.thwomps) {
+      if (Math.abs(th.homeY - camY) > 760) continue;
+      th.shakeX = 0;
+
+      if (th.state === 'idle') {
+        const under = Math.abs(pcx - (th.x + th.w / 2)) < 76 && pcy > th.y && pcy < th.maxY + 115;
+        if (under && !this.flyMode) {
+          th.state = 'warn';
+          th.timer = 0.36;
+        }
+      } else if (th.state === 'warn') {
+        th.timer -= dt;
+        th.shakeX = (Math.random() - 0.5) * 6;
+        if (th.timer <= 0) {
+          th.state = 'slam';
+          th.vy = 180;
+        }
+      } else if (th.state === 'slam') {
+        th.vy = Math.min(720, th.vy + 1850 * dt);
+        th.y += th.vy * dt;
+        if (th.y >= th.maxY) {
+          th.y = th.maxY;
+          th.vy = 0;
+          th.state = 'rest';
+          th.timer = 0.68;
+          this.sfx.thwomp();
+          this.triggerShake(5);
+          this.spawnParticles(th.x + th.w / 2, th.y + th.h, 12, {
+            color: PALETTE.stoneLight,
+            speedMin: 40,
+            speedMax: 160,
+            angleMin: -Math.PI,
+            angleMax: 0
+          });
+        }
+      } else if (th.state === 'rest') {
+        th.timer -= dt;
+        if (th.timer <= 0) {
+          th.state = 'rise';
+        }
+      } else if (th.state === 'rise') {
+        th.y -= 110 * dt;
+        if (th.y <= th.homeY) {
+          th.y = th.homeY;
+          th.state = 'idle';
+        }
+      }
+    }
+  }
+
+  checkThwompCollisions() {
+    const p = this.player;
+    for (const th of this.level.thwomps) {
+      const hit =
+        p.x + 3 < th.x + th.w - 3 &&
+        p.x + p.w - 3 > th.x + 3 &&
+        p.y + 3 < th.y + th.h &&
+        p.y + p.h > th.y;
+      if (!hit) continue;
+
+      const prevBottom = p.y + p.h - p.vy * 0.025;
+      // ¡Si caes encima del Bloque Pisón, puedes pararte sobre su cabeza plana como ascensor!
+      if (p.vy >= 0 && prevBottom <= th.y + 14) {
+        p.y = th.y - p.h;
+        p.vy = 0;
+        p.grounded = true;
+        p.fallPeakY = p.y;
+      } else if (p.invulnTimer <= 0) {
+        const pushDir = (p.x + p.w / 2) < (th.x + th.w / 2) ? -1 : 1;
+        this.applyKnockback(pushDir * 320, -280, '🗿 ¡APLASTADO!');
+        return;
+      }
+    }
+  }
+
+  updatePendulums(dt) {
+    for (const pn of this.level.pendulums) {
+      pn.angle = Math.sin(this.time * pn.speed + pn.phase) * pn.maxAngle;
+      pn.bobX = pn.anchorX + Math.sin(pn.angle) * pn.length;
+      pn.bobY = pn.anchorY + Math.cos(pn.angle) * pn.length;
+    }
+  }
+
+  checkPendulumCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (const pn of this.level.pendulums) {
+      const closestX = Math.max(p.x + 4, Math.min(pn.bobX, p.x + p.w - 4));
+      const closestY = Math.max(p.y + 4, Math.min(pn.bobY, p.y + p.h - 4));
+      const dx = pn.bobX - closestX;
+      const dy = pn.bobY - closestY;
+      if (dx * dx + dy * dy <= (pn.bobR - 2) * (pn.bobR - 2)) {
+        const pushDir = (p.x + p.w / 2) < pn.bobX ? -1 : 1;
+        this.applyKnockback(pushDir * 340, -310, '⛓️ ¡PÉNDULO!');
+        return;
+      }
+    }
+  }
+
+  applyVortexForces(dt) {
+    const p = this.player;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    for (const v of this.level.vortexes) {
+      const dx = v.x - pcx;
+      const dy = v.y - pcy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > v.radius * v.radius || d2 < 36) continue;
+      const d = Math.sqrt(d2);
+      const strength = (1 - d / v.radius) * v.force * (p.grounded ? 0.35 : 1.0);
+      p.vx += (dx / d) * strength * dt;
+      p.vy += (dy / d) * strength * 0.72 * dt;
+    }
+  }
+
+  updateSpikies(dt) {
+    for (const sp of this.level.spikies) {
+      sp.x += sp.vx * dt;
+      if (sp.x <= sp.minX) {
+        sp.x = sp.minX;
+        sp.vx = Math.abs(sp.vx);
+      } else if (sp.x >= sp.maxX) {
+        sp.x = sp.maxX;
+        sp.vx = -Math.abs(sp.vx);
+      }
+    }
+  }
+
+  checkSpikyCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (const sp of this.level.spikies) {
+      const hit =
+        p.x + 4 < sp.x + sp.w - 4 &&
+        p.x + p.w - 4 > sp.x + 4 &&
+        p.y + 4 < sp.y + sp.h &&
+        p.y + p.h > sp.y + 3;
+      if (hit) {
+        // El Erizo tiene púas arriba: ¡NO se puede pisar!
+        const pushDir = (p.x + p.w / 2) < (sp.x + sp.w / 2) ? -1 : 1;
+        this.applyKnockback(pushDir * 295, -360, '🦔 ¡PÚAS DE ERIZO!');
+        return;
+      }
+    }
+  }
+
+  updateBats(dt) {
+    const p = this.player;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    for (const b of this.level.bats) {
+      if (!b.alive) {
+        b.respawnTimer -= dt;
+        if (b.respawnTimer <= 0) {
+          b.alive = true;
+          b.x = b.homeX;
+          b.y = b.homeY;
+          b.state = 'hang';
+        }
+        continue;
+      }
+
+      if (b.state === 'hang') {
+        const dx = pcx - (b.x + b.w / 2);
+        const dy = pcy - b.y;
+        if (!this.flyMode && Math.abs(dx) < 220 && dy > 15 && dy < 180) {
+          b.state = 'alert';
+          b.timer = 0.32;
+          b.swoopDir = dx >= 0 ? 1 : -1;
+        }
+      } else if (b.state === 'alert') {
+        b.timer -= dt;
+        if (b.timer <= 0) {
+          b.state = 'swoop';
+          b.swoopT = 0;
+        }
+      } else if (b.state === 'swoop') {
+        b.swoopT += dt * 1.45;
+        b.x = b.homeX + b.swoopDir * b.swoopT * 165;
+        b.y = b.homeY + Math.sin(Math.min(Math.PI, b.swoopT * Math.PI)) * 105;
+        if (b.swoopT >= 1.0) {
+          b.state = 'return';
+        }
+      } else if (b.state === 'return') {
+        const dx = b.homeX - b.x;
+        const dy = b.homeY - b.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 6) {
+          b.x = b.homeX;
+          b.y = b.homeY;
+          b.state = 'hang';
+        } else {
+          b.x += (dx / dist) * 140 * dt;
+          b.y += (dy / dist) * 140 * dt;
+        }
+      }
+    }
+  }
+
+  checkBatCollisions() {
+    const p = this.player;
+    for (const b of this.level.bats) {
+      if (!b.alive) continue;
+      const hit =
+        p.x + 4 < b.x + b.w - 4 &&
+        p.x + p.w - 4 > b.x + 4 &&
+        p.y + 4 < b.y + b.h - 2 &&
+        p.y + p.h > b.y + 2;
+      if (!hit) continue;
+
+      const prevBottom = p.y + p.h - p.vy * 0.022;
+      if (p.vy > 0 && prevBottom <= b.y + b.h * 0.65) {
+        b.alive = false;
+        b.respawnTimer = 5.5;
+        p.vy = this.physics.stompVelocity;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.fallPeakY = p.y;
+        this.sfx.stomp();
+        this.triggerShake(6);
+        this.spawnPopup(b.x + b.w / 2, b.y - 10, '🦇 ¡REBOTE!', PALETTE.heroGreenDark);
+      } else if (p.invulnTimer <= 0) {
+        const pushDir = (p.x + p.w / 2) < (b.x + b.w / 2) ? -1 : 1;
+        this.applyKnockback(pushDir * 300, -320, '🦇 ¡PICADA!');
+      }
+    }
+  }
+
+  updateGhosts(dt) {
+    const p = this.player;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    for (const g of this.level.ghosts) {
+      const dx = pcx - (g.x + g.w / 2);
+      const dy = pcy - (g.y + g.h / 2);
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 390 || this.flyMode) {
+        // Volver despacio a su casa cuando el jugador se aleja
+        g.shy = false;
+        g.x += (g.homeX - g.x) * Math.min(1, dt * 1.5);
+        g.y += (g.homeY - g.y) * Math.min(1, dt * 1.5);
+        continue;
+      }
+
+      // ¿El jugador lo está mirando de frente?
+      const playerLookingAtGhost = (dx < 0 && p.facing > 0) || (dx > 0 && p.facing < 0);
+      g.facing = dx >= 0 ? 1 : -1;
+      g.shy = playerLookingAtGhost;
+
+      if (!g.shy && dist > 8) {
+        const spd = 92;
+        g.x += (dx / dist) * spd * dt;
+        g.y += (dy / dist) * spd * dt;
+      }
+    }
+  }
+
+  checkGhostCollisions() {
+    const p = this.player;
+    if (p.invulnTimer > 0) return;
+
+    for (const g of this.level.ghosts) {
+      if (g.shy) continue; // Tímido quieto: no te golpea mientras lo miras!
+      const hit =
+        p.x + 5 < g.x + g.w - 5 &&
+        p.x + p.w - 5 > g.x + 5 &&
+        p.y + 5 < g.y + g.h - 5 &&
+        p.y + p.h - 5 > g.y + 5;
+      if (hit) {
+        const pushDir = (p.x + p.w / 2) < (g.x + g.w / 2) ? -1 : 1;
+        this.applyKnockback(pushDir * 290, -310, '👻 ¡BUUU!');
+        return;
+      }
+    }
+  }
+
+  updateJellies(dt) {
+    for (const j of this.level.jellies) {
+      if (!j.alive) {
+        j.respawnTimer -= dt;
+        if (j.respawnTimer <= 0) j.alive = true;
+        continue;
+      }
+      j.y = j.baseY + Math.sin(this.time * j.speed + j.phase) * j.amp;
+      const cyc = (this.time + j.phase) % 4.3;
+      j.charged = cyc >= 2.85;
+      j.warn = cyc >= 2.2 && cyc < 2.85;
+    }
+  }
+
+  checkJellyCollisions() {
+    const p = this.player;
+    for (const j of this.level.jellies) {
+      if (!j.alive) continue;
+      const hit =
+        p.x + 4 < j.x + j.w - 4 &&
+        p.x + p.w - 4 > j.x + 4 &&
+        p.y + 4 < j.y + j.h - 4 &&
+        p.y + p.h > j.y + 4;
+      if (!hit) continue;
+
+      if (j.charged) {
+        if (p.invulnTimer <= 0) {
+          this.sfx.zap();
+          const pushDir = (p.x + p.w / 2) < (j.x + j.w / 2) ? -1 : 1;
+          this.applyKnockback(pushDir * 310, -330, '⚡ ¡MEDUSA ELÉCTRICA!');
+          return;
+        }
+      } else {
+        const prevBottom = p.y + p.h - p.vy * 0.022;
+        if (p.vy > 0 && prevBottom <= j.y + j.h * 0.68) {
+          j.alive = false;
+          j.respawnTimer = 5.0;
+          p.vy = this.physics.stompVelocity - 70;
+          p.springBoost = true;
+          p.grounded = false;
+          p.onPlatform = null;
+          p.fallPeakY = p.y;
+          this.sfx.bounce();
+          this.triggerShake(6);
+          this.spawnPopup(j.x + j.w / 2, j.y - 12, '⚡ ¡IMPULSO!', '#38B6FF');
+        } else if (p.invulnTimer <= 0) {
+          const pushDir = (p.x + p.w / 2) < (j.x + j.w / 2) ? -1 : 1;
+          this.applyKnockback(pushDir * 270, -290, '¡MEDUSA!');
+        }
+      }
+    }
+  }
+
+  updateBombers(dt) {
+    const p = this.player;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    for (const bm of this.level.bombers) {
+      if (bm.state === 'dead') {
+        bm.respawnTimer -= dt;
+        if (bm.respawnTimer <= 0) {
+          bm.state = 'patrol';
+          bm.x = bm.homeX;
+          bm.y = bm.homeY;
+          bm.fuseTimer = 0;
+        }
+        continue;
+      }
+
+      const dx = pcx - (bm.x + bm.w / 2);
+      const dy = pcy - (bm.y + bm.h / 2);
+      const dist = Math.hypot(dx, dy);
+
+      if (bm.state === 'patrol') {
+        bm.x += bm.vx * dt;
+        if (bm.x <= bm.minX) { bm.x = bm.minX; bm.vx = Math.abs(bm.vx); }
+        if (bm.x >= bm.maxX) { bm.x = bm.maxX; bm.vx = -Math.abs(bm.vx); }
+        if (!this.flyMode && dist < 145 && Math.abs(dy) < 75) {
+          bm.state = 'armed';
+          bm.fuseTimer = 1.65;
+        }
+      } else if (bm.state === 'armed') {
+        bm.fuseTimer -= dt;
+        const chaseDir = dx >= 0 ? 1 : -1;
+        bm.vx = chaseDir * 115;
+        bm.x = Math.max(bm.minX, Math.min(bm.maxX, bm.x + bm.vx * dt));
+
+        if (bm.fuseTimer <= 0) {
+          // ¡EXPLOSIÓN CÓMICA!
+          bm.state = 'dead';
+          bm.respawnTimer = 5.5;
+          this.sfx.explode();
+          this.triggerShake(11);
+          this.spawnParticles(bm.x + bm.w / 2, bm.y + bm.h / 2, 26, {
+            color: PALETTE.goldBright,
+            speedMin: 90,
+            speedMax: 300,
+            gravity: 220
+          });
+          this.spawnParticles(bm.x + bm.w / 2, bm.y + bm.h / 2, 14, {
+            color: PALETTE.roofRed,
+            speedMin: 60,
+            speedMax: 210,
+            gravity: 160
+          });
+          if (!this.flyMode && p.invulnTimer <= 0 && dist < 96) {
+            const pushDir = dx >= 0 ? 1 : -1;
+            this.applyKnockback(pushDir * 390, -440, '💣 ¡KABOOM!');
+          }
+        }
+      }
+    }
+  }
+
+  checkBomberCollisions() {
+    const p = this.player;
+    for (const bm of this.level.bombers) {
+      if (bm.state === 'dead') continue;
+      const hit =
+        p.x + 3 < bm.x + bm.w - 3 &&
+        p.x + p.w - 3 > bm.x + 3 &&
+        p.y + 3 < bm.y + bm.h &&
+        p.y + p.h > bm.y + 2;
+      if (!hit) continue;
+
+      const prevBottom = p.y + p.h - p.vy * 0.022;
+      if (p.vy > 0 && prevBottom <= bm.y + bm.h * 0.65) {
+        // Pisar la bombita antes de explotar la desarma y te da rebote!
+        bm.state = 'dead';
+        bm.respawnTimer = 5.5;
+        p.vy = this.physics.stompVelocity - 30;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.fallPeakY = p.y;
+        this.sfx.stomp();
+        this.triggerShake(6);
+        this.spawnPopup(bm.x + bm.w / 2, bm.y - 12, '💣 ¡DESARMADA!', PALETTE.heroGreenDark);
+      } else if (p.invulnTimer <= 0) {
+        bm.fuseTimer = Math.min(bm.fuseTimer || 0.25, 0.15);
+        bm.state = 'armed';
+      }
+    }
+  }
+
+  applyKnockback(vx, vy, label) {
+    const p = this.player;
+    p.vx = vx;
+    p.vy = vy;
+    p.grounded = false;
+    p.onPlatform = null;
+    p.stunTimer = 0.34;
+    p.invulnTimer = 0.95;
+    p.scaleX = 1.3;
+    p.scaleY = 0.75;
+    this.sfx.hit();
+    this.triggerShake(10);
+    this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 18, {
+      color: PALETTE.roofRed,
+      speedMin: 80,
+      speedMax: 260,
+      lifeMin: 0.2,
+      lifeMax: 0.45
+    });
+    this.spawnPopup(p.x + p.w / 2, p.y - 14, label, PALETTE.roofRed);
+  }
+
+  checkCores(dt) {
+    const p = this.player;
+    const px = p.x + p.w / 2;
+    const py = p.y + p.h / 2;
+
+    for (const c of this.level.cores) {
+      c.bobPhase += dt * 3.4;
+      if (c.collected) continue;
+
+      const dx = px - c.x;
+      const dy = py - (c.y + Math.sin(c.bobPhase) * 5);
+      if (dx * dx + dy * dy <= (c.r + 22) * (c.r + 22)) {
+        c.collected = true;
+        this.coresCollected += 1;
+        if (this.cosmetics && !this.usedFlyThisRun) {
+          this.cosmetics.addStars(1);
+        }
+        this.sfx.pickup();
+        this.spawnParticles(c.x, c.y, 14, {
+          color: PALETTE.goldBright,
+          speedMin: 50,
+          speedMax: 190,
+          gravity: 120
+        });
+        this.spawnPopup(c.x, c.y - 12, '+1 ESTRELLA', PALETTE.goldDeep);
+      }
+    }
+  }
+
+  updateParticles(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      pt.vy += pt.gravity * dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+    }
+  }
+
+  updateConfetti(dt) {
+    for (let i = this.confetti.length - 1; i >= 0; i--) {
+      const c = this.confetti[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.confetti.splice(i, 1);
+        continue;
+      }
+      c.vy += 380 * dt;
+      c.vx *= Math.pow(0.75, dt);
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.rot += c.vRot * dt;
+    }
+  }
+
+  updatePopups(dt) {
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const pop = this.popups[i];
+      pop.life -= dt;
+      pop.y -= 36 * dt;
+      if (pop.life <= 0) {
+        this.popups.splice(i, 1);
+      }
+    }
+  }
+
+  updateCamera(dt) {
+    const p = this.player;
+    const lookAhead = p.vy > 220 ? 110 : -95;
+    const targetY = Math.min(-215, p.y + lookAhead);
+    this.camera.y += (targetY - this.camera.y) * Math.min(1, dt * 7.5);
+
+    if (this.camera.shake > 0) {
+      this.camera.shakeX = (Math.random() - 0.5) * this.camera.shake * 2;
+      this.camera.shakeY = (Math.random() - 0.5) * this.camera.shake * 2;
+      this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
+    } else {
+      this.camera.shakeX = 0;
+      this.camera.shakeY = 0;
+    }
+  }
+
+  emitHud() {
+    const sector = getSectorForMeters(this.currentMeters);
+    this.onHudUpdate({
+      playerName: this.ranking.getPlayerName(),
+      meters: this.currentMeters,
+      maxMeters: this.maxMeters,
+      bestMeters: Math.max(this.maxMeters, this.ranking.getPlayerBest()),
+      globalBest: Math.max(this.maxMeters, this.ranking.getGlobalBest()),
+      nextMilestoneM: this.nextMilestoneM,
+      falls: this.falls,
+      cores: this.coresCollected,
+      starsBank: this.cosmetics ? this.cosmetics.getStars() : this.coresCollected,
+      time: this.runTime,
+      sectorName: sector.name,
+      sectorAccent: sector.accent,
+      sectorBg: sector.badgeBg,
+      flyMode: this.flyMode,
+      usedFlyThisRun: this.usedFlyThisRun,
+      state: this.state
+    });
+  }
+}

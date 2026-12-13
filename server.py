@@ -1,0 +1,476 @@
+import asyncio
+import base64
+import hashlib
+import json
+import mimetypes
+import os
+import random
+import struct
+import time
+from pathlib import Path
+from urllib.parse import unquote
+
+ROOT = Path(__file__).resolve().parent
+LEADERBOARD_FILE = ROOT / "leaderboard.json"
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+# Estado en memoria del servidor multijugador
+ROOMS = {}       # code -> { "clients": { client_id: client_dict }, "created": ts }
+CLIENTS = {}     # client_id -> client_dict
+NEXT_CLIENT_ID = 1
+
+
+def load_leaderboard():
+    if LEADERBOARD_FILE.exists():
+        try:
+            data = json.loads(LEADERBOARD_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data[:50]
+        except Exception:
+            pass
+    return []
+
+
+def save_leaderboard(entries):
+    try:
+        LEADERBOARD_FILE.write_text(json.dumps(entries[:50], ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+ONLINE_LEADERBOARD = load_leaderboard()
+
+
+def submit_online_score(payload):
+    name = str(payload.get("name", "")).strip()[:14]
+    meters = int(payload.get("meters", 0) or 0)
+    stars = int(payload.get("stars", 0) or 0)
+    falls = int(payload.get("falls", 0) or 0)
+    run_time = float(payload.get("time", 0) or 0)
+    skin = str(payload.get("skin", "classic"))[:20]
+
+    if not name or meters < 5:
+        return False
+
+    key = name.lower()
+    existing = next((e for e in ONLINE_LEADERBOARD if e.get("name", "").lower() == key), None)
+    changed = False
+    if existing:
+        if meters > existing["meters"] or (meters == existing["meters"] and stars > existing.get("stars", 0)):
+            existing["name"] = name
+            existing["meters"] = meters
+            existing["stars"] = stars
+            existing["falls"] = falls
+            existing["time"] = round(run_time, 1)
+            existing["skin"] = skin
+            changed = True
+    else:
+        ONLINE_LEADERBOARD.append({
+            "name": name,
+            "meters": meters,
+            "stars": stars,
+            "falls": falls,
+            "time": round(run_time, 1),
+            "skin": skin,
+            "online": True,
+        })
+        changed = True
+
+    if changed:
+        ONLINE_LEADERBOARD.sort(key=lambda e: (-e["meters"], -e.get("stars", 0), e.get("falls", 0)))
+        del ONLINE_LEADERBOARD[50:]
+        save_leaderboard(ONLINE_LEADERBOARD)
+    return changed
+
+
+def gen_room_code():
+    for _ in range(40):
+        code = "".join(random.choice(ROOM_CHARS) for _ in range(4))
+        if code not in ROOMS and code != "GLOB":
+            return code
+    return "BRIS"
+
+
+# =============================================================================
+# RFC 6455 WebSocket Frame Helpers (Zero External Dependencies!)
+# =============================================================================
+def encode_ws_frame(text: str) -> bytes:
+    payload = text.encode("utf-8")
+    n = len(payload)
+    header = bytearray([0x81])  # FIN + text opcode
+    if n < 126:
+        header.append(n)
+    elif n < 65536:
+        header.append(126)
+        header.extend(struct.pack("!H", n))
+    else:
+        header.append(127)
+        header.extend(struct.pack("!Q", n))
+    return bytes(header) + payload
+
+
+async def send_ws_json(client, obj):
+    writer = client["writer"]
+    if writer.is_closing():
+        return
+    try:
+        writer.write(encode_ws_frame(json.dumps(obj, separators=(",", ":"))))
+        await writer.drain()
+    except Exception:
+        pass
+
+
+async def read_ws_frame(reader: asyncio.StreamReader):
+    b = await reader.readexactly(2)
+    b1, b2 = b[0], b[1]
+    opcode = b1 & 0x0F
+    masked = (b2 & 0x80) != 0
+    length = b2 & 0x7F
+    if length == 126:
+        length = struct.unpack("!H", await reader.readexactly(2))[0]
+    elif length == 127:
+        length = struct.unpack("!Q", await reader.readexactly(8))[0]
+    if length > 256_000:
+        raise ValueError("Frame too large")
+    mask = await reader.readexactly(4) if masked else b""
+    payload = await reader.readexactly(length) if length else b""
+    if masked and payload:
+        payload = bytes(payload[i] ^ mask[i & 3] for i in range(length))
+    return opcode, payload
+
+
+def leave_current_room(client):
+    code = client.get("room")
+    if not code:
+        return None
+    room = ROOMS.get(code)
+    if room:
+        room["clients"].pop(client["id"], None)
+        if not room["clients"]:
+            ROOMS.pop(code, None)
+    client["room"] = None
+    return code
+
+
+async def broadcast_room(code, obj, exclude_id=None):
+    room = ROOMS.get(code)
+    if not room:
+        return
+    targets = [c for cid, c in list(room["clients"].items()) if cid != exclude_id]
+    if not targets:
+        return
+    frame = encode_ws_frame(json.dumps(obj, separators=(",", ":")))
+    for c in targets:
+        w = c["writer"]
+        if not w.is_closing():
+            try:
+                w.write(frame)
+            except Exception:
+                pass
+
+
+def build_room_roster(code):
+    room = ROOMS.get(code)
+    if not room:
+        return []
+    roster = []
+    for c in room["clients"].values():
+        roster.append({
+            "id": c["id"],
+            "name": c["name"],
+            "skin": c["skin"],
+            "trail": c["trail"],
+            "meters": c["state"].get("meters", 0),
+            "maxMeters": c["state"].get("maxMeters", 0),
+            "state": c["state"],
+        })
+    return roster
+
+
+async def handle_ws_client(reader, writer, headers):
+    global NEXT_CLIENT_ID
+    ws_key = headers.get("sec-websocket-key", "").strip()
+    accept = base64.b64encode(hashlib.sha1((ws_key + WS_GUID).encode("ascii")).digest()).decode("ascii")
+    resp = (
+        "HTTP/1.1 101 Switching Protocols\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Accept: {accept}\r\n"
+        "\r\n"
+    )
+    writer.write(resp.encode("ascii"))
+    await writer.drain()
+
+    cid = f"p{NEXT_CLIENT_ID}"
+    NEXT_CLIENT_ID += 1
+    client = {
+        "id": cid,
+        "writer": writer,
+        "room": None,
+        "name": f"Jugador {NEXT_CLIENT_ID - 1}",
+        "skin": "classic",
+        "trail": "classic",
+        "state": {"x": 255, "y": -44, "meters": 0, "maxMeters": 0},
+    }
+    CLIENTS[cid] = client
+
+    await send_ws_json(client, {
+        "type": "welcome",
+        "id": cid,
+        "leaderboard": ONLINE_LEADERBOARD[:20],
+        "onlineCount": len(CLIENTS),
+    })
+
+    try:
+        while True:
+            opcode, payload = await read_ws_frame(reader)
+            if opcode == 0x8:  # Close
+                break
+            elif opcode == 0x9:  # Ping -> Pong
+                writer.write(bytes([0x8A, len(payload)]) + payload)
+                await writer.drain()
+                continue
+            elif opcode != 0x1:
+                continue
+
+            try:
+                msg = json.loads(payload.decode("utf-8"))
+            except Exception:
+                continue
+
+            mtype = msg.get("type")
+
+            if mtype in ("create_room", "join_room"):
+                old_room = leave_current_room(client)
+                if old_room:
+                    await broadcast_room(old_room, {"type": "player_left", "id": cid})
+
+                client["name"] = str(msg.get("name", client["name"])).strip()[:14] or client["name"]
+                client["skin"] = str(msg.get("skin", "classic"))[:20]
+                client["trail"] = str(msg.get("trail", "classic"))[:20]
+
+                if mtype == "create_room":
+                    code = gen_room_code()
+                else:
+                    raw = "".join(ch for ch in str(msg.get("code", "GLOBAL")).upper() if ch.isalnum())[:6]
+                    code = raw or "GLOBAL"
+
+                if code not in ROOMS:
+                    ROOMS[code] = {"clients": {}, "created": time.time()}
+                ROOMS[code]["clients"][cid] = client
+                client["room"] = code
+
+                await send_ws_json(client, {
+                    "type": "room_joined",
+                    "code": code,
+                    "players": build_room_roster(code),
+                    "leaderboard": ONLINE_LEADERBOARD[:20],
+                })
+                await broadcast_room(code, {
+                    "type": "player_joined",
+                    "player": {
+                        "id": cid,
+                        "name": client["name"],
+                        "skin": client["skin"],
+                        "trail": client["trail"],
+                        "meters": 0,
+                        "maxMeters": 0,
+                        "state": client["state"],
+                    },
+                }, exclude_id=cid)
+
+            elif mtype == "leave_room":
+                old_room = leave_current_room(client)
+                if old_room:
+                    await broadcast_room(old_room, {"type": "player_left", "id": cid})
+                await send_ws_json(client, {"type": "room_left"})
+
+            elif mtype == "state":
+                code = client.get("room")
+                if not code:
+                    continue
+                if "name" in msg:
+                    client["name"] = str(msg["name"]).strip()[:14] or client["name"]
+                if "skin" in msg:
+                    client["skin"] = str(msg["skin"])[:20]
+                if "trail" in msg:
+                    client["trail"] = str(msg["trail"])[:20]
+
+                st = {
+                    "x": round(float(msg.get("x", 255)), 1),
+                    "y": round(float(msg.get("y", -44)), 1),
+                    "vx": round(float(msg.get("vx", 0)), 1),
+                    "vy": round(float(msg.get("vy", 0)), 1),
+                    "facing": 1 if msg.get("facing", 1) >= 0 else -1,
+                    "crouching": bool(msg.get("crouching", False)),
+                    "crouchBlend": round(float(msg.get("crouchBlend", 0)), 2),
+                    "grounded": bool(msg.get("grounded", False)),
+                    "flyMode": bool(msg.get("flyMode", False)),
+                    "freeze": bool(msg.get("freeze", False)),
+                    "sticky": bool(msg.get("sticky", False)),
+                    "bubble": bool(msg.get("bubble", False)),
+                    "confuse": bool(msg.get("confuse", False)),
+                    "meters": int(msg.get("meters", 0) or 0),
+                    "maxMeters": int(msg.get("maxMeters", 0) or 0),
+                }
+                client["state"] = st
+                await broadcast_room(code, {
+                    "type": "player_state",
+                    "id": cid,
+                    "name": client["name"],
+                    "skin": client["skin"],
+                    "trail": client["trail"],
+                    "state": st,
+                }, exclude_id=cid)
+
+            elif mtype == "emote":
+                code = client.get("room")
+                emote = str(msg.get("emote", "👋"))[:4]
+                if code:
+                    await broadcast_room(code, {
+                        "type": "player_emote",
+                        "id": cid,
+                        "emote": emote,
+                    }, exclude_id=cid)
+
+            elif mtype == "submit_score":
+                if submit_online_score(msg):
+                    # Notificar el ranking actualizado a todos los clientes conectados
+                    frame = encode_ws_frame(json.dumps({
+                        "type": "leaderboard",
+                        "leaderboard": ONLINE_LEADERBOARD[:20],
+                    }, separators=(",", ":")))
+                    for c in list(CLIENTS.values()):
+                        if not c["writer"].is_closing():
+                            try:
+                                c["writer"].write(frame)
+                            except Exception:
+                                pass
+
+            elif mtype == "get_leaderboard":
+                await send_ws_json(client, {
+                    "type": "leaderboard",
+                    "leaderboard": ONLINE_LEADERBOARD[:20],
+                    "onlineCount": len(CLIENTS),
+                })
+
+    except (asyncio.IncompleteReadError, ConnectionError, OSError, ValueError):
+        pass
+    finally:
+        old_room = leave_current_room(client)
+        CLIENTS.pop(cid, None)
+        if old_room:
+            await broadcast_room(old_room, {"type": "player_left", "id": cid})
+        try:
+            writer.close()
+        except Exception:
+            pass
+
+
+# =============================================================================
+# HTTP Static + API Handler (No-Cache + SPA/PWA Friendly)
+# =============================================================================
+def guess_mime(path: Path) -> str:
+    ext = path.suffix.lower()
+    if ext == ".js":
+        return "application/javascript; charset=utf-8"
+    if ext == ".css":
+        return "text/css; charset=utf-8"
+    if ext == ".html":
+        return "text/html; charset=utf-8"
+    if ext == ".json" or ext == ".webmanifest":
+        return "application/manifest+json; charset=utf-8"
+    if ext == ".svg":
+        return "image/svg+xml"
+    mime, _ = mimetypes.guess_type(str(path))
+    return mime or "application/octet-stream"
+
+
+async def send_http_response(writer, status_line, content_type, body: bytes):
+    headers = (
+        f"HTTP/1.1 {status_line}\r\n"
+        f"Content-Type: {content_type}\r\n"
+        f"Content-Length: {len(body)}\r\n"
+        "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n"
+        "Pragma: no-cache\r\n"
+        "Expires: 0\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+    )
+    writer.write(headers.encode("ascii") + body)
+    await writer.drain()
+
+
+async def handle_connection(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+    try:
+        request_line = await asyncio.wait_for(reader.readline(), timeout=10.0)
+        if not request_line:
+            writer.close()
+            return
+        parts = request_line.decode("latin-1", errors="ignore").strip().split(" ")
+        if len(parts) < 2:
+            writer.close()
+            return
+        method, raw_path = parts[0], parts[1]
+
+        headers = {}
+        while True:
+            line = await reader.readline()
+            if not line or line in (b"\r\n", b"\n"):
+                break
+            decoded = line.decode("latin-1", errors="ignore").strip()
+            if ":" in decoded:
+                k, v = decoded.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+
+        clean_path = raw_path.split("?", 1)[0]
+
+        # Upgrade a WebSocket en /ws
+        if clean_path == "/ws" and headers.get("upgrade", "").lower() == "websocket":
+            await handle_ws_client(reader, writer, headers)
+            return
+
+        # Endpoint ligero de estado/salud para despliegues cloud (Render/Railway/Fly)
+        if clean_path == "/api/health":
+            body = json.dumps({
+                "ok": True,
+                "online": len(CLIENTS),
+                "rooms": len(ROOMS),
+            }).encode("utf-8")
+            await send_http_response(writer, "200 OK", "application/json; charset=utf-8", body)
+            writer.close()
+            return
+
+        if clean_path == "/":
+            clean_path = "/index.html"
+
+        rel = unquote(clean_path.lstrip("/"))
+        target = (ROOT / rel).resolve()
+        if not str(target).startswith(str(ROOT)) or not target.is_file():
+            await send_http_response(writer, "404 Not Found", "text/plain; charset=utf-8", b"Not Found")
+            writer.close()
+            return
+
+        body = target.read_bytes() if method != "HEAD" else b""
+        await send_http_response(writer, "200 OK", guess_mime(target), body)
+        writer.close()
+    except Exception:
+        try:
+            writer.close()
+        except Exception:
+            pass
+
+
+async def main():
+    port = int(os.environ.get("PORT", "8090"))
+    host = "0.0.0.0"
+    server = await asyncio.start_server(handle_connection, host, port)
+    print(f"BRISA ALTA Multiplayer HTTP+WS Server activo en http://localhost:{port} (WS: /ws)", flush=True)
+    async with server:
+        await server.serve_forever()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

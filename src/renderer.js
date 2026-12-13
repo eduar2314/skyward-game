@@ -1,0 +1,6034 @@
+import { PALETTE, WORLD, SECTORS, getSectorForMeters } from './palette.js';
+import { getSkinById } from './cosmetics.js';
+
+export class NightHawkRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.viewW = WORLD.width;
+    this.viewH = 680;
+    this.lightCanvas = document.createElement('canvas');
+    this.lightCtx = this.lightCanvas.getContext('2d');
+    this.patterns = this.createDioramaTextures();
+    this.resize();
+  }
+
+  /**
+   * Patrones de textura procedurales de alta definición (cacheados en offscreen canvas a 60fps)
+   * para los 9 mundos: basalto volcánico, roca cristalina, tierra con raíces, ladrillo urbano,
+   * madera con vetas/nudos, piedra cincelada, mármol veteado y paneles aeroespaciales.
+   */
+  createDioramaTextures() {
+    const makePattern = (w, h, drawFn) => {
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext('2d');
+      drawFn(octx, w, h);
+      return this.ctx.createPattern(off, 'repeat');
+    };
+
+    // 1. Basalto volcánico tallado con grietas de magma en 3 tonos (Núcleo / Lluvia de Fuego)
+    const basalt = makePattern(96, 64, (c, w, h) => {
+      c.fillStyle = '#4B363B';
+      c.fillRect(0, 0, w, h);
+
+      // Bloques volcánicos irregulares con bisel superior e inferior
+      const blocks = [
+        [2, 2, 44, 28, '#584046'], [48, 2, 46, 28, '#4E383D'],
+        [2, 34, 28, 28, '#4A353A'], [32, 34, 42, 28, '#5A4248'], [76, 34, 18, 28, '#4D373C']
+      ];
+      for (const [bx, by, bw, bh, col] of blocks) {
+        c.fillStyle = col;
+        c.fillRect(bx, by, bw, bh);
+        c.fillStyle = 'rgba(255, 198, 150, 0.14)';
+        c.fillRect(bx + 1, by + 1, bw - 2, 4);
+        c.fillStyle = 'rgba(26, 14, 18, 0.35)';
+        c.fillRect(bx + 1, by + bh - 4, bw - 2, 3);
+      }
+
+      // Grietas incandescentes de magma (rojo -> naranja -> amarillo brillante)
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      const drawCrack = (stroke, lw) => {
+        c.strokeStyle = stroke;
+        c.lineWidth = lw;
+        c.beginPath();
+        c.moveTo(0, 31); c.lineTo(28, 30); c.lineTo(46, 32); c.lineTo(74, 31); c.lineTo(w, 31);
+        c.moveTo(46, 0); c.lineTo(47, 32);
+        c.moveTo(30, 31); c.lineTo(31, h);
+        c.moveTo(74, 31); c.lineTo(75, h);
+        c.stroke();
+      };
+      drawCrack('rgba(230, 62, 42, 0.72)', 3.6);
+      drawCrack('rgba(255, 140, 56, 0.85)', 2.0);
+      drawCrack('rgba(255, 232, 120, 0.75)', 0.9);
+
+      // Poros volcánicos
+      c.fillStyle = 'rgba(28, 16, 20, 0.42)';
+      for (const [px, py, r] of [[14, 14, 2.2], [35, 19, 1.8], [62, 12, 2.5], [82, 21, 1.6], [16, 48, 2.1], [52, 45, 2.4]]) {
+        c.beginPath();
+        c.arc(px, py, r, 0, Math.PI * 2);
+        c.fill();
+      }
+    });
+
+    // 2. Roca de caverna con vetas minerales y gemas facetadas (Cavernas de Cristal)
+    const crystalRock = makePattern(96, 64, (c, w, h) => {
+      c.fillStyle = '#3E5782';
+      c.fillRect(0, 0, w, h);
+
+      // Lajas de roca azul-pizarra con biseles
+      const slabs = [
+        [2, 2, 54, 28, '#4A6899'], [58, 2, 36, 28, '#435F8F'],
+        [2, 34, 34, 28, '#425D8C'], [38, 34, 56, 28, '#4E6CA0']
+      ];
+      for (const [sx, sy, sw, sh, col] of slabs) {
+        c.fillStyle = col;
+        c.fillRect(sx, sy, sw, sh);
+        c.fillStyle = 'rgba(168, 249, 255, 0.16)';
+        c.fillRect(sx + 1, sy + 1, sw - 2, 4);
+        c.fillStyle = 'rgba(20, 32, 60, 0.32)';
+        c.fillRect(sx + 1, sy + sh - 4, sw - 2, 3);
+      }
+
+      // Cristales facetados incrustados
+      const gems = [
+        [18, 14, 6, '#6EEBFF', '#D9FEFF'],
+        [74, 16, 5.5, '#B89CFF', '#EFE5FF'],
+        [20, 48, 5, '#59E8D5', '#D6FFF9'],
+        [62, 46, 6.5, '#6EEBFF', '#FFFFFF'],
+        [84, 50, 4.5, '#C7A6FF', '#F5ECFF']
+      ];
+      for (const [gx, gy, gr, col, hi] of gems) {
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(gx, gy - gr); c.lineTo(gx + gr * 0.72, gy); c.lineTo(gx, gy + gr); c.lineTo(gx - gr * 0.72, gy);
+        c.closePath();
+        c.fill();
+        c.fillStyle = hi;
+        c.beginPath();
+        c.moveTo(gx, gy - gr); c.lineTo(gx + gr * 0.25, gy); c.lineTo(gx, gy + gr * 0.65); c.lineTo(gx - gr * 0.32, gy);
+        c.closePath();
+        c.fill();
+      }
+    });
+
+    // 3. Tierra rica en capas con guijarros, raíces y textura cálida (Pradera / Bosque Nocturno)
+    const soil = makePattern(96, 64, (c, w, h) => {
+      c.fillStyle = '#C4844F';
+      c.fillRect(0, 0, w, h);
+
+      // Estratos suaves ondulantes
+      c.fillStyle = 'rgba(138, 82, 42, 0.25)';
+      c.fillRect(0, 14, w, 9);
+      c.fillRect(0, 38, w, 12);
+      c.fillStyle = 'rgba(235, 178, 120, 0.22)';
+      c.fillRect(0, 4, w, 6);
+      c.fillRect(0, 26, w, 7);
+
+      // Piedritas sombreadas con brillo
+      const pebbles = [
+        [14, 12, 6, 3.8, '#A16438', '#DDA06B'],
+        [46, 10, 4.8, 3.2, '#8F562C', '#D1935E'],
+        [78, 16, 6.2, 4.0, '#A8693B', '#E5AC77'],
+        [26, 32, 5.5, 3.6, '#965B31', '#D89B66'],
+        [62, 36, 6.5, 4.2, '#8C5229', '#CFA06E'],
+        [12, 52, 5, 3.4, '#9E6135', '#DFA470'],
+        [48, 54, 5.8, 3.5, '#8A5128', '#D19562'],
+        [84, 48, 4.5, 3.0, '#A6673A', '#E3AA76']
+      ];
+      for (const [px, py, rx, ry, col, hi] of pebbles) {
+        c.fillStyle = col;
+        c.beginPath();
+        c.ellipse(px, py, rx, ry, 0.18, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = hi;
+        c.beginPath();
+        c.ellipse(px - rx * 0.22, py - ry * 0.25, rx * 0.45, ry * 0.35, 0.18, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Raicitas sutiles en la parte superior
+      c.strokeStyle = 'rgba(110, 62, 28, 0.35)';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(22, 0); c.quadraticCurveTo(26, 10, 19, 18);
+      c.moveTo(68, 0); c.quadraticCurveTo(64, 9, 71, 16);
+      c.stroke();
+    });
+
+    // 4. Ladrillo urbano artesanal con variación tonal, mortero crema y sombras (Ciudad / Ciudad Nocturna)
+    const brick = makePattern(64, 40, (c, w, h) => {
+      c.fillStyle = '#E8D8BE'; // mortero crema
+      c.fillRect(0, 0, w, h);
+
+      const drawBrick = (x, y, bw, bh, col) => {
+        c.fillStyle = col;
+        c.fillRect(x, y, bw, bh);
+        c.fillStyle = 'rgba(255, 232, 205, 0.28)';
+        c.fillRect(x, y, bw, 3.5);
+        c.fillStyle = 'rgba(92, 36, 22, 0.24)';
+        c.fillRect(x, y + bh - 3, bw, 3);
+      };
+
+      drawBrick(2, 2, 28, 16, '#D16C4E');
+      drawBrick(34, 2, 28, 16, '#C45E42');
+      drawBrick(18, 22, 28, 16, '#DC795A');
+      drawBrick(50, 22, 14, 16, '#C96347');
+      drawBrick(0, 22, 14, 16, '#C96347');
+    });
+
+    // 5. Madera barnizada con vetas onduladas, nudos y juntas de tablón
+    const wood = makePattern(96, 40, (c, w, h) => {
+      c.fillStyle = '#C97F3B';
+      c.fillRect(0, 0, w, h);
+      // Variación entre dos tablones
+      c.fillStyle = '#D48B44';
+      c.fillRect(0, 0, w, 19);
+      c.fillStyle = '#BD7432';
+      c.fillRect(0, 21, w, 19);
+
+      // Vetas fluidas
+      c.strokeStyle = 'rgba(128, 66, 24, 0.42)';
+      c.lineWidth = 1.4;
+      for (let y = 4; y < h; y += 5) {
+        c.beginPath();
+        c.moveTo(0, y);
+        c.bezierCurveTo(28, y + 2.5, 62, y - 2.5, w, y);
+        c.stroke();
+      }
+      // Nudito de madera brillante
+      c.strokeStyle = 'rgba(110, 56, 20, 0.5)';
+      c.beginPath();
+      c.ellipse(32, 11, 6, 2.5, 0, 0, Math.PI * 2);
+      c.ellipse(72, 30, 5, 2.2, 0, 0, Math.PI * 2);
+      c.stroke();
+
+      // Junta entre tablones + brillo superior
+      c.fillStyle = 'rgba(74, 42, 18, 0.45)';
+      c.fillRect(0, 19, w, 2);
+      c.fillStyle = 'rgba(255, 232, 188, 0.25)';
+      c.fillRect(0, 1, w, 3);
+      c.fillRect(0, 21, w, 2.5);
+    });
+
+    // 6. Piedra cincelada con biseles, moteado granítico y grietas suaves
+    const stone = makePattern(80, 64, (c, w, h) => {
+      c.fillStyle = '#B8AA8E';
+      c.fillRect(0, 0, w, h);
+
+      const blocks = [
+        [2, 2, 36, 28, '#CFC2A6'], [42, 2, 36, 28, '#C4B699'],
+        [2, 34, 22, 28, '#C2B497'], [28, 34, 50, 28, '#D2C5AA']
+      ];
+      for (const [bx, by, bw, bh, col] of blocks) {
+        c.fillStyle = col;
+        c.fillRect(bx, by, bw, bh);
+        c.fillStyle = 'rgba(255, 253, 244, 0.34)';
+        c.fillRect(bx, by, bw, 4);
+        c.fillStyle = 'rgba(92, 76, 54, 0.24)';
+        c.fillRect(bx, by + bh - 3.5, bw, 3.5);
+      }
+
+      // Granos minerales
+      for (const [sx, sy, r, col] of [
+        [12, 14, 2.2, 'rgba(255,253,244,0.45)'], [28, 20, 2, 'rgba(98,84,62,0.3)'],
+        [54, 12, 2.5, 'rgba(255,253,244,0.4)'], [68, 22, 2, 'rgba(98,84,62,0.3)'],
+        [14, 46, 2, 'rgba(255,253,244,0.4)'], [48, 48, 2.6, 'rgba(98,84,62,0.28)'],
+        [66, 44, 2.2, 'rgba(255,253,244,0.42)']
+      ]) {
+        c.fillStyle = col;
+        c.beginPath();
+        c.arc(sx, sy, r, 0, Math.PI * 2);
+        c.fill();
+      }
+    });
+
+    // 7. Mármol nacarado esculpido con vetas doradas y brillo suave (Reino de las Nubes)
+    const marble = makePattern(96, 64, (c, w, h) => {
+      c.fillStyle = '#F2ECE0';
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      c.fillRect(0, 0, w, 12);
+      c.fillStyle = 'rgba(218, 204, 178, 0.28)';
+      c.fillRect(0, 44, w, 20);
+
+      // Vetas doradas elegantes
+      c.strokeStyle = 'rgba(228, 176, 68, 0.34)';
+      c.lineWidth = 1.8;
+      c.beginPath();
+      c.moveTo(0, 14); c.bezierCurveTo(26, 26, 56, 6, w, 18);
+      c.moveTo(0, 46); c.bezierCurveTo(32, 34, 68, 54, w, 42);
+      c.stroke();
+      c.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(0, 12); c.bezierCurveTo(26, 24, 56, 4, w, 16);
+      c.stroke();
+    });
+
+    // 8. Panel aeroespacial remachado con conductos luminosos (Estación Orbital / Espacio)
+    const spaceDeck = makePattern(80, 40, (c, w, h) => {
+      c.fillStyle = '#C9DAEE';
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = '#DDEAF9';
+      c.fillRect(2, 2, 36, 16);
+      c.fillRect(42, 2, 36, 16);
+      c.fillStyle = '#B8CCE6';
+      c.fillRect(2, 22, 76, 16);
+
+      c.strokeStyle = 'rgba(62, 92, 158, 0.42)';
+      c.lineWidth = 1.6;
+      c.strokeRect(2, 2, 36, 16);
+      c.strokeRect(42, 2, 36, 16);
+      c.strokeRect(2, 22, 76, 16);
+
+      // Conducto brillante turquesa + remaches
+      c.fillStyle = '#6EEBFF';
+      c.fillRect(10, 8, 20, 3.5);
+      c.fillRect(50, 8, 20, 3.5);
+      c.fillStyle = '#6E85B2';
+      for (const [rx, ry] of [[6, 6], [34, 6], [46, 6], [74, 6], [8, 30], [72, 30]]) {
+        c.beginPath();
+        c.arc(rx, ry, 1.8, 0, Math.PI * 2);
+        c.fill();
+      }
+    });
+
+    return { basalt, crystalRock, soil, brick, wood, stone, marble, spaceDeck };
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const aspect = rect.width / Math.max(1, rect.height);
+
+    this.viewW = WORLD.width;
+    this.viewH = Math.max(540, Math.min(820, Math.round(WORLD.width / Math.max(0.85, Math.min(1.85, aspect)))));
+
+    this.canvas.width = Math.round(this.viewW * dpr);
+    this.canvas.height = Math.round(this.viewH * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    this.lightCanvas.width = this.viewW;
+    this.lightCanvas.height = this.viewH;
+  }
+
+  render(game) {
+    const ctx = this.ctx;
+    const W = this.viewW;
+    const H = this.viewH;
+    const camTop = game.camera.y - H * 0.56 + game.camera.shakeY;
+    const camLeft = game.camera.shakeX;
+
+    // 1. Fondo temático según el mundo actual (Núcleo -> Cavernas -> Pradera -> Ciudad -> Nubes -> Espacio)
+    this.drawWorldSky(ctx, game, W, H, camTop);
+
+    ctx.save();
+    ctx.translate(-camLeft, -camTop);
+
+    // 2. Decoración de fondo en mundo (arcos, edificios, marcas de altitud cada 25m / 100m / 500m)
+    this.drawBackdrop(ctx, game, camTop, H);
+
+    // 3. Corrientes de aire (ascendentes y RÁFAGAS LATERALES que te empujan!)
+    for (const wind of game.level.winds) {
+      if (wind.y + wind.h < camTop - 40 || wind.y > camTop + H + 40) continue;
+      this.drawWindColumn(ctx, wind, game.time);
+    }
+    for (const sw of game.level.sideWinds) {
+      if (sw.y + sw.h < camTop - 40 || sw.y > camTop + H + 40) continue;
+      this.drawSideWind(ctx, sw, game.time);
+    }
+
+    // 4. Banderines de amigos del Ranking
+    this.drawFriendFlags(ctx, game, camTop, H);
+
+    // 5. Base del Núcleo de la Tierra (0m): Taladro Subterráneo "TOPO-09"
+    if (camTop + H > -240) {
+      this.drawCoreDrillBase(ctx, 76, 0, game.time);
+    }
+
+    // 6. Plataformas detalladas (trampolines ▲▲, bloques rítmicos, púas, cintas, etc.)
+    for (const plat of game.level.platforms) {
+      if (plat.y + plat.h < camTop - 130 || plat.y > camTop + H + 80) continue;
+      this.drawPlatform(ctx, plat, game.time);
+    }
+
+    // 7. Estrellas coleccionables y Bumpers elásticos de pinball
+    for (let i = 0; i < game.level.cores.length; i++) {
+      const core = game.level.cores[i];
+      if (core.collected) continue;
+      if (core.y < camTop - 50 || core.y > camTop + H + 50) continue;
+      this.drawStarCollectible(ctx, core, i);
+    }
+    for (const bp of game.level.bumpers) {
+      if (bp.y < camTop - 60 || bp.y > camTop + H + 60) continue;
+      this.drawBumper(ctx, bp);
+    }
+
+    // 8. Trampas: Sierras, Orbes en cadena, Rayos Prisma, TRAMPAS DE RAYO, Pisones, Péndulos, Vórtices y Rocas
+    for (const v of game.level.vortexes) {
+      if (v.y < camTop - 150 || v.y > camTop + H + 150) continue;
+      this.drawVortex(ctx, v, game.time);
+    }
+    for (const saw of game.level.saws) {
+      if (saw.y < camTop - 60 || saw.y > camTop + H + 60) continue;
+      this.drawSaw(ctx, saw);
+    }
+    for (const pn of game.level.pendulums) {
+      if (pn.anchorY < camTop - 160 || pn.anchorY > camTop + H + 160) continue;
+      this.drawPendulum(ctx, pn);
+    }
+    for (const th of game.level.thwomps) {
+      if (th.y + th.h < camTop - 100 || th.y > camTop + H + 100) continue;
+      this.drawThwomp(ctx, th, game.time);
+    }
+    for (const orb of game.level.orbiters) {
+      if (orb.cy < camTop - 110 || orb.cy > camTop + H + 110) continue;
+      this.drawOrbiter(ctx, orb, game.time);
+    }
+    for (const laser of game.level.lasers) {
+      if (laser.y < camTop - 60 || laser.y > camTop + H + 60) continue;
+      this.drawPrismLaser(ctx, laser, game.time);
+    }
+    for (const lt of game.level.lightnings) {
+      if (lt.y + lt.h < camTop - 60 || lt.y > camTop + H + 60) continue;
+      this.drawLightningTrap(ctx, lt, game.time);
+    }
+    for (const rs of game.level.rockSpawners) {
+      if (rs.y < camTop - 80 || rs.y > camTop + H + 80) continue;
+      this.drawRockWarning(ctx, rs, game.time);
+    }
+    for (const rk of game.fallingRocks) {
+      if (rk.y < camTop - 50 || rk.y > camTop + H + 50) continue;
+      this.drawFallingRock(ctx, rk);
+    }
+    for (const fb of game.fireballs) {
+      if (fb.state === 'fall') {
+        if (fb.y < camTop - 110 || fb.y > camTop + H + 110) continue;
+        this.drawFireball(ctx, fb, game.time);
+      }
+    }
+
+    // 9. Enemigos: Bichos, Slimes, Erizos, Murciélagos, Fantasmas, Medusas, Bombitas y Balas
+    for (const drone of game.level.drones) {
+      if (!drone.alive) continue;
+      if (drone.y < camTop - 60 || drone.y > camTop + H + 60) continue;
+      this.drawWingedBug(ctx, drone, game.time);
+    }
+    for (const hopper of game.level.hoppers) {
+      if (!hopper.alive) continue;
+      if (hopper.y < camTop - 60 || hopper.y > camTop + H + 60) continue;
+      this.drawHopper(ctx, hopper, game.time);
+    }
+    for (const sp of game.level.spikies) {
+      if (sp.y < camTop - 60 || sp.y > camTop + H + 60) continue;
+      this.drawSpiky(ctx, sp, game.time);
+    }
+    for (const bat of game.level.bats) {
+      if (!bat.alive) continue;
+      if (bat.y < camTop - 80 || bat.y > camTop + H + 80) continue;
+      this.drawBat(ctx, bat, game.time);
+    }
+    for (const gh of game.level.ghosts) {
+      if (gh.y < camTop - 80 || gh.y > camTop + H + 80) continue;
+      this.drawGhost(ctx, gh, game.time);
+    }
+    for (const j of game.level.jellies) {
+      if (!j.alive) continue;
+      if (j.y < camTop - 80 || j.y > camTop + H + 80) continue;
+      this.drawJelly(ctx, j, game.time);
+    }
+    for (const bm of game.level.bombers) {
+      if (bm.state === 'dead') continue;
+      if (bm.y < camTop - 60 || bm.y > camTop + H + 60) continue;
+      this.drawBomber(ctx, bm, game.time);
+    }
+    for (const proj of game.projectiles) {
+      if (proj.y < camTop - 50 || proj.y > camTop + H + 50) continue;
+      this.drawProjectile(ctx, proj);
+    }
+
+    // 10. Amigos en vivo del Multijugador Online + Explorador local (con Skin equipada y Emotes!)
+    if (game.multiplayer && game.multiplayer.roomCode) {
+      for (const rp of game.multiplayer.remotePlayers.values()) {
+        if (rp.y < camTop - 90 || rp.y > camTop + H + 90) continue;
+        this.drawHero(ctx, {
+          ...rp,
+          scaleX: 1,
+          scaleY: 1,
+          antennaAngle: 0,
+          stunTimer: 0,
+          invulnTimer: 0,
+          freezeTimer: rp.freeze ? 1 : 0,
+          stickyTimer: rp.sticky ? 1 : 0,
+          bubbleTimer: rp.bubble ? 1 : 0,
+          confuseTimer: rp.confuse ? 1 : 0
+        }, game.time, game.nightFactor || 0, rp.flyMode, rp.skin || 'classic', rp.name);
+      }
+    }
+
+    const localSkinId = game.cosmetics ? game.cosmetics.getEquippedSkin().id : 'classic';
+    this.drawHero(ctx, game.player, game.time, game.nightFactor || 0, game.flyMode, localSkinId, null);
+
+    // 11. Partículas en mundo
+    this.drawParticles(ctx, game.particles);
+
+    // 12. Muros laterales temáticos + Ventiladores laterales + Cañones de muro
+    this.drawSideWalls(ctx, camTop, H, game.time);
+    for (const sw of game.level.sideWinds) {
+      if (sw.y + sw.h < camTop - 40 || sw.y > camTop + H + 40) continue;
+      this.drawSideWindFan(ctx, sw, game.time);
+    }
+    for (const turret of game.level.turrets) {
+      if (turret.y < camTop - 60 || turret.y > camTop + H + 60) continue;
+      this.drawTurret(ctx, turret);
+    }
+
+    // 13. Textos flotantes cálidos
+    this.drawPopups(ctx, game.popups);
+
+    ctx.restore();
+
+    // 13B. Capa de iluminación nocturna + cono de luz de la lámpara frontal del explorador!
+    if (game.nightFactor > 0.02) {
+      this.drawNightLighting(ctx, game, W, H, camLeft, camTop);
+    }
+
+    // 13C. Avisos en el borde superior para Bolas de Fuego que van a caer en vertical!
+    this.drawFireballWarnings(ctx, game, camLeft, game.time);
+
+    // 14. Brillo diorama sutil
+    this.drawDioramaVignette(ctx, W, H);
+
+    // 15. Barra de progreso hacia el siguiente cambio de temática + HUD Multijugador en vivo
+    this.drawAltitudeRail(ctx, game, W, H);
+    if (game.multiplayer && game.multiplayer.roomCode) {
+      this.drawMultiplayerHUD(ctx, game, W, H, camLeft, camTop);
+    }
+
+    // 16. Confeti y Animación Central cada 100m / 500m
+    this.drawConfetti(ctx, game.confetti);
+    if (game.milestoneBanner) {
+      this.drawMilestoneBanner(ctx, game.milestoneBanner, W, H, game.time);
+    }
+  }
+
+  /**
+   * Fondos multicapa con paralaje rico y detallado para los 9 mundos
+   * (bóvedas volcánicas, grutas de cristal, colinas con molinos, bosque nocturno,
+   * ciudad con grúas y edificios, arcoíris con globos, nebulosas y satélites!).
+   */
+  drawWorldSky(ctx, game, W, H, camTop) {
+    const sector = getSectorForMeters(game.currentMeters);
+    const biome = sector.biome;
+    const t = game.time;
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, sector.bgTop);
+    grad.addColorStop(0.55, sector.bgMid);
+    grad.addColorStop(1, sector.bgBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    if (biome === 'core') {
+      // === NÚCLEO DE LA TIERRA / LLUVIA DE FUEGO ===
+      // Capa lejana: bóvedas volcánicas y estalactitas/estalagmitas
+      const pFar = -(camTop * 0.12);
+      const archSpacing = 320;
+      const aStart = Math.floor(-pFar / archSpacing) - 1;
+      for (let r = aStart; r <= aStart + 4; r++) {
+        const ay = r * archSpacing + pFar;
+        ctx.fillStyle = 'rgba(72, 22, 26, 0.34)';
+        ctx.beginPath();
+        ctx.moveTo(46, ay);
+        ctx.quadraticCurveTo(W * 0.5, ay - 95, W - 46, ay);
+        ctx.lineTo(W - 46, ay + 55);
+        ctx.quadraticCurveTo(W * 0.5, ay - 25, 46, ay + 55);
+        ctx.closePath();
+        ctx.fill();
+
+        // Estalactitas colgando de la bóveda
+        for (const sx of [165, 315, 645, 795]) {
+          ctx.beginPath();
+          ctx.moveTo(sx - 16, ay + 12);
+          ctx.lineTo(sx, ay + 64 + ((sx * 7) % 26));
+          ctx.lineTo(sx + 16, ay + 12);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Capa media: grandes columnas de piedra volcánica + cascadas animadas de lava brillante!
+      const pMid = -(camTop * 0.22);
+      for (const lx of [158, 460, 762]) {
+        // Pilar esculpido
+        ctx.fillStyle = 'rgba(78, 28, 30, 0.44)';
+        ctx.fillRect(lx - 26, 0, 52, H);
+        ctx.fillStyle = 'rgba(130, 52, 42, 0.34)';
+        ctx.fillRect(lx - 22, 0, 10, H);
+
+        // Cascada de magma con ondas descendiendo
+        const flow = (t * 85) % 48;
+        ctx.fillStyle = 'rgba(255, 130, 48, 0.42)';
+        ctx.fillRect(lx - 8, 0, 16, H);
+        ctx.fillStyle = 'rgba(255, 228, 107, 0.52)';
+        for (let wy = -48 + flow; wy < H + 48; wy += 48) {
+          this.roundRect(ctx, lx - 4, wy, 8, 22, 4);
+          ctx.fill();
+        }
+      }
+
+      // Resplandor cálido desde abajo
+      const glow = ctx.createLinearGradient(0, H * 0.55, 0, H);
+      glow.addColorStop(0, 'rgba(255, 190, 92, 0)');
+      glow.addColorStop(1, 'rgba(255, 224, 107, 0.38)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, H * 0.55, W, H * 0.45);
+
+      // Capa cercana: chispas y brasas brillantes ascendiendo
+      for (let i = 0; i < 30; i++) {
+        const ex = ((i * 157 + Math.sin(t * 1.6 + i) * 28) % (W - 110)) + 55;
+        const ey = (H - ((i * 89 + t * (32 + (i % 4) * 12) - pMid) % H) + H) % H;
+        ctx.fillStyle = i % 3 === 0 ? '#FFF7C2' : (i % 2 === 0 ? PALETTE.lavaBright : PALETTE.lavaMain);
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 1.8 + (i % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (biome === 'cavern') {
+      // === CAVERNAS DE CRISTAL ===
+      // Haces diagonales de luz turquesa filtrándose desde arriba
+      ctx.save();
+      for (const [rx, rw] of [[180, 95], [470, 120], [740, 85]]) {
+        const shaft = ctx.createLinearGradient(rx, 0, rx - 80, H);
+        shaft.addColorStop(0, 'rgba(168, 249, 255, 0.16)');
+        shaft.addColorStop(1, 'rgba(168, 249, 255, 0)');
+        ctx.fillStyle = shaft;
+        ctx.beginPath();
+        ctx.moveTo(rx, 0); ctx.lineTo(rx + rw, 0);
+        ctx.lineTo(rx + rw - 110, H); ctx.lineTo(rx - 110, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Arcos de gruta y pilares de cristal en capas
+      const pY = -(camTop * 0.22);
+      const spacing = 220;
+      const baseRow = Math.floor(-pY / spacing) - 1;
+      for (let r = baseRow; r <= baseRow + 4; r++) {
+        const cy = r * spacing + pY;
+        // Arco subterráneo
+        ctx.fillStyle = 'rgba(24, 42, 82, 0.34)';
+        ctx.beginPath();
+        ctx.moveTo(46, cy);
+        ctx.quadraticCurveTo(W * 0.5, cy - 68, W - 46, cy);
+        ctx.lineTo(W - 46, cy + 32);
+        ctx.quadraticCurveTo(W * 0.5, cy - 22, 46, cy + 32);
+        ctx.closePath();
+        ctx.fill();
+
+        const leftX = 115 + (Math.abs(r * 73) % 130);
+        const midX = W * 0.5 + ((r % 2 === 0 ? 1 : -1) * 90);
+        const rightX = W - 125 - (Math.abs(r * 97) % 130);
+        this.drawBgCrystalCluster(ctx, leftX, cy, '#6EEBFF', 1.35);
+        this.drawBgCrystalCluster(ctx, midX, cy + 52, '#C7A6FF', 1.0);
+        this.drawBgCrystalCluster(ctx, rightX, cy + 95, '#59E8D5', 1.25);
+      }
+
+      // Chispas prismáticas flotantes
+      for (let i = 0; i < 28; i++) {
+        const cx = ((i * 163 + Math.sin(t * 1.4 + i) * 22) % (W - 110)) + 55;
+        const cy = ((i * 107 - pY + t * 14) % H + H) % H;
+        ctx.fillStyle = i % 2 === 0 ? '#A8F9FF' : '#E8D4FF';
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 1.8 + (i % 2.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (biome === 'meadow') {
+      // === SUPERFICIE · PRADERA VERDE ===
+      // Rayos soleados + picos nevados lejanos + colinas con molino giratorio + nubes + pajaritos!
+      const sunGrad = ctx.createRadialGradient(140, 82, 15, 140, 82, 430);
+      sunGrad.addColorStop(0, 'rgba(255, 250, 210, 0.52)');
+      sunGrad.addColorStop(0.45, 'rgba(255, 245, 195, 0.16)');
+      sunGrad.addColorStop(1, 'rgba(255, 245, 195, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Picos montañosos pastel con nieve
+      ctx.fillStyle = 'rgba(132, 196, 228, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(46, H);
+      ctx.lineTo(220, H - 300); ctx.lineTo(390, H - 150);
+      ctx.lineTo(590, H - 340); ctx.lineTo(790, H - 170);
+      ctx.lineTo(W - 46, H - 250); ctx.lineTo(W - 46, H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cumbres nevadas
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(220, H - 300); ctx.lineTo(255, H - 245); ctx.lineTo(232, H - 255); ctx.lineTo(205, H - 240); ctx.lineTo(186, H - 248);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(590, H - 340); ctx.lineTo(632, H - 275); ctx.lineTo(604, H - 288); ctx.lineTo(576, H - 270); ctx.lineTo(552, H - 280);
+      ctx.closePath();
+      ctx.fill();
+
+      // Colinas verdes en dos capas con arbolitos redondos y molino lejano!
+      ctx.fillStyle = 'rgba(104, 204, 148, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(46, H);
+      ctx.quadraticCurveTo(260, H - 235, 520, H - 125);
+      ctx.quadraticCurveTo(750, H - 220, W - 46, H - 110);
+      ctx.lineTo(W - 46, H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Molino de viento miniatura girando en la colina derecha
+      ctx.save();
+      ctx.translate(745, H - 178);
+      ctx.fillStyle = 'rgba(255, 250, 236, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(-11, 24); ctx.lineTo(-7, -14); ctx.lineTo(7, -14); ctx.lineTo(11, 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(234, 91, 80, 0.85)';
+      ctx.beginPath();
+      ctx.arc(0, -14, 9, Math.PI, 0);
+      ctx.fill();
+      ctx.translate(0, -8);
+      ctx.rotate(t * 1.1);
+      ctx.strokeStyle = 'rgba(142, 79, 32, 0.75)';
+      ctx.lineWidth = 2.4;
+      for (let b = 0; b < 4; b++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -24); ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 246, 212, 0.85)';
+        ctx.fillRect(1, -22, 6, 14);
+      }
+      ctx.restore();
+
+      // Nubes esponjosas con paralaje + pajaritos volando
+      const cloudParallax = -(camTop * 0.22);
+      const cloudSpacing = 220;
+      const baseRow = Math.floor(-cloudParallax / cloudSpacing) - 1;
+      for (let r = baseRow; r <= baseRow + 5; r++) {
+        const cy = r * cloudSpacing + cloudParallax;
+        const seed = Math.abs(r * 137 + 29);
+        const drift = (t * (10 + (seed % 9))) % (W + 220);
+        const cx = ((seed * 91 + drift) % (W + 220)) - 110;
+        this.drawToyCloud(ctx, cx, cy, 0.8 + (seed % 5) * 0.12);
+      }
+      // Pajaritos lejanos
+      ctx.strokeStyle = 'rgba(74, 47, 29, 0.35)';
+      ctx.lineWidth = 1.8;
+      for (let i = 0; i < 3; i++) {
+        const bx = ((t * 44 + i * 270) % (W + 80)) - 40;
+        const by = 110 + i * 52 + Math.sin(t * 4 + i) * 8;
+        const wing = Math.sin(t * 9 + i * 2) * 4;
+        ctx.beginPath();
+        ctx.moveTo(bx - 8, by + wing); ctx.quadraticCurveTo(bx - 4, by - 4, bx, by);
+        ctx.quadraticCurveTo(bx + 4, by - 4, bx + 8, by + wing);
+        ctx.stroke();
+      }
+    } else if (biome === 'nightForest') {
+      // === BOSQUE DE NOCHE 🌙 ===
+      this.drawNightMoonAndStars(ctx, W, H, t, true);
+
+      // Dos capas de bosques de pinos nocturnos con profundidad y lucecitas de cabañas lejanas
+      ctx.fillStyle = 'rgba(16, 36, 58, 0.65)';
+      for (let tx = 40; tx < W - 20; tx += 74) {
+        const th = 195 + ((tx * 41) % 95);
+        ctx.beginPath();
+        ctx.moveTo(tx, H); ctx.lineTo(tx + 38, H - th); ctx.lineTo(tx + 76, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(22, 54, 72, 0.78)';
+      for (let tx = 70; tx < W - 40; tx += 92) {
+        const th = 135 + ((tx * 29) % 70);
+        ctx.beginPath();
+        ctx.moveTo(tx, H); ctx.lineTo(tx + 46, H - th); ctx.lineTo(tx + 92, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Niebla lunar suave abajo
+      const mist = ctx.createLinearGradient(0, H - 150, 0, H);
+      mist.addColorStop(0, 'rgba(120, 210, 225, 0)');
+      mist.addColorStop(1, 'rgba(120, 210, 225, 0.22)');
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, H - 150, W, 150);
+
+      // Luciérnagas brillantes con halo suave
+      for (let i = 0; i < 28; i++) {
+        const fx = ((i * 173 + Math.sin(t * 1.1 + i * 2) * 38) % (W - 110)) + 55;
+        const fy = ((i * 119 + Math.cos(t * 0.9 + i) * 32 - camTop * 0.2) % H + H) % H;
+        const pulse = 0.4 + Math.abs(Math.sin(t * 3.2 + i)) * 0.6;
+        ctx.fillStyle = `rgba(225, 255, 130, ${pulse * 0.35})`;
+        ctx.beginPath(); ctx.arc(fx, fy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(240, 255, 165, ${pulse})`;
+        ctx.beginPath(); ctx.arc(fx, fy, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (biome === 'city' || biome === 'nightCity') {
+      // === CIUDAD RASCACIELOS / CIUDAD NOCTURNA 🌙 ===
+      const isNightCity = biome === 'nightCity';
+      if (isNightCity) {
+        this.drawNightMoonAndStars(ctx, W, H, t, false);
+      } else {
+        const cloudParallax = -(camTop * 0.14);
+        this.drawToyCloud(ctx, ((t * 14 + 140) % (W + 180)) - 90, 95 + (cloudParallax % 120), 0.95);
+        this.drawToyCloud(ctx, ((t * 10 + 580) % (W + 180)) - 90, 175 + (cloudParallax % 120), 0.8);
+      }
+
+      // Silueta lejana de rascacielos altos con antenas rojas parpadeantes
+      const pFar = -(camTop * 0.08);
+      const farTowers = [
+        [95, 92, 520], [240, 110, 610], [430, 98, 560], [600, 116, 630], [770, 96, 540]
+      ];
+      for (const [fx, fw, fh] of farTowers) {
+        const fy = H - fh + (pFar % 90) * 0.25;
+        ctx.fillStyle = isNightCity ? 'rgba(18, 24, 54, 0.72)' : 'rgba(116, 166, 206, 0.36)';
+        ctx.fillRect(fx, fy, fw, fh + 120);
+        // Antena en la azotea + luz roja
+        ctx.fillRect(fx + fw / 2 - 2, fy - 34, 4, 34);
+        if (Math.sin(t * 4 + fx) > 0) {
+          ctx.fillStyle = PALETTE.roofRed;
+          ctx.beginPath(); ctx.arc(fx + fw / 2, fy - 36, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      // Grúa amarilla de construcción en el horizonte
+      ctx.save();
+      ctx.strokeStyle = isNightCity ? 'rgba(247, 201, 72, 0.45)' : 'rgba(218, 152, 30, 0.65)';
+      ctx.lineWidth = 4;
+      const craneX = 335;
+      const craneY = H - 415;
+      ctx.beginPath();
+      ctx.moveTo(craneX, H); ctx.lineTo(craneX, craneY);
+      ctx.moveTo(craneX - 45, craneY + 12); ctx.lineTo(craneX + 145, craneY + 12);
+      ctx.stroke();
+      ctx.lineWidth = 1.8;
+      const hookSwing = Math.sin(t * 1.4) * 8;
+      ctx.beginPath();
+      ctx.moveTo(craneX + 115, craneY + 12); ctx.lineTo(craneX + 115 + hookSwing, craneY + 88);
+      ctx.stroke();
+      ctx.restore();
+
+      // Edificios detallados de plano medio (azoteas con tanques de agua, ventanas con marco y luces)
+      const pY = -(camTop * 0.18);
+      const buildings = [
+        { x: 64, w: 122, h: 460, col: isNightCity ? '#1E284F' : '#C98A74', hi: isNightCity ? '#2A3768' : '#DBA18C', win: '#FFE87A' },
+        { x: 198, w: 138, h: 530, col: isNightCity ? '#263361' : '#89B6D6', hi: isNightCity ? '#33447D' : '#A4CBE6', win: '#8CEEFF' },
+        { x: 356, w: 124, h: 410, col: isNightCity ? '#1B254A' : '#D9A77A', hi: isNightCity ? '#283463' : '#E8BD95', win: '#FFE87A' },
+        { x: 504, w: 150, h: 555, col: isNightCity ? '#2A3666' : '#90B9CC', hi: isNightCity ? '#384882' : '#ACCEDD', win: '#FFF6C4' },
+        { x: 676, w: 118, h: 450, col: isNightCity ? '#202B54' : '#CE8E7C', hi: isNightCity ? '#2D3C70' : '#E0A696', win: '#FFE87A' },
+        { x: 806, w: 100, h: 500, col: isNightCity ? '#24305C' : '#85ADCC', hi: isNightCity ? '#32427A' : '#A0C4DF', win: '#8CEEFF' }
+      ];
+      const offsetY = (pY % 180);
+      for (const b of buildings) {
+        const topY = H - b.h + offsetY * 0.24;
+        ctx.globalAlpha = isNightCity ? 0.9 : 0.62;
+        ctx.fillStyle = b.col;
+        this.roundRect(ctx, b.x, topY, b.w, b.h + 140, 6);
+        ctx.fill();
+        // Cornisa superior del edificio + tanque de agua en azoteas pares
+        ctx.fillStyle = b.hi;
+        ctx.fillRect(b.x - 3, topY, b.w + 6, 10);
+        if (b.w > 125) {
+          ctx.fillStyle = isNightCity ? '#3A4A7A' : '#A66A3C';
+          ctx.fillRect(b.x + 18, topY - 18, 22, 18);
+          ctx.beginPath(); ctx.moveTo(b.x + 15, topY - 18); ctx.lineTo(b.x + 29, topY - 28); ctx.lineTo(b.x + 43, topY - 18); ctx.fill();
+        }
+        // Ventanas con iluminación variada
+        ctx.globalAlpha = isNightCity ? 0.9 : 0.72;
+        for (let wy = topY + 22; wy < H; wy += 28) {
+          for (let wx = b.x + 14; wx < b.x + b.w - 18; wx += 22) {
+            const hash = (wx * 13 + wy * 7) % 7;
+            if (isNightCity && hash < 2) {
+              ctx.fillStyle = 'rgba(12, 16, 36, 0.75)';
+            } else {
+              ctx.fillStyle = hash === 5 ? '#FFFFFF' : b.win;
+            }
+            ctx.fillRect(wx, wy, 13, 17);
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+    } else if (this.isSpaceBiome(biome)) {
+      // === FASE ORBITAL (500M C/U: ISS, HUBBLE, WEBB, CHALLENGER) Y ESPACIO PROFUNDO (1500M C/U) ===
+      this.drawDeepSpaceWorld(ctx, biome, W, H, t);
+    } else {
+      // === REINO DE LAS NUBES (Cielo soñado con arcoíris pastel y globos aerostáticos!) ===
+      const sunGrad = ctx.createRadialGradient(140, 82, 15, 140, 82, 430);
+      sunGrad.addColorStop(0, 'rgba(255, 250, 210, 0.52)');
+      sunGrad.addColorStop(0.45, 'rgba(255, 245, 195, 0.16)');
+      sunGrad.addColorStop(1, 'rgba(255, 245, 195, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Arcoíris pastel gigante en el fondo
+      const rainbowColors = ['#FF7B7B', '#FFB86B', '#FFE97A', '#7CE88C', '#7AD8FF', '#B79BFF'];
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      rainbowColors.forEach((col, idx) => {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.arc(W * 0.5, H * 0.92, 390 - idx * 11, Math.PI, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // Globos aerostáticos de juguete flotando en el cielo
+      for (const [bx, by, col] of [[210, 220, '#FF6B7B'], [740, 165, '#FFB84D']]) {
+        const fy = by + Math.sin(t * 1.1 + bx) * 14;
+        ctx.save();
+        ctx.translate(bx, fy);
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath(); ctx.ellipse(-7, -7, 7, 13, 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = PALETTE.woodMain;
+        ctx.fillRect(-6, 26, 12, 9);
+        ctx.strokeStyle = 'rgba(110, 75, 50, 0.5)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(-6, 18); ctx.lineTo(-4, 26); ctx.moveTo(6, 18); ctx.lineTo(4, 26); ctx.stroke();
+        ctx.restore();
+      }
+
+      const cloudParallax = -(camTop * 0.22);
+      const cloudSpacing = 220;
+      const baseRow = Math.floor(-cloudParallax / cloudSpacing) - 1;
+      for (let r = baseRow; r <= baseRow + 5; r++) {
+        const cy = r * cloudSpacing + cloudParallax;
+        const seed = Math.abs(r * 137 + 29);
+        const drift = (t * (10 + (seed % 9))) % (W + 220);
+        const cx = ((seed * 91 + drift) % (W + 220)) - 110;
+        this.drawToyCloud(ctx, cx, cy, 0.8 + ((seed % 5) * 0.12));
+      }
+    }
+  }
+
+  isSpaceBiome(biome) {
+    return (
+      biome === 'shuttle' ||
+      biome === 'iss' ||
+      biome === 'moon' ||
+      biome === 'hubble' ||
+      biome === 'webb' ||
+      biome === 'challenger' ||
+      biome === 'constellations' ||
+      biome === 'threeBody' ||
+      biome === 'milkyway' ||
+      biome === 'andromeda' ||
+      biome === 'pillars' ||
+      biome === 'superstar' ||
+      biome === 'helix' ||
+      biome === 'blackhole'
+    );
+  }
+
+  /**
+   * Dibuja cada sección orbital (500m c/u sin texto flotante) y maravilla del Espacio Profundo (1500m c/u):
+   * - iss        (3500m): Horizonte de la Tierra + Luna + Estación Espacial Internacional gigante
+   * - hubble     (4000m): Telescopio Espacial Hubble gigante sobre el arco terrestre
+   * - webb       (4500m): Telescopio Espacial James Webb gigante en órbita profunda L2
+   * - challenger (5000m): Sonda Espacial Challenger gigante explorando el sistema solar exterior
+   * - milkyway   (5500m): Vía Láctea diagonal brillante + nubes nebulosas + Saturno
+   * - andromeda  (7000m): Gigantesca Galaxia Andrómeda giratoria + galaxias satélite M32 y M110
+   * - pillars    (8500m): Los icónicos Pilares de la Creación (Nebulosa del Águila)
+   * - superstar (10000m): Estrella Supergigante con llamaradas solares en arco y exoplaneta
+   * - helix     (11500m): Nebulosa Hélice ("Ojo Cósmico") de anillos turquesa, oro y rubí
+   * - blackhole (13000m+): Agujero Negro con disco de acreción dorado curvado y chorros de plasma!
+   */
+  drawDeepSpaceWorld(ctx, biome, W, H, t) {
+    // 1. Campo estelar denso multicolor compartido
+    for (let i = 0; i < 86; i++) {
+      const sx = ((i * 197 + 53) % (W - 110)) + 55;
+      const sy = ((i * 131 + 37) % (H - 40)) + 20;
+      const twinkle = 0.38 + Math.abs(Math.sin(t * 2.5 + i)) * 0.62;
+      ctx.globalAlpha = twinkle;
+      ctx.fillStyle = i % 7 === 0 ? '#A8F9FF' : (i % 5 === 0 ? '#FFD0F0' : '#FFFCE0');
+      if (i % 9 === 0) {
+        ctx.fillRect(sx - 6, sy - 1, 12, 2);
+        ctx.fillRect(sx - 1, sy - 6, 2, 12);
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx, sy, (i % 4 === 0 ? 2.5 : 1.3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    if (biome === 'shuttle') {
+      // === 3500m: TRANSBORDADOR ESPACIAL 🚀 (500m dedicados despegando a órbita!) ===
+      this.drawEarthHorizon(ctx, W, H);
+      this.drawConstellation(ctx, 'ursaMajor', W * 0.08, H * 0.09, 210, 120, t, 0.42);
+
+      // Transbordador Espacial GIGANTE ascendiendo en diagonal con estela de propulsores!
+      const shX = W * 0.52 + Math.sin(t * 0.30) * 34;
+      const shY = H * 0.39 + Math.cos(t * 0.55) * 14;
+      this.drawSpaceShuttle(ctx, shX, shY, t, 1.85);
+    } else if (biome === 'iss') {
+      // === 4000m: ESTACIÓN ESPACIAL ISS 🛰️ (500m dedicados!) ===
+      this.drawEarthHorizon(ctx, W, H);
+
+      // Luna lejana en esquina superior izquierda
+      ctx.save();
+      ctx.translate(W * 0.16, H * 0.18);
+      ctx.fillStyle = '#E8EDF5';
+      ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#C9D3E3';
+      ctx.beginPath();
+      ctx.arc(-8, -5, 5.5, 0, Math.PI * 2);
+      ctx.arc(9, 6, 7, 0, Math.PI * 2);
+      ctx.arc(3, -10, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Estación Espacial Internacional GIGANTE como protagonista del nivel!
+      const issX = W * 0.50 + Math.sin(t * 0.22) * 38;
+      const issY = H * 0.38 + Math.cos(t * 0.48) * 12;
+      this.drawISS(ctx, issX, issY, t, 1.28);
+    } else if (biome === 'moon') {
+      // === 4500m: LA LUNA 🌕 (500m dedicados: Luna gigante con cráteres, mares, módulo lunar y Earthrise!) ===
+      this.drawGiantMoon(ctx, W, H, t);
+    } else if (biome === 'hubble') {
+      // === 4000m: TELESCOPIO HUBBLE 🔭 (500m dedicados!) ===
+      // Resplandor cósmico azul zafiro detrás del Hubble + arco sutil de la Tierra a lo lejos
+      const hubBg = ctx.createRadialGradient(W * 0.5, H * 0.42, 30, W * 0.5, H * 0.42, 360);
+      hubBg.addColorStop(0, 'rgba(84, 208, 255, 0.34)');
+      hubBg.addColorStop(0.55, 'rgba(46, 108, 224, 0.18)');
+      hubBg.addColorStop(1, 'rgba(12, 22, 60, 0)');
+      ctx.fillStyle = hubBg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Horizonte lejano azul muy sutil en el borde inferior
+      const farAtmo = ctx.createLinearGradient(0, H - 75, 0, H);
+      farAtmo.addColorStop(0, 'rgba(72, 186, 255, 0)');
+      farAtmo.addColorStop(0.7, 'rgba(72, 186, 255, 0.24)');
+      farAtmo.addColorStop(1, 'rgba(130, 232, 255, 0.48)');
+      ctx.fillStyle = farAtmo;
+      ctx.fillRect(0, H - 75, W, 75);
+
+      // Telescopio Espacial Hubble GIGANTE protagonista en el centro!
+      const hubbleX = W * 0.50 + Math.sin(t * 0.26) * 32;
+      const hubbleY = H * 0.43 + Math.cos(t * 0.48) * 14;
+      this.drawHubbleTelescope(ctx, hubbleX, hubbleY, t, 2.25);
+    } else if (biome === 'webb') {
+      // === 4500m: TELESCOPIO JAMES WEBB ✨ (500m dedicados en órbita profunda L2!) ===
+      const webbBg = ctx.createRadialGradient(W * 0.5, H * 0.42, 25, W * 0.5, H * 0.42, 370);
+      webbBg.addColorStop(0, 'rgba(255, 218, 102, 0.28)');
+      webbBg.addColorStop(0.45, 'rgba(154, 110, 255, 0.24)');
+      webbBg.addColorStop(1, 'rgba(18, 16, 52, 0)');
+      ctx.fillStyle = webbBg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Pequeña Tierra azul y Luna vistas desde el punto Lagrange L2 (arriba izquierda)
+      ctx.fillStyle = '#52C4FF';
+      ctx.beginPath(); ctx.arc(W * 0.17, H * 0.20, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath(); ctx.arc(W * 0.17 - 3, H * 0.20 - 3, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#DCE4F2';
+      ctx.beginPath(); ctx.arc(W * 0.21, H * 0.17, 4, 0, Math.PI * 2); ctx.fill();
+
+      // Telescopio Espacial James Webb GIGANTE protagonista en el centro!
+      const webbX = W * 0.50 + Math.cos(t * 0.24) * 30;
+      const webbY = H * 0.45 + Math.sin(t * 0.46) * 12;
+      this.drawWebbTelescope(ctx, webbX, webbY, t, 2.25);
+    } else if (biome === 'challenger') {
+      // === 5000m: SONDA CHALLENGER 📡 (500m dedicados rumbo al espacio interestelar!) ===
+      const probeBg = ctx.createRadialGradient(W * 0.48, H * 0.44, 24, W * 0.48, H * 0.44, 380);
+      probeBg.addColorStop(0, 'rgba(92, 232, 255, 0.30)');
+      probeBg.addColorStop(0.52, 'rgba(120, 96, 224, 0.20)');
+      probeBg.addColorStop(1, 'rgba(12, 18, 48, 0)');
+      ctx.fillStyle = probeBg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Planeta gigante anillado a lo lejos en el sistema solar exterior
+      this.drawRingedPlanet(ctx, W * 0.78, H * 0.23, 42, '#7AC8FF');
+
+      // Sonda Challenger GIGANTE protagonista en el centro emitiendo ondas de radio!
+      const probeX = W * 0.48 + Math.sin(t * 0.25) * 32;
+      const probeY = H * 0.46 + Math.cos(t * 0.45) * 12;
+      this.drawChallengerProbe(ctx, probeX, probeY, t, 2.05);
+      this.drawConstellation(ctx, 'leo', W * 0.08, H * 0.10, 210, 130, t, 0.46);
+    } else if (biome === 'constellations') {
+      // === 5500m: MAR DE CONSTELACIONES ✨ (500m dedicados a las constelaciones del cielo!) ===
+      // Halo índigo-dorado suave y arcos sutiles de carta celeste (astrolabio, sin texto)
+      const celGlow = ctx.createRadialGradient(W * 0.5, H * 0.46, 30, W * 0.5, H * 0.46, 440);
+      celGlow.addColorStop(0, 'rgba(120, 178, 255, 0.26)');
+      celGlow.addColorStop(0.5, 'rgba(255, 214, 110, 0.14)');
+      celGlow.addColorStop(1, 'rgba(10, 18, 52, 0)');
+      ctx.fillStyle = celGlow;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 226, 138, 0.14)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 8]);
+      for (const rr of [135, 255, 380]) {
+        ctx.beginPath();
+        ctx.arc(W * 0.5, H * 0.48, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(148, 216, 255, 0.10)';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, 18); ctx.lineTo(W * 0.5, H - 18);
+      ctx.moveTo(60, H * 0.48); ctx.lineTo(W - 60, H * 0.48);
+      ctx.stroke();
+      ctx.restore();
+
+      // 6 Constelaciones reales brillando con intensidad dorada y celeste por todo el firmamento!
+      this.drawConstellation(ctx, 'ursaMajor', W * 0.07, H * 0.08, 265, 155, t, 0.98, 'rgba(255, 232, 146, 0.72)');
+      this.drawConstellation(ctx, 'cassiopeia', W * 0.40, H * 0.07, 195, 105, t, 0.96, 'rgba(156, 234, 255, 0.70)');
+      this.drawConstellation(ctx, 'cygnus', W * 0.67, H * 0.09, 215, 185, t, 0.96, 'rgba(255, 232, 146, 0.70)');
+      this.drawConstellation(ctx, 'orion', W * 0.18, H * 0.36, 235, 265, t, 1.0, 'rgba(148, 230, 255, 0.76)');
+      this.drawConstellation(ctx, 'scorpius', W * 0.56, H * 0.44, 295, 240, t, 0.98, 'rgba(255, 206, 128, 0.72)');
+      this.drawConstellation(ctx, 'crux', W * 0.08, H * 0.68, 105, 125, t, 0.92, 'rgba(168, 238, 255, 0.68)');
+    } else if (biome === 'threeBody') {
+      // === 7000m: SISTEMA DE 3 SOLES ☀️ (El Problema de los 3 Cuerpos — 1500m!) ===
+      this.drawThreeBodySystem(ctx, W, H, t);
+    } else if (biome === 'milkyway') {
+      // === 5500m: VÍA LÁCTEA 🌌 ===
+      const nebulaBlobs = [
+        [W * 0.22, H * 0.26, 280, 'rgba(255, 76, 185, 0.55)'],
+        [W * 0.48, H * 0.46, 320, 'rgba(148, 76, 255, 0.52)'],
+        [W * 0.74, H * 0.62, 290, 'rgba(54, 224, 255, 0.48)']
+      ];
+      for (const [nx, ny, nr, col] of nebulaBlobs) {
+        const ng = ctx.createRadialGradient(nx, ny, 16, nx, ny, nr);
+        ng.addColorStop(0, col);
+        ng.addColorStop(1, 'rgba(20, 12, 48, 0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath(); ctx.arc(nx, ny, nr, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Banda diagonal principal de la Vía Láctea con polvo estelar dorado
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.48);
+      ctx.rotate(-0.42);
+      const milky = ctx.createLinearGradient(0, -130, 0, 130);
+      milky.addColorStop(0, 'rgba(255, 160, 245, 0)');
+      milky.addColorStop(0.3, 'rgba(186, 120, 255, 0.34)');
+      milky.addColorStop(0.5, 'rgba(255, 246, 212, 0.42)');
+      milky.addColorStop(0.7, 'rgba(92, 224, 255, 0.30)');
+      milky.addColorStop(1, 'rgba(92, 224, 255, 0)');
+      ctx.fillStyle = milky;
+      ctx.fillRect(-640, -130, 1280, 260);
+      ctx.restore();
+
+      this.drawRingedPlanet(ctx, W * 0.76, H * 0.26, 48, '#FF9A76');
+      this.drawConstellation(ctx, 'cygnus', W * 0.10, H * 0.14, 190, 165, t, 0.42);
+      this.drawConstellation(ctx, 'scorpius', W * 0.58, H * 0.52, 230, 180, t, 0.42);
+    } else if (biome === 'andromeda') {
+      // === 5500m: GALAXIA ANDRÓMEDA 🌀 ===
+      const bgGlow = ctx.createRadialGradient(W * 0.5, H * 0.36, 30, W * 0.5, H * 0.36, 360);
+      bgGlow.addColorStop(0, 'rgba(130, 120, 255, 0.42)');
+      bgGlow.addColorStop(0.6, 'rgba(72, 96, 220, 0.18)');
+      bgGlow.addColorStop(1, 'rgba(15, 20, 60, 0)');
+      ctx.fillStyle = bgGlow;
+      ctx.fillRect(0, 0, W, H);
+
+      // Galaxia Andrómeda GIGANTE girando en el centro-alto
+      this.drawSpiralGalaxy(ctx, W * 0.48, H * 0.36, 1.85, t);
+
+      // Galaxias enanas satélite M32 y M110 acompañando a Andrómeda!
+      for (const [gx, gy, gr] of [[W * 0.24, H * 0.22, 42], [W * 0.74, H * 0.56, 52]]) {
+        const dg = ctx.createRadialGradient(gx, gy, 3, gx, gy, gr);
+        dg.addColorStop(0, 'rgba(255, 250, 220, 0.92)');
+        dg.addColorStop(0.45, 'rgba(170, 190, 255, 0.45)');
+        dg.addColorStop(1, 'rgba(100, 120, 255, 0)');
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.ellipse(gx, gy, gr, gr * 0.65, -0.3, 0, Math.PI * 2); ctx.fill();
+      }
+      this.drawConstellation(ctx, 'cassiopeia', W * 0.68, H * 0.10, 175, 95, t, 0.44);
+      this.drawConstellation(ctx, 'ursaMajor', W * 0.08, H * 0.56, 215, 130, t, 0.40);
+    } else if (biome === 'pillars') {
+      // === 7000m: PILARES DE LA CREACIÓN (Nebulosa del Águila) ✨ ===
+      // Halo turquesa-dorado detrás de las columnas cósmicas
+      const eagleGlow = ctx.createRadialGradient(W * 0.5, H * 0.38, 30, W * 0.5, H * 0.38, 420);
+      eagleGlow.addColorStop(0, 'rgba(96, 240, 224, 0.42)');
+      eagleGlow.addColorStop(0.5, 'rgba(255, 198, 92, 0.26)');
+      eagleGlow.addColorStop(1, 'rgba(14, 36, 56, 0)');
+      ctx.fillStyle = eagleGlow;
+      ctx.fillRect(0, 0, W, H);
+
+      // 3 Pilares monumentales de gas y polvo cósmico subiendo desde abajo con bordes dorados iluminados!
+      const pillars = [
+        { x: W * 0.27, topY: H * 0.14, baseW: 155, topW: 54, lean: -18 },
+        { x: W * 0.52, topY: H * 0.24, baseW: 130, topW: 46, lean: 10 },
+        { x: W * 0.74, topY: H * 0.38, baseW: 115, topW: 42, lean: 24 }
+      ];
+      for (const pil of pillars) {
+        ctx.save();
+        // Resplandor ionizado celeste-oro alrededor de la silueta del pilar
+        ctx.shadowColor = '#7CE8E0';
+        ctx.shadowBlur = 24;
+
+        const pGrad = ctx.createLinearGradient(pil.x, pil.topY, pil.x, H);
+        pGrad.addColorStop(0, '#F5C469');
+        pGrad.addColorStop(0.28, '#B86E3C');
+        pGrad.addColorStop(0.68, '#6B3E2E');
+        pGrad.addColorStop(1, '#3B2326');
+        ctx.fillStyle = pGrad;
+
+        ctx.beginPath();
+        ctx.moveTo(pil.x - pil.baseW / 2, H + 10);
+        ctx.bezierCurveTo(
+          pil.x - pil.baseW * 0.42, H * 0.65,
+          pil.x + pil.lean - pil.topW * 0.9, pil.topY + 95,
+          pil.x + pil.lean - pil.topW * 0.45, pil.topY + 18
+        );
+        ctx.arc(pil.x + pil.lean, pil.topY + 18, pil.topW * 0.55, Math.PI, 0, false);
+        ctx.bezierCurveTo(
+          pil.x + pil.lean + pil.topW * 0.85, pil.topY + 105,
+          pil.x + pil.baseW * 0.44, H * 0.68,
+          pil.x + pil.baseW / 2, H + 10
+        );
+        ctx.closePath();
+        ctx.fill();
+
+        // Borde superior iluminado brillante
+        ctx.strokeStyle = 'rgba(255, 246, 185, 0.75)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Estrellitas bebé naciendo en la punta de cada pilar!
+        const pulse = 0.7 + Math.abs(Math.sin(t * 3.5 + pil.x)) * 0.3;
+        ctx.shadowColor = '#FFFCE0';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = `rgba(255, 252, 224, ${pulse})`;
+        const tipX = pil.x + pil.lean;
+        const tipY = pil.topY + 6;
+        ctx.fillRect(tipX - 9, tipY - 1.5, 18, 3);
+        ctx.fillRect(tipX - 1.5, tipY - 9, 3, 18);
+        ctx.restore();
+      }
+    } else if (biome === 'superstar') {
+      // === 8500m: ESTRELLA SUPERGIGANTE ☀️ ===
+      const sx = W * 0.54;
+      const sy = H * 0.36;
+      const r = 115;
+
+      // Corona solar expansiva
+      const corona = ctx.createRadialGradient(sx, sy, r * 0.7, sx, sy, r * 3.1);
+      corona.addColorStop(0, 'rgba(255, 250, 200, 0.95)');
+      corona.addColorStop(0.32, 'rgba(255, 152, 56, 0.58)');
+      corona.addColorStop(0.65, 'rgba(235, 68, 72, 0.22)');
+      corona.addColorStop(1, 'rgba(60, 15, 35, 0)');
+      ctx.fillStyle = corona;
+      ctx.beginPath(); ctx.arc(sx, sy, r * 3.1, 0, Math.PI * 2); ctx.fill();
+
+      // Arcos de llamaradas solares (prominencias girando suavemente)
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(t * 0.14);
+      for (let i = 0; i < 5; i++) {
+        ctx.rotate((Math.PI * 2) / 5);
+        ctx.strokeStyle = 'rgba(255, 212, 92, 0.78)';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(r * 0.94, 0, 32 + Math.sin(t * 3 + i) * 5, -Math.PI * 0.55, Math.PI * 0.55);
+        ctx.stroke();
+      }
+
+      // Disco incandescente de la Supergigante
+      const starGrad = ctx.createRadialGradient(-20, -20, 10, 0, 0, r);
+      starGrad.addColorStop(0, '#FFFFFF');
+      starGrad.addColorStop(0.45, '#FFE87A');
+      starGrad.addColorStop(0.85, '#FF8833');
+      starGrad.addColorStop(1, '#E64235');
+      ctx.fillStyle = starGrad;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+
+      // Destello óptico en cruz
+      ctx.fillStyle = 'rgba(255, 250, 215, 0.55)';
+      ctx.fillRect(-r * 2.1, -3, r * 4.2, 6);
+      ctx.fillRect(-3, -r * 1.8, 6, r * 3.6);
+      ctx.restore();
+
+      // Exoplaneta pequeño orbitando frente a la estrella
+      const exoX = sx + Math.cos(t * 0.55) * 210;
+      const exoY = sy + Math.sin(t * 0.55) * 68;
+      ctx.fillStyle = '#58C4F6';
+      ctx.beginPath(); ctx.arc(exoX, exoY, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 245, 190, 0.65)';
+      ctx.beginPath(); ctx.arc(exoX - 4, exoY - 4, 6, 0, Math.PI * 2); ctx.fill();
+    } else if (biome === 'helix') {
+      // === 10000m: NEBULOSA HÉLICE ("OJO CÓSMICO") 👁️ ===
+      const hx = W * 0.5;
+      const hy = H * 0.42;
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(-0.18);
+      ctx.scale(1.18, 0.88);
+
+      // Anillo exterior rojo-coral ardiente
+      const outerRing = ctx.createRadialGradient(0, 0, 110, 0, 0, 250);
+      outerRing.addColorStop(0, 'rgba(255, 82, 110, 0)');
+      outerRing.addColorStop(0.45, 'rgba(255, 92, 118, 0.65)');
+      outerRing.addColorStop(0.75, 'rgba(255, 186, 76, 0.45)');
+      outerRing.addColorStop(1, 'rgba(40, 16, 62, 0)');
+      ctx.fillStyle = outerRing;
+      ctx.beginPath(); ctx.arc(0, 0, 250, 0, Math.PI * 2); ctx.fill();
+
+      // Anillo intermedio dorado-esmeralda + centro celeste brillante
+      const innerRing = ctx.createRadialGradient(0, 0, 12, 0, 0, 145);
+      innerRing.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      innerRing.addColorStop(0.22, 'rgba(96, 238, 255, 0.82)');
+      innerRing.addColorStop(0.62, 'rgba(56, 168, 255, 0.48)');
+      innerRing.addColorStop(0.88, 'rgba(255, 224, 110, 0.55)');
+      innerRing.addColorStop(1, 'rgba(255, 120, 110, 0)');
+      ctx.fillStyle = innerRing;
+      ctx.beginPath(); ctx.arc(0, 0, 145, 0, Math.PI * 2); ctx.fill();
+
+      // Filamentos radiales delicados girando lentamente
+      ctx.rotate(t * 0.08);
+      ctx.strokeStyle = 'rgba(255, 244, 195, 0.35)';
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 24; i++) {
+        ctx.rotate((Math.PI * 2) / 24);
+        ctx.beginPath(); ctx.moveTo(82, 0); ctx.lineTo(155 + (i % 3) * 14, 0); ctx.stroke();
+      }
+      ctx.restore();
+    } else if (biome === 'blackhole') {
+      // === 11500m+: AGUJERO NEGRO GARGANTÚA 🕳️ ===
+      const bx = W * 0.5;
+      const by = H * 0.38;
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(-0.16);
+
+      // Chorros relativistas violeta-celeste desde los polos
+      const jetGrad = ctx.createLinearGradient(0, -320, 0, 320);
+      jetGrad.addColorStop(0, 'rgba(160, 120, 255, 0)');
+      jetGrad.addColorStop(0.35, 'rgba(130, 195, 255, 0.42)');
+      jetGrad.addColorStop(0.5, 'rgba(255, 240, 200, 0.65)');
+      jetGrad.addColorStop(0.65, 'rgba(130, 195, 255, 0.42)');
+      jetGrad.addColorStop(1, 'rgba(160, 120, 255, 0)');
+      ctx.fillStyle = jetGrad;
+      ctx.fillRect(-10, -320, 20, 640);
+
+      // Halo de lente gravitacional (arcos dorados superior e inferior curvados sobre el horizonte)
+      const lensHalo = ctx.createRadialGradient(0, 0, 62, 0, 0, 145);
+      lensHalo.addColorStop(0, 'rgba(255, 248, 205, 0.95)');
+      lensHalo.addColorStop(0.4, 'rgba(255, 168, 56, 0.68)');
+      lensHalo.addColorStop(0.8, 'rgba(220, 72, 48, 0.25)');
+      lensHalo.addColorStop(1, 'rgba(30, 10, 40, 0)');
+      ctx.fillStyle = lensHalo;
+      ctx.beginPath(); ctx.arc(0, 0, 145, 0, Math.PI * 2); ctx.fill();
+
+      // Mitad trasera del disco de acreción dorado
+      ctx.strokeStyle = '#FFAD42';
+      ctx.lineWidth = 22;
+      ctx.beginPath(); ctx.ellipse(0, 0, 215, 42, 0, Math.PI, Math.PI * 2); ctx.stroke();
+
+      // Horizonte de sucesos (esfera negra pura con anillo de fotones blanco-dorado!)
+      ctx.fillStyle = '#05050B';
+      ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#FFF7C8';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+
+      // Mitad delantera del disco de acreción incandescente girando
+      const diskGrad = ctx.createLinearGradient(-225, 0, 225, 0);
+      diskGrad.addColorStop(0, '#FF683B');
+      diskGrad.addColorStop(0.35, '#FFE87A');
+      diskGrad.addColorStop(0.5, '#FFFFFF');
+      diskGrad.addColorStop(0.65, '#FFE87A');
+      diskGrad.addColorStop(1, '#FF683B');
+      ctx.strokeStyle = diskGrad;
+      ctx.lineWidth = 20;
+      ctx.beginPath(); ctx.ellipse(0, 0, 215, 42, 0, 0, Math.PI); ctx.stroke();
+
+      // Partículas orbitando el disco
+      for (let i = 0; i < 14; i++) {
+        const a = t * 1.4 + (i * Math.PI * 2) / 14;
+        if (Math.sin(a) < 0) continue;
+        const px = Math.cos(a) * (150 + (i % 3) * 28);
+        const py = Math.sin(a) * (28 + (i % 3) * 6);
+        ctx.fillStyle = '#FFFCE0';
+        ctx.beginPath(); ctx.arc(px, py, 2.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Estrella fugaz brillante periódica en todos los mundos espaciales
+    const shootPhase = (t * 0.42) % 1;
+    if (shootPhase < 0.22) {
+      const sp = shootPhase / 0.22;
+      const sx = 160 + sp * 520;
+      const sy = 75 + sp * 190;
+      const sGrad = ctx.createLinearGradient(sx, sy, sx - 88, sy - 32);
+      sGrad.addColorStop(0, 'rgba(255, 252, 220, 1)');
+      sGrad.addColorStop(0.4, 'rgba(110, 235, 255, 0.7)');
+      sGrad.addColorStop(1, 'rgba(255, 252, 210, 0)');
+      ctx.strokeStyle = sGrad;
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 88, sy - 32); ctx.stroke();
+    }
+  }
+
+  /**
+   * Horizonte curvo luminoso de la Tierra visto desde órbita baja (Transbordador e ISS).
+   */
+  drawEarthHorizon(ctx, W, H) {
+    const earthR = W * 1.15;
+    const earthCX = W * 0.5;
+    const earthCY = H + earthR - 92;
+
+    const atmoGlow = ctx.createRadialGradient(earthCX, earthCY, earthR - 10, earthCX, earthCY, earthR + 68);
+    atmoGlow.addColorStop(0, 'rgba(92, 224, 255, 0.72)');
+    atmoGlow.addColorStop(0.38, 'rgba(62, 168, 255, 0.34)');
+    atmoGlow.addColorStop(1, 'rgba(20, 60, 140, 0)');
+    ctx.fillStyle = atmoGlow;
+    ctx.beginPath();
+    ctx.arc(earthCX, earthCY, earthR + 68, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(earthCX, earthCY, earthR, 0, Math.PI * 2);
+    ctx.clip();
+    const earthGrad = ctx.createLinearGradient(0, H - 100, 0, H + 20);
+    earthGrad.addColorStop(0, '#38B6FF');
+    earthGrad.addColorStop(0.45, '#1D6FD8');
+    earthGrad.addColorStop(1, '#103B82');
+    ctx.fillStyle = earthGrad;
+    ctx.fillRect(0, H - 120, W, 140);
+    ctx.fillStyle = 'rgba(104, 210, 128, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(W * 0.28, H - 24, 140, 34, -0.06, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.72, H - 18, 165, 38, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(W * 0.42, H - 48, 110, 14, -0.04, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.65, H - 54, 92, 12, 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(168, 244, 255, 0.85)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(earthCX, earthCY, earthR, Math.PI * 1.18, Math.PI * 1.82);
+    ctx.stroke();
+  }
+
+  /**
+   * Transbordador Espacial (Space Shuttle) estilo diorama brillante:
+   * fuselaje cerámico blanco, alas en doble delta con bordes negros térmicos,
+   * cabina acristalada, aleta vertical y 3 propulsores principales con llamas azul-dorado!
+   */
+  drawSpaceShuttle(ctx, cx, cy, t, scale = 1.85) {
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Aura orbital luminosa detrás del transbordador
+    const sGlow = ctx.createRadialGradient(0, 0, 18, 0, 0, 165);
+    sGlow.addColorStop(0, 'rgba(118, 224, 255, 0.32)');
+    sGlow.addColorStop(1, 'rgba(40, 100, 220, 0)');
+    ctx.fillStyle = sGlow;
+    ctx.beginPath(); ctx.arc(0, 0, 165, 0, Math.PI * 2); ctx.fill();
+
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.46 + Math.sin(t * 0.45) * 0.03);
+
+    // 1. Estela luminosa ionizada detrás de los 3 motores principales
+    const flameFlicker = 0.88 + Math.sin(t * 28) * 0.14;
+    const exhaust = ctx.createLinearGradient(-56, 0, -142 * flameFlicker, 0);
+    exhaust.addColorStop(0, 'rgba(255, 252, 220, 0.95)');
+    exhaust.addColorStop(0.25, 'rgba(110, 224, 255, 0.78)');
+    exhaust.addColorStop(0.62, 'rgba(255, 178, 72, 0.42)');
+    exhaust.addColorStop(1, 'rgba(255, 120, 50, 0)');
+    ctx.fillStyle = exhaust;
+    ctx.beginPath();
+    ctx.moveTo(-54, -12);
+    ctx.lineTo(-144 * flameFlicker, 0);
+    ctx.lineTo(-54, 12);
+    ctx.closePath();
+    ctx.fill();
+
+    // Llamas gemelas interiores brillantes
+    for (const fy of [-6.5, 0, 6.5]) {
+      const len = (fy === 0 ? 34 : 26) * flameFlicker;
+      ctx.fillStyle = '#FFFCE8';
+      ctx.beginPath();
+      ctx.moveTo(-53, fy - 3.2);
+      ctx.lineTo(-53 - len, fy);
+      ctx.lineTo(-53, fy + 3.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2. Alas en doble delta (blancas con borde de ataque térmico negro!)
+    ctx.fillStyle = '#E8F0FA';
+    ctx.strokeStyle = '#1E2738';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(22, -10);
+    ctx.lineTo(-14, -26);
+    ctx.lineTo(-42, -52);
+    ctx.lineTo(-54, -50);
+    ctx.lineTo(-50, -14);
+    ctx.lineTo(-50, 14);
+    ctx.lineTo(-54, 50);
+    ctx.lineTo(-42, 52);
+    ctx.lineTo(-14, 26);
+    ctx.lineTo(22, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Bordes de ataque térmicos negros (carbono-carbono) y elevones traseros
+    ctx.fillStyle = '#222836';
+    ctx.beginPath();
+    ctx.moveTo(20, -10); ctx.lineTo(-14, -26); ctx.lineTo(-42, -52); ctx.lineTo(-45, -47); ctx.lineTo(-16, -21); ctx.lineTo(14, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(20, 10); ctx.lineTo(-14, 26); ctx.lineTo(-42, 52); ctx.lineTo(-45, 47); ctx.lineTo(-16, 21); ctx.lineTo(14, 8);
+    ctx.closePath();
+    ctx.fill();
+    // Elevones traseros oscuros
+    ctx.fillRect(-53, -46, 5, 30);
+    ctx.fillRect(-53, 16, 5, 30);
+
+    // 3. Toberas de los 3 motores RS-25 y pods OMS traseros
+    ctx.fillStyle = '#364259';
+    ctx.strokeStyle = '#181E2B';
+    ctx.lineWidth = 1.4;
+    for (const ny of [-7, 0, 7]) {
+      ctx.beginPath();
+      ctx.moveTo(-48, ny - 3.5);
+      ctx.lineTo(-56, ny - 4.8);
+      ctx.lineTo(-56, ny + 4.8);
+      ctx.lineTo(-48, ny + 3.5);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // 4. Fuselaje central aerodinámico blanco brillante
+    const fuseGrad = ctx.createLinearGradient(0, -16, 0, 16);
+    fuseGrad.addColorStop(0, '#FFFFFF');
+    fuseGrad.addColorStop(0.55, '#E4EEF8');
+    fuseGrad.addColorStop(1, '#A6B9D0');
+    ctx.fillStyle = fuseGrad;
+    ctx.strokeStyle = '#1E2738';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(64, 0);
+    ctx.quadraticCurveTo(54, -15, 22, -15);
+    ctx.lineTo(-48, -14);
+    ctx.lineTo(-48, 14);
+    ctx.lineTo(22, 15);
+    ctx.quadraticCurveTo(54, 15, 64, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cono de nariz térmico negro
+    ctx.fillStyle = '#1E2533';
+    ctx.beginPath();
+    ctx.moveTo(64, 0);
+    ctx.quadraticCurveTo(58, -9, 48, -11);
+    ctx.lineTo(48, 11);
+    ctx.quadraticCurveTo(58, 9, 64, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ventanas oscuras de la cabina (cockpit)
+    ctx.fillStyle = '#19243B';
+    ctx.beginPath();
+    ctx.moveTo(41, -7.5); ctx.lineTo(35, -10.5); ctx.lineTo(31, -8.5); ctx.lineTo(36, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(41, 7.5); ctx.lineTo(35, 10.5); ctx.lineTo(31, 8.5); ctx.lineTo(36, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#6AE8FF';
+    ctx.fillRect(36, -4.5, 4, 9);
+
+    // Compuertas de la bahía de carga (líneas sutiles) y detalle de insignia
+    ctx.strokeStyle = 'rgba(42, 58, 84, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-26, -10, 46, 20);
+    ctx.beginPath();
+    ctx.moveTo(-26, 0); ctx.lineTo(20, 0);
+    ctx.stroke();
+
+    // Estabilizador vertical (aleta de cola vista en perspectiva ligeramente inclinada)
+    ctx.fillStyle = '#F7FAFF';
+    ctx.strokeStyle = '#1E2738';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-26, -2);
+    ctx.lineTo(-50, -3);
+    ctx.lineTo(-58, -16);
+    ctx.lineTo(-42, -14);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Franja coral-dorada decorativa en el fuselaje trasero
+    ctx.fillStyle = '#FF5C5C';
+    ctx.fillRect(-38, -2.5, 10, 5);
+
+    ctx.restore();
+  }
+
+  /**
+   * La Luna Gigante (4500m): enorme esfera lunar detallada con mares lunares,
+   * cráteres con relieve, módulo lunar dorado en su borde y la Tierra azul saliendo ("Earthrise")!
+   */
+  drawGiantMoon(ctx, W, H, t) {
+    // 1. "Earthrise": la Tierra azul brillante flotando arriba a la izquierda!
+    ctx.save();
+    const ex = W * 0.19;
+    const ey = H * 0.21;
+    const er = 40;
+    const eHalo = ctx.createRadialGradient(ex, ey, er * 0.7, ex, ey, er * 2.1);
+    eHalo.addColorStop(0, 'rgba(92, 214, 255, 0.55)');
+    eHalo.addColorStop(1, 'rgba(40, 120, 240, 0)');
+    ctx.fillStyle = eHalo;
+    ctx.beginPath(); ctx.arc(ex, ey, er * 2.1, 0, Math.PI * 2); ctx.fill();
+
+    ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.clip();
+    const eGrad = ctx.createRadialGradient(ex - 14, ey - 14, 6, ex, ey, er);
+    eGrad.addColorStop(0, '#6AD4FF');
+    eGrad.addColorStop(0.55, '#1D74DC');
+    eGrad.addColorStop(1, '#0C2A63');
+    ctx.fillStyle = eGrad;
+    ctx.fillRect(ex - er, ey - er, er * 2, er * 2);
+    // Continentes y nubes de la Tierra
+    ctx.fillStyle = 'rgba(104, 214, 128, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(ex - 10, ey - 6, 15, 10, 0.4, 0, Math.PI * 2);
+    ctx.ellipse(ex + 12, ey + 10, 14, 9, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+    ctx.beginPath();
+    ctx.ellipse(ex - 4, ey + 6, 18, 5, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(ex + 8, ey - 12, 14, 4, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Constelación sutil arriba a la derecha
+    this.drawConstellation(ctx, 'cassiopeia', W * 0.68, H * 0.08, 175, 90, t, 0.44);
+
+    // 3. LA LUNA GIGANTE en el centro-bajo del cielo!
+    const mx = W * 0.54;
+    const my = H * 0.54 + Math.sin(t * 0.35) * 6;
+    const mr = 175;
+
+    // Halo lunar plateado
+    const mHalo = ctx.createRadialGradient(mx, my, mr * 0.8, mx, my, mr * 1.6);
+    mHalo.addColorStop(0, 'rgba(232, 240, 255, 0.38)');
+    mHalo.addColorStop(0.5, 'rgba(170, 194, 238, 0.14)');
+    mHalo.addColorStop(1, 'rgba(30, 40, 80, 0)');
+    ctx.fillStyle = mHalo;
+    ctx.beginPath(); ctx.arc(mx, my, mr * 1.6, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Esfera lunar perlada con iluminación 3D desde arriba-izquierda
+    const moonGrad = ctx.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, 18, mx, my, mr * 1.15);
+    moonGrad.addColorStop(0, '#FFFDF7');
+    moonGrad.addColorStop(0.42, '#E4EAF4');
+    moonGrad.addColorStop(0.76, '#B8C4DA');
+    moonGrad.addColorStop(1, '#717E9C');
+    ctx.fillStyle = moonGrad;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+
+    // Mares lunares sombreados (Mare Tranquillitatis, Imbrium, Serenitatis)
+    ctx.fillStyle = 'rgba(116, 130, 162, 0.36)';
+    const maria = [
+      [-48, -42, 58, 44, -0.3],
+      [34, -26, 48, 36, 0.25],
+      [62, 26, 42, 32, -0.2],
+      [-28, 32, 40, 26, 0.4],
+      [-86, 12, 36, 48, 0.1]
+    ];
+    for (const [ox, oy, rx, ry, rot] of maria) {
+      ctx.beginPath();
+      ctx.ellipse(mx + ox, my + oy, rx, ry, rot, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rayos claros irradiando desde el cráter Tycho (abajo-centro)
+    const tx = mx - 18;
+    const ty = my + 96;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI * 0.85 + i * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx + Math.cos(a) * 145, ty + Math.sin(a) * 145);
+      ctx.stroke();
+    }
+
+    // Cráteres con borde iluminado y sombra interior
+    const craters = [
+      [-64, -56, 26], [42, -62, 22], [-18, 96, 24],
+      [78, 12, 20], [-95, 28, 18], [16, 12, 16],
+      [-42, 14, 12], [62, 74, 15], [-10, -96, 14],
+      [108, -32, 13], [-118, -18, 12], [28, 62, 11]
+    ];
+    for (const [cx, cy, cr] of craters) {
+      const px = mx + cx;
+      const py = my + cy;
+      // Sombra interior
+      ctx.fillStyle = 'rgba(92, 104, 134, 0.45)';
+      ctx.beginPath(); ctx.arc(px, py, cr, 0, Math.PI * 2); ctx.fill();
+      // Fondo más claro desplazado
+      ctx.fillStyle = 'rgba(222, 230, 244, 0.48)';
+      ctx.beginPath(); ctx.arc(px + cr * 0.16, py + cr * 0.16, cr * 0.82, 0, Math.PI * 2); ctx.fill();
+      // Borde iluminado
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(px, py, cr, Math.PI * 0.75, Math.PI * 1.65); ctx.stroke();
+    }
+
+    // Sombra suave del terminador lunar (lado inferior derecho)
+    const shade = ctx.createRadialGradient(mx - mr * 0.42, my - mr * 0.42, mr * 0.65, mx, my, mr * 1.05);
+    shade.addColorStop(0, 'rgba(18, 24, 48, 0)');
+    shade.addColorStop(0.75, 'rgba(18, 24, 48, 0.10)');
+    shade.addColorStop(1, 'rgba(12, 18, 42, 0.52)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    ctx.restore();
+
+    // Contorno brillante fino de la Luna
+    ctx.strokeStyle = 'rgba(255, 253, 244, 0.65)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.stroke();
+
+    // 4. Pequeño Módulo Lunar dorado posado en la cresta superior de la Luna!
+    ctx.save();
+    const ang = -Math.PI * 0.36;
+    const lx = mx + Math.cos(ang) * (mr + 4);
+    const ly = my + Math.sin(ang) * (mr + 4);
+    ctx.translate(lx, ly);
+    ctx.rotate(ang + Math.PI / 2);
+    // Patas de aterrizaje
+    ctx.strokeStyle = '#DCE6F5';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-8, -6); ctx.lineTo(-14, 3);
+    ctx.moveTo(8, -6); ctx.lineTo(14, 3);
+    ctx.moveTo(0, -6); ctx.lineTo(0, 3);
+    ctx.stroke();
+    // Base dorada del módulo lunar
+    ctx.fillStyle = '#F5BA42';
+    ctx.strokeStyle = '#38240E';
+    ctx.lineWidth = 1.4;
+    this.roundRect(ctx, -10, -13, 20, 9, 2);
+    ctx.fill(); ctx.stroke();
+    // Cabina superior plateada con ventanita
+    ctx.fillStyle = '#E8F0FA';
+    this.roundRect(ctx, -7, -22, 14, 10, 3);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#25354D';
+    ctx.fillRect(-4, -19, 3, 3);
+    ctx.fillRect(1, -19, 3, 3);
+    ctx.restore();
+  }
+
+  /**
+   * Sistema de 3 Soles (7000m — El Problema de los 3 Cuerpos!):
+   * Tres soles de distintos tamaños y colores (Gigante Dorado, Supergigante Azul-Cian, Enano Rubí)
+   * bailando en trayectorias gravitatorias entrelazadas con estelas orbitales brillantes
+   * alrededor de un pequeño planeta rocoso (Trisolaris)!
+   */
+  drawThreeBodySystem(ctx, W, H, t) {
+    const cx = W * 0.50;
+    const cy = H * 0.44;
+
+    // 1. Ondas sutiles del pozo gravitatorio en el centro del sistema
+    ctx.save();
+    for (let i = 1; i <= 4; i++) {
+      const rr = i * 86 + ((t * 14) % 86);
+      const a = Math.max(0, 0.14 - (rr / 440) * 0.14);
+      ctx.strokeStyle = `rgba(255, 224, 150, ${a})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rr * 1.12, rr * 0.68, -0.14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Ecuaciones paramétricas de baile de 3 cuerpos (órbitas caóticas en forma de ocho entrelazadas!)
+    const posGold = (tt) => ({
+      x: cx + Math.sin(tt * 0.62) * 235 + Math.cos(tt * 0.31) * 42,
+      y: cy + Math.sin(tt * 1.24) * 125 - 12
+    });
+    const posBlue = (tt) => ({
+      x: cx + Math.sin(tt * 0.62 + (Math.PI * 2) / 3) * 245 - Math.sin(tt * 0.41) * 36,
+      y: cy + Math.cos(tt * 0.93 + 0.8) * 142 + 6
+    });
+    const posRuby = (tt) => ({
+      x: cx + Math.cos(tt * 0.78 + 2.1) * 215 + Math.sin(tt * 0.35) * 48,
+      y: cy + Math.sin(tt * 0.78 * 1.5 + 1.2) * 138 + 14
+    });
+
+    const suns = [
+      {
+        fn: posGold,
+        r: 44,
+        core: '#FFFDF0',
+        mid: '#FFE066',
+        edge: '#FF8A24',
+        corona: ['rgba(255, 240, 145, 0.85)', 'rgba(255, 148, 42, 0.34)', 'rgba(180, 60, 20, 0)'],
+        trailCol: '255, 212, 92'
+      },
+      {
+        fn: posBlue,
+        r: 36,
+        core: '#FFFFFF',
+        mid: '#A8F4FF',
+        edge: '#2E9BFF',
+        corona: ['rgba(165, 242, 255, 0.88)', 'rgba(64, 168, 255, 0.36)', 'rgba(30, 70, 190, 0)'],
+        trailCol: '110, 224, 255'
+      },
+      {
+        fn: posRuby,
+        r: 28,
+        core: '#FFF4E8',
+        mid: '#FF857A',
+        edge: '#E62E4D',
+        corona: ['rgba(255, 138, 128, 0.85)', 'rgba(235, 58, 86, 0.36)', 'rgba(120, 16, 48, 0)'],
+        trailCol: '255, 108, 118'
+      }
+    ];
+
+    // 2. Dibujar las estelas orbitales luminosas de los 3 soles (trayectorias caóticas visibles!)
+    for (const s of suns) {
+      const steps = 32;
+      for (let i = 0; i < steps; i++) {
+        const t0 = t - (i / steps) * 2.8;
+        const t1 = t - ((i + 1) / steps) * 2.8;
+        const p0 = s.fn(t0);
+        const p1 = s.fn(t1);
+        const fade = 1 - i / steps;
+        ctx.strokeStyle = `rgba(${s.trailCol}, ${fade * 0.52})`;
+        ctx.lineWidth = Math.max(1.2, fade * 5.5);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+    }
+
+    // 3. Planeta rocoso Trisolaris atrapado entre los 3 soles (con triple brillo en sus bordes!)
+    const px = cx + Math.cos(t * 0.45) * 44;
+    const py = cy + 88 + Math.sin(t * 0.65) * 18;
+    const pr = 22;
+    ctx.save();
+    ctx.fillStyle = '#2B233E';
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+    ctx.clip();
+    // Reflejos de los 3 soles (oro, cian, rubí) sobre la superficie del planeta!
+    const p1 = posGold(t);
+    const p2 = posBlue(t);
+    const p3 = posRuby(t);
+    for (const [sp, col] of [
+      [p1, 'rgba(255, 212, 92, 0.65)'],
+      [p2, 'rgba(110, 224, 255, 0.58)'],
+      [p3, 'rgba(255, 96, 108, 0.52)']
+    ]) {
+      const ang = Math.atan2(sp.y - py, sp.x - px);
+      const gx = px + Math.cos(ang) * pr * 0.68;
+      const gy = py + Math.sin(ang) * pr * 0.68;
+      const rg = ctx.createRadialGradient(gx, gy, 2, gx, gy, pr * 1.1);
+      rg.addColorStop(0, col);
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255, 240, 200, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
+
+    // 4. Dibujar los 3 Soles radiantes con coronas, llamaradas y destellos en cruz!
+    for (let idx = 0; idx < suns.length; idx++) {
+      const s = suns[idx];
+      const pos = s.fn(t);
+      const pulse = 0.94 + Math.sin(t * 3.4 + idx * 2.1) * 0.06;
+
+      // Corona luminosa expansiva
+      const cg = ctx.createRadialGradient(pos.x, pos.y, s.r * 0.55, pos.x, pos.y, s.r * 2.8 * pulse);
+      cg.addColorStop(0, s.corona[0]);
+      cg.addColorStop(0.42, s.corona[1]);
+      cg.addColorStop(1, s.corona[2]);
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, s.r * 2.8 * pulse, 0, Math.PI * 2); ctx.fill();
+
+      // Llamaradas en arco rotando alrededor de cada sol
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(t * (0.28 + idx * 0.14) * (idx % 2 === 0 ? 1 : -1));
+      ctx.strokeStyle = s.mid;
+      ctx.lineWidth = 2.6;
+      for (let f = 0; f < 3; f++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath();
+        ctx.arc(s.r * 0.88, 0, s.r * 0.32, -Math.PI * 0.55, Math.PI * 0.55);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Esfera solar incandescente
+      const sg = ctx.createRadialGradient(
+        pos.x - s.r * 0.25, pos.y - s.r * 0.25, s.r * 0.1,
+        pos.x, pos.y, s.r
+      );
+      sg.addColorStop(0, s.core);
+      sg.addColorStop(0.55, s.mid);
+      sg.addColorStop(1, s.edge);
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, s.r, 0, Math.PI * 2); ctx.fill();
+
+      // Destello óptico sutil en cruz
+      const flare = s.r * 1.9 * pulse;
+      ctx.fillStyle = 'rgba(255, 255, 245, 0.42)';
+      ctx.fillRect(pos.x - flare, pos.y - 1.5, flare * 2, 3);
+      ctx.fillRect(pos.x - 1.5, pos.y - flare * 0.65, 3, flare * 1.3);
+    }
+  }
+
+  /**
+   * Estación Espacial Internacional (ISS) estilo diorama brillante:
+   * viga central larga, 8 alas de paneles solares dorados, módulos presurizados,
+   * radiadores blancos, cúpula de observación y luces de acoplamiento!
+   */
+  drawISS(ctx, cx, cy, t, scale = 1.0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.14 + Math.sin(t * 0.35) * 0.03);
+
+    // Halo orbital suave detrás de la ISS
+    const glow = ctx.createRadialGradient(0, 0, 15, 0, 0, 155);
+    glow.addColorStop(0, 'rgba(130, 230, 255, 0.22)');
+    glow.addColorStop(1, 'rgba(60, 140, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(0, 0, 155, 0, Math.PI * 2); ctx.fill();
+
+    // 1. Radiadores térmicos traseros (blancos verticales cerca del centro)
+    ctx.fillStyle = '#DCE8F5';
+    ctx.strokeStyle = '#334866';
+    ctx.lineWidth = 1.6;
+    for (const rx of [-36, 26]) {
+      ctx.fillRect(rx, -42, 10, 32);
+      ctx.strokeRect(rx, -42, 10, 32);
+      ctx.fillRect(rx, 10, 10, 28);
+      ctx.strokeRect(rx, 10, 10, 28);
+    }
+
+    // 2. Viga estructural central (Integrated Truss)
+    ctx.fillStyle = '#B8C7D9';
+    ctx.strokeStyle = '#2B3B52';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-138, -5, 276, 10);
+    ctx.strokeRect(-138, -5, 276, 10);
+    // Celosía metálica sobre la viga
+    ctx.strokeStyle = 'rgba(43, 59, 82, 0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let x = -132; x < 132; x += 12) {
+      ctx.moveTo(x, -5);
+      ctx.lineTo(x + 6, 5);
+      ctx.lineTo(x + 12, -5);
+    }
+    ctx.stroke();
+
+    // 3. 8 Alas de paneles solares dorados-ámbar (4 pares: 2 izq, 2 der!)
+    const wingXs = [-122, -88, 66, 100];
+    for (const wx of wingXs) {
+      for (const dir of [-1, 1]) {
+        const wy = dir < 0 ? -74 : 10;
+        const wh = 64;
+        const ww = 22;
+
+        // Mástil de soporte del panel
+        ctx.fillStyle = '#92A5BC';
+        ctx.fillRect(wx + ww / 2 - 2, dir < 0 ? -12 : 4, 4, 8);
+
+        // Panel solar doble dorado cálido (característico de la ISS!)
+        const pGrad = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+        pGrad.addColorStop(0, '#F5B841');
+        pGrad.addColorStop(0.5, '#C97B2B');
+        pGrad.addColorStop(1, '#8C4C1A');
+        ctx.fillStyle = pGrad;
+        ctx.strokeStyle = '#3B2514';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(wx, wy, ww, wh);
+        ctx.strokeRect(wx, wy, ww, wh);
+
+        // División central del par de paneles y celdas horizontales
+        ctx.strokeStyle = 'rgba(255, 240, 190, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(wx + ww / 2, wy);
+        ctx.lineTo(wx + ww / 2, wy + wh);
+        for (let gy = wy + 10; gy < wy + wh; gy += 10) {
+          ctx.moveTo(wx, gy);
+          ctx.lineTo(wx + ww, gy);
+        }
+        ctx.stroke();
+
+        // Brillo solar oblicuo
+        ctx.fillStyle = 'rgba(255, 250, 220, 0.25)';
+        ctx.fillRect(wx + 2, wy + 2, 5, wh - 4);
+      }
+    }
+
+    // 4. Módulos presurizados centrales (Harmony, Destiny, Zvezda, Columbus, Kibo)
+    ctx.strokeStyle = '#2A394F';
+    ctx.lineWidth = 2;
+
+    // Eje vertical de módulos habitables (cilindros blancos brillantes)
+    const modGrad = ctx.createLinearGradient(-16, 0, 16, 0);
+    modGrad.addColorStop(0, '#F6FAFF');
+    modGrad.addColorStop(0.55, '#DCE7F4');
+    modGrad.addColorStop(1, '#A4B6CC');
+    ctx.fillStyle = modGrad;
+
+    // Módulo principal vertical (Destiny + Unity + Zvezda)
+    this.roundRect(ctx, -11, -36, 22, 76, 8);
+    ctx.fill(); ctx.stroke();
+
+    // Laboratorios laterales (Columbus izq / Kibo der)
+    this.roundRect(ctx, -46, -12, 92, 18, 7);
+    ctx.fill(); ctx.stroke();
+
+    // Nodo central con Cúpula de observación acristalada
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(0, -3, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#58D8FF';
+    ctx.beginPath(); ctx.arc(0, -3, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.arc(-2, -5, 2.2, 0, Math.PI * 2); ctx.fill();
+
+    // Cápsula visitante acoplada en popa (con paneles celestes pequeños)
+    ctx.fillStyle = '#53BFFF';
+    ctx.fillRect(-25, 44, 15, 5);
+    ctx.fillRect(10, 44, 15, 5);
+    ctx.fillStyle = '#EEF5FC';
+    this.roundRect(ctx, -7, 38, 14, 16, 5);
+    ctx.fill(); ctx.stroke();
+
+    // Luces de navegación parpadeantes en los extremos de la viga
+    const blink = Math.sin(t * 5.2) > 0;
+    ctx.fillStyle = blink ? '#4EFF8C' : '#1E6E3E';
+    ctx.beginPath(); ctx.arc(-138, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = !blink ? '#FF4F6D' : '#7A2033';
+    ctx.beginPath(); ctx.arc(138, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Telescopio Espacial Hubble:
+   * cilindro plateado brillante con halo celeste, anillo dorado, tapa de apertura abierta
+   * y dos grandes paneles solares azul zafiro inclinados!
+   */
+  drawHubbleTelescope(ctx, cx, cy, t, scale = 2.0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Aura celeste detrás del Hubble para que destaque siempre sobre el fondo espacial
+    const hGlow = ctx.createRadialGradient(0, 0, 16, 0, 0, 155);
+    hGlow.addColorStop(0, 'rgba(96, 212, 255, 0.36)');
+    hGlow.addColorStop(1, 'rgba(40, 110, 220, 0)');
+    ctx.fillStyle = hGlow;
+    ctx.beginPath(); ctx.arc(0, 0, 155, 0, Math.PI * 2); ctx.fill();
+
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.42 + Math.sin(t * 0.45) * 0.05);
+
+    // Paneles solares gemelos azul profundo (arriba y abajo del cuerpo)
+    for (const dir of [-1, 1]) {
+      const py = dir < 0 ? -56 : 16;
+      const ph = 40;
+      const pw = 18;
+      // Soporte metálico
+      ctx.fillStyle = '#B8C6D8';
+      ctx.fillRect(-3, dir < 0 ? -20 : 12, 6, 10);
+
+      const sGrad = ctx.createLinearGradient(-pw / 2, py, pw / 2, py + ph);
+      sGrad.addColorStop(0, '#54C4FF');
+      sGrad.addColorStop(0.5, '#2272DC');
+      sGrad.addColorStop(1, '#123A7D');
+      ctx.fillStyle = sGrad;
+      ctx.strokeStyle = '#192944';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-pw / 2, py, pw, ph);
+      ctx.strokeRect(-pw / 2, py, pw, ph);
+
+      // Rejilla solar
+      ctx.strokeStyle = 'rgba(200, 240, 255, 0.62)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0, py); ctx.lineTo(0, py + ph);
+      for (let gy = py + 8; gy < py + ph; gy += 8) {
+        ctx.moveTo(-pw / 2, gy); ctx.lineTo(pw / 2, gy);
+      }
+      ctx.stroke();
+    }
+
+    // Antenas parabólicas traseras
+    ctx.strokeStyle = '#E6F0FC';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-26, -10); ctx.lineTo(-34, -22);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(-36, -24, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    // Cuerpo principal cilíndrico plateado (sección trasera ancha + tubo óptico delantero)
+    const bodyGrad = ctx.createLinearGradient(0, -16, 0, 16);
+    bodyGrad.addColorStop(0, '#FFFFFF');
+    bodyGrad.addColorStop(0.45, '#DCE7F4');
+    bodyGrad.addColorStop(1, '#849BB8');
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = '#253348';
+    ctx.lineWidth = 1.8;
+
+    // Sección trasera de instrumentos
+    this.roundRect(ctx, -36, -15, 28, 30, 5);
+    ctx.fill(); ctx.stroke();
+
+    // Banda térmica dorada en la unión
+    ctx.fillStyle = '#FFCA4B';
+    ctx.fillRect(-10, -14, 7, 28);
+    ctx.strokeRect(-10, -14, 7, 28);
+
+    // Tubo óptico principal
+    this.roundRect(ctx, -4, -12, 42, 24, 3);
+    ctx.fill(); ctx.stroke();
+
+    // Boca óptica oscura + brillo cian del espejo interior
+    ctx.fillStyle = '#12203A';
+    ctx.beginPath(); ctx.ellipse(38, 0, 4.8, 11.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#6AE8FF';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Tapa de apertura abierta en ángulo arriba de la boca
+    ctx.fillStyle = '#E8F1FC';
+    ctx.strokeStyle = '#253348';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(37, -11);
+    ctx.lineTo(52, -23);
+    ctx.lineTo(55, -19);
+    ctx.lineTo(39, -8);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
+   * Telescopio Espacial James Webb (JWST, escala heroica 1.5x):
+   * escudo solar plateado/lila de 5 capas en forma de cometa,
+   * panal exacto de 18 espejos hexagonales dorados sin solapamiento y trípode secundario!
+   */
+  drawWebbTelescope(ctx, cx, cy, t, scale = 2.0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Resplandor dorado-violeta detrás del James Webb
+    const wGlow = ctx.createRadialGradient(0, -10, 18, 0, -10, 165);
+    wGlow.addColorStop(0, 'rgba(255, 224, 110, 0.36)');
+    wGlow.addColorStop(0.55, 'rgba(176, 138, 255, 0.18)');
+    wGlow.addColorStop(1, 'rgba(50, 30, 90, 0)');
+    ctx.fillStyle = wGlow;
+    ctx.beginPath(); ctx.arc(0, -10, 165, 0, Math.PI * 2); ctx.fill();
+
+    ctx.scale(scale, scale);
+    ctx.rotate(0.12 + Math.sin(t * 0.4 + 2) * 0.04);
+
+    // 1. Escudo solar multicapa en forma de cometa/diamante (5 láminas apiladas!)
+    const shieldColors = ['#8F7EB8', '#A99AD0', '#C4BADF', '#D9D6EB', '#F5F7FF'];
+    for (let i = 0; i < 5; i++) {
+      const dy = 28 - i * 3.8;
+      const sx = 62 - i * 2.2;
+      const sy = 16 - i * 0.8;
+      ctx.fillStyle = shieldColors[i];
+      ctx.strokeStyle = '#2E2A4A';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(0, dy - sy);
+      ctx.lineTo(sx, dy + 2);
+      ctx.lineTo(0, dy + sy);
+      ctx.lineTo(-sx, dy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Mástil base negro que une el escudo con el espejo primario
+    ctx.fillStyle = '#22283A';
+    ctx.fillRect(-7, -2, 14, 16);
+
+    // 2. Espejo primario dorado exacto de 18 hexágonos (coordenadas axiales q, r, radio 2 sin centro!)
+    const drawHex = (hx, hy, hr) => {
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 - Math.PI / 6;
+        const px = hx + Math.cos(a) * hr;
+        const py = hy + Math.sin(a) * hr;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
+
+    const hexR = 6.2;
+    const hexCoords = [];
+    for (let q = -2; q <= 2; q++) {
+      for (let r = -2; r <= 2; r++) {
+        if (Math.abs(q + r) > 2) continue;
+        if (q === 0 && r === 0) continue; // Centro oscuro (baffle óptico)
+        const ox = hexR * Math.sqrt(3) * (q + r / 2);
+        const oy = hexR * 1.5 * r;
+        hexCoords.push([ox, oy]);
+      }
+    }
+
+    const mirrorCY = -22;
+    for (let i = 0; i < hexCoords.length; i++) {
+      const [ox, oy] = hexCoords[i];
+      const shimmer = 0.85 + Math.sin(t * 2.8 + i * 0.65) * 0.15;
+      const g = ctx.createLinearGradient(ox - hexR, mirrorCY + oy - hexR, ox + hexR, mirrorCY + oy + hexR);
+      g.addColorStop(0, shimmer > 0.94 ? '#FFFAC8' : '#FFE770');
+      g.addColorStop(0.55, '#F5B82E');
+      g.addColorStop(1, '#BC7614');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#3E280B';
+      ctx.lineWidth = 1.1;
+      drawHex(ox, mirrorCY + oy, hexR - 0.35);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Centro oscuro del espejo (baffle óptico)
+    ctx.fillStyle = '#181C2B';
+    drawHex(0, mirrorCY, hexR * 0.82);
+    ctx.fill();
+
+    // 3. Trípode de soporte y espejo secundario flotando al frente
+    ctx.strokeStyle = '#2B3246';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, mirrorCY - 22); ctx.lineTo(-10, mirrorCY - 2);
+    ctx.moveTo(-18, mirrorCY + 14); ctx.lineTo(-10, mirrorCY - 2);
+    ctx.moveTo(18, mirrorCY + 14); ctx.lineTo(-10, mirrorCY - 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1F2538';
+    ctx.strokeStyle = '#FFD75E';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(-10, mirrorCY - 2, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
+   * Sonda Espacial Challenger (Espacio Profundo · 4000m Vía Láctea):
+   * gran antena parabólica blanca emitiendo ondas de telemetría cian,
+   * cuerpo octogonal dorado MLI, brazo magnetómetro largo, antenas látigo y generador RTG!
+   */
+  drawChallengerProbe(ctx, cx, cy, t, scale = 2.0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Halo galáctico cian-dorado detrás de la sonda
+    const pGlow = ctx.createRadialGradient(0, 0, 18, 0, 0, 165);
+    pGlow.addColorStop(0, 'rgba(116, 238, 255, 0.34)');
+    pGlow.addColorStop(0.6, 'rgba(255, 204, 102, 0.16)');
+    pGlow.addColorStop(1, 'rgba(30, 18, 60, 0)');
+    ctx.fillStyle = pGlow;
+    ctx.beginPath(); ctx.arc(0, 0, 165, 0, Math.PI * 2); ctx.fill();
+
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.24 + Math.sin(t * 0.38) * 0.04);
+
+    // 1. Ondas de telemetría cian saliendo del plato parabólico hacia el cosmos!
+    for (let i = 0; i < 3; i++) {
+      const wave = ((t * 0.85 + i * 0.33) % 1);
+      const r = 18 + wave * 42;
+      ctx.strokeStyle = `rgba(110, 242, 255, ${(1 - wave) * 0.72})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -34, r, -Math.PI * 0.78, -Math.PI * 0.22);
+      ctx.stroke();
+    }
+
+    // 2. Brazo magnetómetro de celosía largo (hacia la izquierda-abajo)
+    ctx.strokeStyle = '#D2E0F2';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-16, 10);
+    ctx.lineTo(-82, 34);
+    ctx.stroke();
+    // Celosía sutil y sensor dorado en la punta
+    ctx.strokeStyle = 'rgba(210, 224, 242, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-22, 16); ctx.lineTo(-80, 38);
+    ctx.stroke();
+    ctx.fillStyle = '#FFD75E';
+    ctx.beginPath(); ctx.arc(-84, 36, 4.2, 0, Math.PI * 2); ctx.fill();
+
+    // 3. Antenas látigo gemelas (hacia arriba-derecha y abajo-izquierda)
+    ctx.strokeStyle = '#B8D0EA';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(14, 14); ctx.lineTo(54, 48);
+    ctx.moveTo(-10, 22); ctx.lineTo(-26, 58);
+    ctx.stroke();
+
+    // 4. Brazo generador RTG oscuro con aletas térmicas naranjas (derecha)
+    ctx.save();
+    ctx.translate(18, 12);
+    ctx.rotate(0.24);
+    ctx.fillStyle = '#2B3446';
+    ctx.strokeStyle = '#141924';
+    ctx.lineWidth = 1.5;
+    this.roundRect(ctx, 0, -5, 44, 10, 3);
+    ctx.fill(); ctx.stroke();
+    // Aletas térmicas incandescentes tenues
+    ctx.fillStyle = '#FF9C4A';
+    for (let rx = 10; rx <= 36; rx += 8) {
+      ctx.fillRect(rx, -7, 3, 14);
+    }
+    ctx.restore();
+
+    // 5. Cuerpo octogonal principal cubierto de lámina térmica dorada (MLI Gold)
+    const busGrad = ctx.createLinearGradient(-20, 0, 20, 28);
+    busGrad.addColorStop(0, '#FFE878');
+    busGrad.addColorStop(0.5, '#E8A528');
+    busGrad.addColorStop(1, '#9E5E12');
+    ctx.fillStyle = busGrad;
+    ctx.strokeStyle = '#3A240B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(14, 0);
+    ctx.lineTo(22, 10);
+    ctx.lineTo(18, 24);
+    ctx.lineTo(-18, 24);
+    ctx.lineTo(-22, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Panel de cámaras ópticas y LED de estado
+    ctx.fillStyle = '#1D273B';
+    this.roundRect(ctx, -10, 6, 20, 12, 3);
+    ctx.fill();
+    ctx.fillStyle = '#5EEBFF';
+    ctx.beginPath(); ctx.arc(-4, 12, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = Math.sin(t * 6) > 0 ? '#52FF94' : '#1E6B3C';
+    ctx.beginPath(); ctx.arc(6, 12, 2.4, 0, Math.PI * 2); ctx.fill();
+
+    // 6. Gran Antena Parabólica Blanca de Alta Ganancia arriba del cuerpo!
+    const dishGrad = ctx.createLinearGradient(-44, -22, 44, 4);
+    dishGrad.addColorStop(0, '#FFFFFF');
+    dishGrad.addColorStop(0.6, '#DCE8F5');
+    dishGrad.addColorStop(1, '#98B0CC');
+    ctx.fillStyle = dishGrad;
+    ctx.strokeStyle = '#25354D';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 44, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Borde interior del plato parabólico
+    ctx.strokeStyle = 'rgba(84, 118, 158, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -7, 32, 10, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Trípode del receptor central arriba del plato
+    ctx.strokeStyle = '#334663';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-22, -6); ctx.lineTo(0, -32);
+    ctx.moveTo(22, -6); ctx.lineTo(0, -32);
+    ctx.moveTo(0, -16); ctx.lineTo(0, -32);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFD75E';
+    ctx.strokeStyle = '#25354D';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, -33, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    ctx.restore();
+  }
+
+  drawRingedPlanet(ctx, x, y, r, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = PALETTE.goldBright;
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.ellipse(0, 4, r * 1.7, r * 0.44, -0.25, Math.PI, Math.PI * 2); ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 236, 158, 0.36)';
+    ctx.fillRect(-r - 6, -r * 0.45, r * 2 + 12, r * 0.24);
+    ctx.fillRect(-r - 6, r * 0.14, r * 2 + 12, r * 0.26);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.32, r * 0.16, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = PALETTE.goldBright;
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.ellipse(0, 4, r * 1.7, r * 0.44, -0.25, 0, Math.PI); ctx.stroke();
+    ctx.restore();
+  }
+
+  drawToySatellite(ctx, W, H, t) {
+    const satX = ((t * 24 + 220) % (W - 140)) + 70;
+    const satY = H * 0.56 + Math.sin(t * 1.4) * 14;
+    ctx.save();
+    ctx.translate(satX, satY);
+    ctx.rotate(Math.sin(t * 0.8) * 0.12);
+    ctx.fillStyle = '#38B6FF';
+    ctx.fillRect(-34, -7, 22, 14);
+    ctx.fillRect(12, -7, 22, 14);
+    ctx.fillStyle = '#E8F2FF';
+    this.roundRect(ctx, -10, -10, 20, 20, 5);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * Galaxia Espiral luminosa girando lentamente en el espacio profundo!
+   */
+  drawSpiralGalaxy(ctx, cx, cy, scale, time) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.32);
+    ctx.scale(scale, scale * 0.54);
+
+    // Halo exterior violeta-magenta de la galaxia
+    const outer = ctx.createRadialGradient(0, 0, 10, 0, 0, 175);
+    outer.addColorStop(0, 'rgba(255, 250, 215, 0.92)');
+    outer.addColorStop(0.25, 'rgba(255, 150, 230, 0.58)');
+    outer.addColorStop(0.55, 'rgba(130, 105, 255, 0.34)');
+    outer.addColorStop(1, 'rgba(60, 30, 130, 0)');
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(0, 0, 175, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3 Brazos espirales girando con polvo estelar multicolor!
+    const spin = time * 0.16;
+    const armColors = ['#FF8CE0', '#7CE8FF', '#FFE694'];
+    for (let arm = 0; arm < 3; arm++) {
+      const baseA = spin + (arm * Math.PI * 2) / 3;
+      ctx.strokeStyle = armColors[arm];
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 12;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let step = 0; step <= 26; step++) {
+        const frac = step / 26;
+        const r = 12 + frac * 145;
+        const a = baseA + frac * 2.9;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (step === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Estrellitas chispeantes incrustadas a lo largo del brazo espiral
+      ctx.globalAlpha = 0.92;
+      for (let s = 2; s <= 24; s += 2) {
+        const frac = s / 26;
+        const r = 14 + frac * 142;
+        const a = baseA + frac * 2.9 + Math.sin(s * 3.1) * 0.12;
+        ctx.fillStyle = s % 4 === 0 ? '#FFFFFF' : armColors[arm];
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r, Math.sin(a) * r, 3.2 - frac * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Núcleo galáctico blanco-dorado brillante
+    ctx.globalAlpha = 1;
+    const core = ctx.createRadialGradient(0, 0, 2, 0, 0, 38);
+    core.addColorStop(0, '#FFFFFF');
+    core.addColorStop(0.5, '#FFF2B2');
+    core.addColorStop(1, 'rgba(255, 220, 140, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, 38, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  drawNightMoonAndStars(ctx, W, H, time, crescent = true) {
+    ctx.save();
+    // Estrellas nocturnas
+    ctx.fillStyle = '#FFFCE0';
+    for (let i = 0; i < 42; i++) {
+      const sx = ((i * 191 + 61) % (W - 110)) + 55;
+      const sy = ((i * 127 + 29) % (H * 0.7)) + 18;
+      const tw = 0.35 + Math.abs(Math.sin(time * 2.2 + i)) * 0.65;
+      ctx.globalAlpha = tw;
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 4 === 0 ? 2.4 : 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Constelaciones sutiles en el cielo nocturno (Osa Mayor y Casiopea)
+    this.drawConstellation(ctx, 'ursaMajor', W * 0.09, H * 0.10, 210, 120, time, 0.58, 'rgba(182, 232, 255, 0.52)');
+    this.drawConstellation(ctx, 'cassiopeia', W * 0.43, H * 0.09, 155, 82, time, 0.55, 'rgba(255, 234, 165, 0.48)');
+
+    // Luna cálida brillante
+    const mx = W * 0.78;
+    const my = H * 0.18;
+    const halo = ctx.createRadialGradient(mx, my, 12, mx, my, 110);
+    halo.addColorStop(0, 'rgba(255, 248, 196, 0.45)');
+    halo.addColorStop(1, 'rgba(255, 248, 196, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(mx, my, 110, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFF7C2';
+    ctx.beginPath();
+    ctx.arc(mx, my, 30, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (crescent) {
+      ctx.fillStyle = '#192952';
+      ctx.beginPath();
+      ctx.arc(mx + 12, my - 6, 25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Dibuja una constelación real luminosa (líneas celestes suaves + estrellas de distintos colores
+   * y magnitudes con destello de 4 puntas, sin texto flotante).
+   * Constelaciones: 'ursaMajor', 'orion', 'cassiopeia', 'scorpius', 'cygnus', 'leo', 'crux'.
+   */
+  drawConstellation(ctx, name, x, y, w, h, t, alpha = 0.85, lineColor = 'rgba(155, 226, 255, 0.58)') {
+    const CONSTELLATIONS = {
+      ursaMajor: {
+        stars: [
+          [0.04, 0.34, 3.6, '#FFFCE8'],
+          [0.22, 0.24, 3.5, '#E8F6FF'],
+          [0.38, 0.30, 3.9, '#FFFCE8'],
+          [0.54, 0.44, 3.2, '#E8F6FF'],
+          [0.58, 0.72, 3.5, '#E8F6FF'],
+          [0.86, 0.68, 3.7, '#A8E6FF'],
+          [0.92, 0.34, 4.3, '#FFE8A0']
+        ],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]]
+      },
+      orion: {
+        stars: [
+          [0.24, 0.14, 4.7, '#FF9E64'], // Betelgeuse
+          [0.72, 0.18, 3.8, '#B8E8FF'], // Bellatrix
+          [0.48, 0.04, 2.8, '#FFFCE8'], // Meissa
+          [0.38, 0.50, 3.9, '#C8F0FF'], // Cinturón 1
+          [0.49, 0.48, 4.1, '#E0F7FF'], // Cinturón 2
+          [0.60, 0.46, 3.9, '#C8F0FF'], // Cinturón 3
+          [0.26, 0.88, 3.6, '#C8F0FF'], // Saiph
+          [0.76, 0.84, 4.9, '#8CE0FF'], // Rigel
+          [0.06, 0.32, 2.6, '#E8F6FF'],
+          [0.88, 0.36, 2.6, '#E8F6FF'],
+          [0.92, 0.52, 2.6, '#E8F6FF']
+        ],
+        edges: [
+          [2, 0], [2, 1], [0, 1], [0, 3], [1, 5],
+          [3, 4], [4, 5], [3, 6], [5, 7], [6, 7],
+          [0, 8], [1, 9], [9, 10]
+        ]
+      },
+      cassiopeia: {
+        stars: [
+          [0.06, 0.28, 3.6, '#FFFCE8'],
+          [0.28, 0.72, 4.1, '#FFE496'],
+          [0.50, 0.42, 4.3, '#A8ECFF'],
+          [0.72, 0.76, 3.6, '#E8F6FF'],
+          [0.94, 0.24, 3.5, '#C8EEFF']
+        ],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4]]
+      },
+      scorpius: {
+        stars: [
+          [0.16, 0.14, 3.4, '#C8EEFF'],
+          [0.10, 0.28, 3.6, '#E8F6FF'],
+          [0.18, 0.42, 3.1, '#E8F6FF'],
+          [0.34, 0.30, 3.5, '#FFFCE8'],
+          [0.46, 0.38, 4.9, '#FF7B54'], // Antares
+          [0.58, 0.52, 3.4, '#FFE4A8'],
+          [0.64, 0.72, 3.5, '#E8F6FF'],
+          [0.78, 0.84, 3.6, '#E8F6FF'],
+          [0.92, 0.72, 3.9, '#B8EEFF'],
+          [0.86, 0.62, 3.1, '#E8F6FF']
+        ],
+        edges: [[0, 3], [1, 3], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9]]
+      },
+      cygnus: {
+        stars: [
+          [0.50, 0.08, 4.6, '#E8FAFF'], // Deneb
+          [0.50, 0.42, 3.8, '#FFF4C8'], // Sadr
+          [0.50, 0.90, 3.8, '#FFD27A'], // Albireo
+          [0.14, 0.46, 3.6, '#C8F0FF'],
+          [0.86, 0.38, 3.6, '#C8F0FF'],
+          [0.04, 0.62, 2.8, '#E8F6FF'],
+          [0.96, 0.52, 2.8, '#E8F6FF']
+        ],
+        edges: [[0, 1], [1, 2], [5, 3], [3, 1], [1, 4], [4, 6]]
+      },
+      leo: {
+        stars: [
+          [0.24, 0.14, 3.0, '#FFFCE8'],
+          [0.14, 0.24, 3.4, '#FFE8A0'],
+          [0.16, 0.40, 3.7, '#FFD27A'],
+          [0.28, 0.48, 3.4, '#E8F6FF'],
+          [0.22, 0.72, 4.6, '#9CE6FF'], // Regulus
+          [0.62, 0.44, 3.6, '#FFFCE8'],
+          [0.60, 0.70, 3.3, '#E8F6FF'],
+          [0.90, 0.58, 4.1, '#C8F2FF']  // Denebola
+        ],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6], [5, 7], [6, 7]]
+      },
+      crux: {
+        stars: [
+          [0.50, 0.12, 4.2, '#FFB27A'],
+          [0.50, 0.88, 4.6, '#9EE8FF'],
+          [0.18, 0.48, 4.0, '#B8EEFF'],
+          [0.82, 0.42, 3.4, '#E8F6FF']
+        ],
+        edges: [[0, 1], [2, 3]]
+      }
+    };
+
+    const data = CONSTELLATIONS[name];
+    if (!data) return;
+
+    const pts = data.stars.map(([nx, ny, r, col]) => ({
+      px: x + nx * w,
+      py: y + ny * h,
+      r,
+      col
+    }));
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // 1. Líneas celestes luminosas conectando las estrellas de la constelación
+    ctx.strokeStyle = lineColor;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const [a, b] of data.edges) {
+      ctx.moveTo(pts[a].px, pts[a].py);
+      ctx.lineTo(pts[b].px, pts[b].py);
+    }
+    ctx.stroke();
+
+    // 2. Estrellas brillantes con halo suave y destello en cruz en las más luminosas
+    for (let i = 0; i < pts.length; i++) {
+      const st = pts[i];
+      const pulse = 0.78 + Math.sin(t * 2.6 + i * 1.3 + x * 0.02) * 0.22;
+
+      const halo = ctx.createRadialGradient(st.px, st.py, 0.5, st.px, st.py, st.r * 3.8);
+      halo.addColorStop(0, st.col);
+      halo.addColorStop(0.38, 'rgba(180, 232, 255, 0.32)');
+      halo.addColorStop(1, 'rgba(180, 232, 255, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(st.px, st.py, st.r * 3.8 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Destello de 4 puntas en las estrellas principales
+      if (st.r >= 3.8) {
+        const sp = st.r * 2.9 * pulse;
+        ctx.strokeStyle = st.col;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(st.px - sp, st.py); ctx.lineTo(st.px + sp, st.py);
+        ctx.moveTo(st.px, st.py - sp); ctx.lineTo(st.px, st.py + sp);
+        ctx.stroke();
+      }
+
+      // Núcleo brillante de la estrella
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(st.px, st.py, st.r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  drawBgCrystalCluster(ctx, x, y, color, s = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, -56); ctx.lineTo(20, -4); ctx.lineTo(0, 34); ctx.lineTo(-20, -4);
+    ctx.closePath();
+    ctx.fill();
+    // Faceta brillante interior
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.moveTo(0, -56); ctx.lineTo(7, -4); ctx.lineTo(0, 26); ctx.lineTo(-4, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(24, -30); ctx.lineTo(39, 10); ctx.lineTo(18, 32); ctx.lineTo(8, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-22, -24); ctx.lineTo(-9, 10); ctx.lineTo(-22, 30); ctx.lineTo(-35, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawToyCloud(ctx, x, y, s = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = PALETTE.cloudShade;
+    ctx.beginPath();
+    ctx.ellipse(0, 11, 58, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.cloud;
+    ctx.beginPath();
+    ctx.arc(-28, 2, 20, 0, Math.PI * 2);
+    ctx.arc(0, -8, 28, 0, Math.PI * 2);
+    ctx.arc(28, 2, 20, 0, Math.PI * 2);
+    ctx.ellipse(0, 6, 48, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawBackdrop(ctx, game, camTop, H) {
+    // Marcas de altitud cada 50m (y línea dorada grande cada 500m de cambio de mundo!)
+    const stepPx = WORLD.pixelsPerMeter * 50;
+    const minY = Math.floor(camTop / stepPx) * stepPx;
+    const maxY = camTop + H + stepPx;
+
+    ctx.textBaseline = 'middle';
+
+    for (let y = minY; y <= maxY; y += stepPx) {
+      if (y >= 0) continue;
+      const meters = Math.round(-y / WORLD.pixelsPerMeter);
+      const is500 = meters % 500 === 0;
+      const is100 = meters % 100 === 0;
+
+      ctx.strokeStyle = is500
+        ? 'rgba(255, 228, 107, 0.82)'
+        : (is100 ? 'rgba(255, 240, 180, 0.36)' : 'rgba(255, 255, 255, 0.14)');
+      ctx.setLineDash(is500 ? [12, 5] : [7, 9]);
+      ctx.lineWidth = is500 ? 3 : (is100 ? 1.8 : 1.2);
+      ctx.beginPath();
+      ctx.moveTo(WORLD.wallThickness + 14, y);
+      ctx.lineTo(WORLD.width - WORLD.wallThickness - 14, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const badgeX = WORLD.wallThickness + 10;
+      const badgeW = is500 ? 96 : 56;
+      const badgeY = is500 ? y - 28 : y - 12;
+      ctx.fillStyle = is500 ? '#FFE87A' : 'rgba(255, 253, 244, 0.8)';
+      this.roundRect(ctx, badgeX, badgeY, badgeW, 22, 10);
+      ctx.fill();
+      ctx.strokeStyle = is500 ? PALETTE.outline : 'rgba(184, 124, 62, 0.5)';
+      ctx.lineWidth = is500 ? 2.2 : 1.5;
+      ctx.stroke();
+
+      ctx.font = is500 ? '900 11px "Trebuchet MS", sans-serif' : '800 10.5px "Trebuchet MS", sans-serif';
+      ctx.fillStyle = PALETTE.outline;
+      ctx.textAlign = 'center';
+      const label = is500 ? `★ ${meters}m ★` : `${meters}m`;
+      ctx.fillText(label, badgeX + badgeW / 2, badgeY + 11.5);
+    }
+  }
+
+  /**
+   * Máquina Excavadora / Taladro Subterráneo miniatura "TOPO-09" en el Núcleo de la Tierra (0m)!
+   */
+  drawCoreDrillBase(ctx, x, groundY, time) {
+    ctx.save();
+    ctx.translate(x, groundY);
+
+    // Sombra cálida
+    ctx.fillStyle = 'rgba(42, 16, 16, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(84, 0, 86, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Oruga de juguete con rueditas
+    ctx.fillStyle = PALETTE.basaltDeep;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.4;
+    this.roundRect(ctx, 10, -24, 128, 24, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    for (const wx of [26, 52, 78, 104, 124]) {
+      ctx.fillStyle = PALETTE.goldMain;
+      ctx.beginPath();
+      ctx.arc(wx, -12, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Cabina redondeada amarilla/coral del taladro "TOPO-09"
+    ctx.fillStyle = PALETTE.goldMain;
+    this.roundRect(ctx, 18, -62, 104, 42, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    // Franja coral
+    ctx.fillStyle = PALETTE.roofRed;
+    ctx.fillRect(22, -40, 96, 10);
+
+    // Escotilla/ventana brillante celeste
+    ctx.fillStyle = PALETTE.sparkCyan;
+    ctx.beginPath();
+    ctx.arc(82, -46, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath();
+    ctx.ellipse(78, -50, 4.5, 2.5, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Taladro cónico giratorio frontal!
+    ctx.fillStyle = PALETTE.stoneLight;
+    ctx.beginPath();
+    ctx.moveTo(122, -60);
+    ctx.lineTo(166, -41);
+    ctx.lineTo(122, -22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Espirales animadas en el taladro
+    const spin = (time * 24) % 12;
+    ctx.strokeStyle = PALETTE.outlineSoft;
+    ctx.lineWidth = 2;
+    for (let dx = 128 + spin * 0.6; dx < 158; dx += 11) {
+      const ratio = 1 - (dx - 122) / 46;
+      ctx.beginPath();
+      ctx.moveTo(dx, -41 - 16 * ratio);
+      ctx.lineTo(dx - 5, -41 + 16 * ratio);
+      ctx.stroke();
+    }
+
+    // Antena con foco encendido
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(42, -62); ctx.lineTo(36, -84);
+    ctx.stroke();
+    ctx.fillStyle = Math.sin(time * 6) > 0 ? PALETTE.goldBright : PALETTE.roofRed;
+    ctx.beginPath();
+    ctx.arc(36, -86, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Etiqueta "09"
+    ctx.fillStyle = PALETTE.cream;
+    ctx.font = '900 11px "Trebuchet MS", sans-serif';
+    ctx.fillText('TOPO-09', 28, -45);
+
+    ctx.restore();
+  }
+
+  /**
+   * Corriente de aire / géiser térmico ascendente
+   */
+  drawWindColumn(ctx, w, time) {
+    ctx.save();
+    const grad = ctx.createLinearGradient(0, w.y + w.h, 0, w.y);
+    grad.addColorStop(0, 'rgba(255, 252, 230, 0.36)');
+    grad.addColorStop(0.65, 'rgba(130, 232, 255, 0.22)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    this.roundRect(ctx, w.x, w.y, w.w, w.h, 16);
+    ctx.fill();
+
+    // Cintas de aire subiendo animadas
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const colX = w.x + 18 + (i * (w.w - 36)) / 3;
+      const offset = ((time * 165 + i * 58) % w.h);
+      const sy = w.y + w.h - offset;
+      const len = Math.min(34, sy - w.y);
+      if (len > 4) {
+        ctx.beginPath();
+        ctx.moveTo(colX + Math.sin(time * 6 + i) * 4, sy);
+        ctx.lineTo(colX - Math.sin(time * 6 + i) * 4, sy - len);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawFriendFlags(ctx, game, camTop, H) {
+    const entries = game.ranking.getTop(15);
+    const rightWallX = WORLD.width - WORLD.wallThickness;
+
+    entries.forEach((entry, idx) => {
+      if (entry.meters < 15) return;
+      const fy = -entry.meters * WORLD.pixelsPerMeter;
+      if (fy < camTop - 50 || fy > camTop + H + 50) return;
+
+      const rank = idx + 1;
+      const isLeader = rank === 1;
+      const label = `${isLeader ? '👑' : '🚩'} #${rank} ${entry.name} · ${entry.meters}m`;
+
+      ctx.save();
+      ctx.strokeStyle = isLeader ? 'rgba(242, 184, 48, 0.45)' : 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = isLeader ? 2 : 1.2;
+      ctx.setLineDash([4, 7]);
+      ctx.beginPath();
+      ctx.moveTo(WORLD.wallThickness + 95, fy);
+      ctx.lineTo(rightWallX - 10, fy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '800 11px "Trebuchet MS", sans-serif';
+      const tw = ctx.measureText(label).width;
+      const bw = tw + 22;
+      const bx = rightWallX - bw - 10;
+
+      ctx.fillStyle = isLeader ? '#FFF4BD' : 'rgba(255, 253, 245, 0.94)';
+      ctx.strokeStyle = isLeader ? PALETTE.goldDeep : entry.color;
+      ctx.lineWidth = 2;
+      this.roundRect(ctx, bx, fy - 13, bw, 24, 11);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = entry.color;
+      ctx.beginPath();
+      ctx.arc(bx + bw - 8, fy - 1, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.outline;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + 8, fy - 0.5);
+      ctx.restore();
+    });
+  }
+
+  drawTinyFlower(ctx, x, y, petalColor) {
+    ctx.fillStyle = petalColor;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * 2.4, y + Math.sin(a) * 2.4, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = PALETTE.goldMain;
+    ctx.beginPath();
+    ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  drawPlatform(ctx, p, time) {
+    ctx.save();
+
+    if (p.type === 'crumble' && p.crumbleState === 'gone') {
+      ctx.strokeStyle = 'rgba(242, 184, 48, 0.55)';
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 2;
+      this.roundRect(ctx, p.x + 2, p.y + 2, p.w - 4, p.h - 4, 8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
+
+    if (p.type === 'moving') {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      if (p.moveAxis === 'x') {
+        ctx.moveTo(p.baseX - p.moveRange + p.w / 2, p.baseY + p.h / 2);
+        ctx.lineTo(p.baseX + p.moveRange + p.w / 2, p.baseY + p.h / 2);
+      } else {
+        ctx.moveTo(p.baseX + p.w / 2, p.baseY - p.moveRange + p.h / 2);
+        ctx.lineTo(p.baseX + p.w / 2, p.baseY + p.moveRange + p.h / 2);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    let drawX = p.x;
+    let drawY = p.y;
+    if (p.type === 'crumble' && p.crumbleState === 'shaking') {
+      drawX += (Math.random() - 0.5) * 6;
+      drawY += (Math.random() - 0.5) * 3;
+    }
+
+    if (p.type !== 'seesaw') {
+      ctx.fillStyle = PALETTE.shadowSoft;
+      this.roundRect(ctx, drawX + 3, drawY + 6, p.w, p.h, 9);
+      ctx.fill();
+    }
+
+    if (p.type === 'crate') {
+      ctx.save();
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 7);
+      ctx.fillStyle = this.patterns.wood;
+      ctx.fill();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(142, 79, 32, 0.55)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(drawX + 12, drawY + p.h - 2);
+      ctx.lineTo(drawX + p.w - 12, drawY + 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 224, 170, 0.35)';
+      ctx.fillRect(drawX + 2, drawY + 2, p.w - 4, 5);
+      ctx.restore();
+
+      ctx.fillStyle = PALETTE.woodDeep;
+      this.roundRect(ctx, drawX, drawY, 14, p.h, 5);
+      ctx.fill();
+      this.roundRect(ctx, drawX + p.w - 14, drawY, 14, p.h, 5);
+      ctx.fill();
+
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.4;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 7);
+      ctx.stroke();
+
+      ctx.fillStyle = PALETTE.goldBright;
+      for (const rx of [drawX + 7, drawX + p.w - 7]) {
+        ctx.beginPath();
+        ctx.arc(rx, drawY + 7, 2.2, 0, Math.PI * 2);
+        ctx.arc(rx, drawY + p.h - 7, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (p.type === 'bounce') {
+      // TRAMPOLÍN DE RESORTE MECÁNICO ▲▲ (¡Cero hongos! Clarísimo que es para saltar!)
+      const lift = p.bounceAnim * 16;
+
+      // Base pesada metálica/madera en la parte inferior
+      ctx.fillStyle = PALETTE.woodDeep;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, drawX + 6, drawY + p.h - 8, p.w - 12, 8, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Resorte en zigzag dorado/acero que se estira al saltar!
+      const springTop = drawY + 11 - lift;
+      const springBot = drawY + p.h - 7;
+      const coils = 3;
+      for (const sx of [drawX + 26, drawX + p.w - 26]) {
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 5.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx, springBot);
+        for (let c = 1; c <= coils; c++) {
+          const yMid = springBot - ((springBot - springTop) * (c - 0.5)) / coils;
+          const yTop = springBot - ((springBot - springTop) * c) / coils;
+          ctx.lineTo(sx + (c % 2 === 0 ? -9 : 9), yMid);
+          ctx.lineTo(sx, yTop);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.goldBright;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+
+      // Almohadilla superior del trampolín (dorada y coral brillante con flechas ▲▲▲)
+      ctx.fillStyle = PALETTE.goldMain;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.4;
+      this.roundRect(ctx, drawX, drawY - lift, p.w, 13, 6);
+      ctx.fill();
+
+      // Franja superior brillante coral-amarillo
+      ctx.fillStyle = PALETTE.roofRed;
+      this.roundRect(ctx, drawX + 5, drawY + 2 - lift, p.w - 10, 6, 3);
+      ctx.fill();
+
+      this.roundRect(ctx, drawX, drawY - lift, p.w, 13, 6);
+      ctx.stroke();
+
+      // 3 Flechas luminosas hacia arriba ▲ ▲ ▲ flotando sobre el trampolín!
+      const arrowBob = Math.sin(time * 7) * 2.5;
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      for (const frac of [0.26, 0.5, 0.74]) {
+        const ax = drawX + p.w * frac;
+        const ay = drawY - 6 - lift + arrowBob;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - 6);
+        ctx.lineTo(ax + 6, ay + 2);
+        ctx.lineTo(ax - 6, ay + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (p.type === 'blink') {
+      // Bloques rítmicos alternantes (Grupo 0 Azul ↔ Grupo 1 Coral estilo Mario!)
+      const isBlue = p.blinkGroup === 0;
+      const baseCol = isBlue ? '#38B6FF' : '#FF7B54';
+      const lightCol = isBlue ? '#AEE5FF' : '#FFD0B8';
+
+      if (!p.blinkSolid) {
+        // Fantasma traslúcido esperando su turno
+        ctx.fillStyle = isBlue ? 'rgba(56, 182, 255, 0.14)' : 'rgba(255, 123, 84, 0.14)';
+        ctx.strokeStyle = baseCol;
+        ctx.setLineDash([6, 5]);
+        ctx.lineWidth = 2.2;
+        this.roundRect(ctx, drawX + 1, drawY + 1, p.w - 2, p.h - 2, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        // Sólido (parpadea con brillo blanco justo antes de cambiar!)
+        const flash = p.blinkWarn && Math.floor(time * 18) % 2 === 0;
+        ctx.fillStyle = flash ? PALETTE.white : baseCol;
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 2.4;
+        this.roundRect(ctx, drawX, drawY, p.w, p.h, 8);
+        ctx.fill();
+        ctx.fillStyle = flash ? PALETTE.goldBright : lightCol;
+        this.roundRect(ctx, drawX + 5, drawY + 3, p.w - 10, 5, 3);
+        ctx.fill();
+        this.roundRect(ctx, drawX, drawY, p.w, p.h, 8);
+        ctx.stroke();
+
+        // Símbolo rítmico central (Círculo para Azul, Rombo para Coral)
+        const cx = drawX + p.w / 2;
+        const cy = drawY + p.h / 2 + 1;
+        ctx.fillStyle = PALETTE.white;
+        if (isBlue) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 5); ctx.lineTo(cx + 5, cy); ctx.lineTo(cx, cy + 5); ctx.lineTo(cx - 5, cy);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    } else if (p.type === 'ice') {
+      // PLATAFORMA DE HIELO RESBALADIZO 🧊
+      const iGrad = ctx.createLinearGradient(drawX, drawY, drawX, drawY + p.h);
+      iGrad.addColorStop(0, '#E8FDFF');
+      iGrad.addColorStop(0.45, '#8CE8FF');
+      iGrad.addColorStop(1, '#4AB6E8');
+      ctx.fillStyle = iGrad;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 8);
+      ctx.fill();
+
+      // Reflejos diagonales cristalinos
+      ctx.save();
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 8);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      for (let gx = drawX + 12; gx < drawX + p.w; gx += 34) {
+        ctx.beginPath();
+        ctx.moveTo(gx, drawY);
+        ctx.lineTo(gx + 14, drawY);
+        ctx.lineTo(gx + 2, drawY + p.h);
+        ctx.lineTo(gx - 8, drawY + p.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Pequeños carámbanos colgando debajo
+      ctx.fillStyle = '#B8F6FF';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      for (let ix = drawX + 18; ix < drawX + p.w - 16; ix += 28) {
+        const ih = 7 + ((Math.round(ix) * 5) % 6);
+        ctx.beginPath();
+        ctx.moveTo(ix - 4, drawY + p.h - 1);
+        ctx.lineTo(ix, drawY + p.h + ih);
+        ctx.lineTo(ix + 4, drawY + p.h - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.4;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 8);
+      ctx.stroke();
+    } else if (p.type === 'seesaw') {
+      // PLATAFORMA BALANCÍN ⚖️ (se inclina suavemente donde te paras!)
+      const cx = drawX + p.w / 2;
+      const cy = drawY + p.h / 2;
+
+      // Eje / Pivote metálico central
+      ctx.fillStyle = PALETTE.goldMain;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 4);
+      ctx.lineTo(cx - 12, cy + 22);
+      ctx.lineTo(cx + 12, cy + 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Tabla giratoria inclinada según p.tilt (con su propia sombra rotada!)
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(p.tilt || 0);
+      ctx.fillStyle = PALETTE.shadowSoft;
+      this.roundRect(ctx, -p.w / 2 + 3, -p.h / 2 + 6, p.w, p.h, 8);
+      ctx.fill();
+
+      const sGrad = ctx.createLinearGradient(0, -p.h / 2, 0, p.h / 2);
+      sGrad.addColorStop(0, '#F7CE68');
+      sGrad.addColorStop(0.5, '#D98E32');
+      sGrad.addColorStop(1, '#9E581A');
+      ctx.fillStyle = sGrad;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.4;
+      this.roundRect(ctx, -p.w / 2, -p.h / 2, p.w, p.h, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      // Flechitas de balancín y perno central
+      ctx.fillStyle = PALETTE.cream;
+      ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (p.type === 'conveyor') {
+      ctx.fillStyle = this.patterns.stone;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 10);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.stoneDeep;
+      this.roundRect(ctx, drawX + 16, drawY + 4, p.w - 32, p.h - 8, 5);
+      ctx.fill();
+
+      const dir = Math.sign(p.beltSpeed) || 1;
+      const offset = ((time * p.beltSpeed * 0.6) % 24 + 24) % 24;
+      ctx.strokeStyle = dir > 0 ? PALETTE.sparkCyan : PALETTE.goldBright;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(drawX + 18, drawY + 3, p.w - 36, p.h - 6);
+      ctx.clip();
+      for (let ax = drawX - 24 + offset; ax < drawX + p.w + 24; ax += 24) {
+        ctx.beginPath();
+        ctx.moveTo(ax - 4 * dir, drawY + 7);
+        ctx.lineTo(ax + 4 * dir, drawY + p.h / 2);
+        ctx.lineTo(ax - 4 * dir, drawY + p.h - 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      for (const gx of [drawX + 11, drawX + p.w - 11]) {
+        ctx.save();
+        ctx.translate(gx, drawY + p.h / 2);
+        ctx.rotate(time * p.beltSpeed * 0.04);
+        ctx.fillStyle = PALETTE.goldMain;
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-5, 0); ctx.lineTo(5, 0);
+        ctx.moveTo(0, -5); ctx.lineTo(0, 5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 10);
+      ctx.stroke();
+    } else if (p.type === 'crumble') {
+      const flashing = p.crumbleState === 'shaking';
+      ctx.fillStyle = flashing ? '#FFD4A6' : this.patterns.stone;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 7);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(110, 75, 50, 0.28)';
+      ctx.lineWidth = 1.2;
+      for (let bx = drawX + 26; bx < drawX + p.w - 10; bx += 26) {
+        ctx.beginPath();
+        ctx.moveTo(bx, drawY + 2);
+        ctx.lineTo(bx, drawY + p.h - 2);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = flashing ? PALETTE.roofRed : PALETTE.outlineSoft;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      const mid = drawX + p.w / 2;
+      ctx.moveTo(mid - 18, drawY + 2);
+      ctx.lineTo(mid - 6, drawY + 11);
+      ctx.lineTo(mid + 9, drawY + 7);
+      ctx.lineTo(mid + 20, drawY + p.h - 2);
+      ctx.moveTo(mid - 6, drawY + 11);
+      ctx.lineTo(mid - 14, drawY + p.h - 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = flashing ? PALETTE.roofRed : PALETTE.outline;
+      ctx.lineWidth = 2.4;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 7);
+      ctx.stroke();
+    } else if (p.type === 'moving') {
+      ctx.fillStyle = this.patterns.marble;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 10);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.goldMain;
+      ctx.fillRect(drawX + 12, drawY + 4, p.w - 24, 5);
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.fillRect(drawX + 14, drawY + 4, p.w - 28, 2);
+
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, drawX, drawY, p.w, p.h, 10);
+      ctx.stroke();
+
+      const glowR = 4.5 + Math.sin(time * 12) * 1.5;
+      ctx.fillStyle = PALETTE.sparkCyan;
+      ctx.beginPath();
+      ctx.arc(drawX + 20, drawY + p.h + 5, glowR, 0, Math.PI * 2);
+      ctx.arc(drawX + p.w - 20, drawY + p.h + 5, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const meters = Math.max(0, Math.round(-p.y / WORLD.pixelsPerMeter));
+      this.drawBiomePlatform(ctx, drawX, drawY, p.w, p.h, meters, p.y === 0, p.label);
+
+      if (p.milestoneM > 0) {
+        this.drawMilestonePosts(ctx, drawX, drawY, p.w, p.milestoneM, time, p.isWorldGate);
+      }
+    }
+
+    // Trampa de púas retráctiles sobre la plataforma (si tiene)
+    if (p.hasSpikes) {
+      this.drawPlatformSpikes(ctx, drawX, drawY, p.w, p.spikeState, time);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Trampa de púas retráctiles con aviso claro (hidden -> warn -> out)
+   */
+  drawPlatformSpikes(ctx, x, y, w, state, time) {
+    const startX = x + 22;
+    const endX = x + w - 22;
+    const step = 18;
+
+    ctx.save();
+    // Placa base metálica donde salen las púas
+    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.6;
+    this.roundRect(ctx, startX - 6, y - 3, (endX - startX) + 12, 6, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    if (state === 'hidden') {
+      ctx.restore();
+      return;
+    }
+
+    const spikeH = state === 'warn' ? (5 + Math.sin(time * 36) * 1.5) : 14;
+    for (let sx = startX; sx <= endX - 6; sx += step) {
+      ctx.fillStyle = state === 'warn' ? PALETTE.goldBright : PALETTE.roofRed;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(sx, y - 2);
+      ctx.lineTo(sx + 6, y - 2 - spikeH);
+      ctx.lineTo(sx + 12, y - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (state === 'out') {
+        ctx.fillStyle = '#FFE4EC';
+        ctx.beginPath();
+        ctx.moveTo(sx + 4, y - 4);
+        ctx.lineTo(sx + 6, y - 13);
+        ctx.lineTo(sx + 7, y - 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  drawMilestonePosts(ctx, x, y, w, meters, time, isWorldGate) {
+    ctx.save();
+    const postH = isWorldGate ? 62 : 48;
+    const px = x + w / 2;
+    ctx.fillStyle = PALETTE.woodMain;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, px - 3, y - postH, 6, postH, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.beginPath();
+    ctx.arc(px, y - postH - 2, isWorldGate ? 6.5 : 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const wave = Math.sin(time * 6) * 4;
+    ctx.fillStyle = isWorldGate ? PALETTE.goldMain : PALETTE.roofRed;
+    ctx.beginPath();
+    ctx.moveTo(px + 2, y - postH + 2);
+    ctx.lineTo(px + 32, y - postH + 11 + wave);
+    ctx.lineTo(px + 2, y - postH + 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Texturas de plataformas específicas para cada uno de los 8 mundos (cada 500m!)
+   */
+  drawBiomePlatform(ctx, x, y, w, h, meters, isGround, label) {
+    const biome = getSectorForMeters(meters).biome;
+    const r = isGround ? 4 : 9;
+
+    ctx.save();
+    this.roundRect(ctx, x, y, w, h, r);
+    if (biome === 'core') {
+      ctx.fillStyle = this.patterns.basalt;
+    } else if (biome === 'cavern') {
+      ctx.fillStyle = this.patterns.crystalRock;
+    } else if (biome === 'meadow' || biome === 'nightForest') {
+      ctx.fillStyle = this.patterns.soil;
+    } else if (biome === 'city' || biome === 'nightCity') {
+      ctx.fillStyle = this.patterns.brick;
+    } else if (this.isSpaceBiome(biome)) {
+      ctx.fillStyle = this.patterns.spaceDeck;
+    } else {
+      ctx.fillStyle = this.patterns.marble;
+    }
+    ctx.fill();
+
+    ctx.clip();
+    ctx.fillStyle = 'rgba(54, 34, 18, 0.22)';
+    ctx.fillRect(x, y + h - 7, w, 7);
+    ctx.restore();
+
+    // Cubierta superior característica + detalles táctiles en relieve de cada mundo
+    if (biome === 'core') {
+      ctx.fillStyle = PALETTE.basaltLight;
+      this.roundRect(ctx, x - 1, y - 1, w + 2, 9, 5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 224, 175, 0.3)';
+      ctx.fillRect(x + 8, y + 1, w - 16, 2.5);
+      ctx.fillStyle = PALETTE.lavaMain;
+      ctx.fillRect(x + 10, y + 6.5, w - 20, 2.5);
+      // Remaches volcánicos de bronce en extremos
+      if (!isGround) {
+        ctx.fillStyle = PALETTE.goldMain;
+        ctx.beginPath();
+        ctx.arc(x + 9, y + h / 2 + 2, 2.5, 0, Math.PI * 2);
+        ctx.arc(x + w - 9, y + h / 2 + 2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (biome === 'cavern') {
+      ctx.fillStyle = PALETTE.crystalMain;
+      this.roundRect(ctx, x - 1, y - 1, w + 2, 9, 5);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.crystalLight;
+      ctx.fillRect(x + 8, y + 1, w - 16, 3);
+      // Pequeños picos de cristal brillando sobre los bordes
+      if (!isGround && w >= 120) {
+        ctx.fillStyle = '#B8FCFF';
+        ctx.beginPath();
+        ctx.moveTo(x + 14, y); ctx.lineTo(x + 18, y - 8); ctx.lineTo(x + 22, y);
+        ctx.moveTo(x + w - 22, y); ctx.lineTo(x + w - 18, y - 7); ctx.lineTo(x + w - 14, y);
+        ctx.fill();
+      }
+    } else if (biome === 'meadow' || biome === 'nightForest') {
+      const isNightF = biome === 'nightForest';
+      ctx.fillStyle = 'rgba(54, 34, 18, 0.25)';
+      this.roundRect(ctx, x - 1, y + 6, w + 2, 7, 4);
+      ctx.fill();
+      ctx.fillStyle = isNightF ? '#2D9E6B' : PALETTE.grassMain;
+      this.roundRect(ctx, x - 2, y - 2, w + 4, 11, 5);
+      ctx.fill();
+      for (let tx = x + 10; tx < x + w - 8; tx += 16) {
+        const drop = 10 + ((Math.round(tx) * 7) % 5);
+        ctx.beginPath();
+        ctx.arc(tx, y + drop - 2, 5.5, 0, Math.PI, false);
+        ctx.fill();
+      }
+      ctx.fillStyle = isNightF ? '#69E0A4' : PALETTE.grassBright;
+      this.roundRect(ctx, x + 6, y, Math.max(12, w - 12), 4, 3);
+      ctx.fill();
+      if (w >= 130) {
+        const flowerColors = isNightF
+          ? ['#E2FF8A', PALETTE.sparkCyan, PALETTE.white]
+          : [PALETTE.goldBright, '#FF8CB3', PALETTE.white];
+        for (let fx = x + 28; fx < x + w - 26; fx += 74) {
+          this.drawTinyFlower(ctx, fx, y - 4, flowerColors[Math.abs(Math.round(fx)) % flowerColors.length]);
+        }
+      }
+    } else if (biome === 'city' || biome === 'nightCity') {
+      // Viga amarilla de construcción con franjas de precaución en los extremos
+      ctx.fillStyle = PALETTE.steelYellow;
+      this.roundRect(ctx, x - 2, y - 1, w + 4, 10, 4);
+      ctx.fill();
+      ctx.fillStyle = '#FFF5B8';
+      ctx.fillRect(x + 6, y + 1, w - 12, 3);
+      ctx.fillStyle = 'rgba(74, 47, 29, 0.45)';
+      for (let hx = x + 14; hx < x + w - 14; hx += 26) {
+        ctx.beginPath();
+        ctx.arc(hx, y + 6, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (this.isSpaceBiome(biome)) {
+      ctx.fillStyle = '#F0F6FF';
+      this.roundRect(ctx, x - 1, y - 1, w + 2, 9, 5);
+      ctx.fill();
+      ctx.fillStyle = (biome === 'webb' || biome === 'constellations' || biome === 'threeBody' || biome === 'pillars' || biome === 'superstar' || biome === 'blackhole')
+        ? PALETTE.goldBright
+        : (biome === 'milkyway' ? '#FF8CE0' : PALETTE.sparkCyan);
+      ctx.fillRect(x + 12, y + 2, w - 24, 3);
+    } else {
+      ctx.fillStyle = PALETTE.marbleLight;
+      this.roundRect(ctx, x - 1, y - 1, w + 2, 10, 6);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.fillRect(x + 10, y + 2, w - 20, 3.5);
+    }
+
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.4;
+    this.roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+  }
+
+  /**
+   * Nuevo enemigo: Slime / Golem Saltarín temático según el mundo!
+   */
+  drawHopper(ctx, h, time) {
+    const meters = Math.max(0, Math.round(-h.y / WORLD.pixelsPerMeter));
+    const biome = getSectorForMeters(meters).biome;
+
+    const paletteByBiome = {
+      core: { body: '#FF7B3B', light: '#FFE46B' },
+      cavern: { body: '#45D9E8', light: '#C8FCFF' },
+      meadow: { body: '#47C952', light: '#B0FF9E' },
+      city: { body: '#F7C948', light: '#FFF6B8' },
+      sky: { body: '#6EEBFF', light: '#FFFFFF' },
+      sunset: { body: '#FF758F', light: '#FFD6DF' },
+      orbit: { body: '#7C98FF', light: '#E2EAFF' },
+      space: { body: '#A57BFF', light: '#EAE0FF' }
+    };
+    const pal = paletteByBiome[biome] || paletteByBiome.core;
+
+    const cx = h.x + h.w / 2;
+    const botY = h.y + h.h;
+    const sx = h.crouchTimer > 0 ? 1.28 : (!h.grounded ? 0.84 : 1 + Math.sin(time * 8) * 0.05);
+    const sy = h.crouchTimer > 0 ? 0.72 : (!h.grounded ? 1.22 : 1 - Math.sin(time * 8) * 0.05);
+
+    ctx.save();
+    ctx.translate(cx, botY);
+    ctx.scale(sx, sy);
+
+    // Cuerpo domo gelatinoso brillante
+    ctx.fillStyle = pal.body;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-17, 0);
+    ctx.quadraticCurveTo(-18, -28, 0, -29);
+    ctx.quadraticCurveTo(18, -28, 17, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Brillo de vinilo brillante
+    ctx.fillStyle = pal.light;
+    ctx.beginPath();
+    ctx.ellipse(-6, -20, 6, 3.2, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ojitos expresivos
+    const look = Math.sign(h.vx) * 3;
+    ctx.fillStyle = PALETTE.outline;
+    ctx.beginPath();
+    ctx.ellipse(look - 5, -13, 2.3, 3.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(look + 5, -13, 2.3, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.white;
+    ctx.beginPath();
+    ctx.arc(look - 5.6, -14.5, 1.1, 0, Math.PI * 2);
+    ctx.arc(look + 4.4, -14.5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Cañón de muro chibi en 3 variantes distinguibles al instante:
+   * - 'straight' (Dorado): disparo recto horizontal
+   * - 'diagonal' (Azul celeste): cañón inclinado en diagonal con mira direccional
+   * - 'curve'    (Amatista/Oro): cañón de efecto curvo con boquilla acampanada y espiral
+   */
+  drawTurret(ctx, t) {
+    const dir = t.side === -1 ? 1 : -1;
+    const variant = t.variant || 'straight';
+    const charge = Math.max(0, (t.timer - (t.period - 0.55)) / 0.55);
+    const ang = variant === 'diagonal' ? (t.angle || -0.45) : 0;
+
+    const bodyColor = {
+      curve: PALETTE.crystalPurple,
+      diagonal: '#38B6FF',
+      freeze: '#68E2FF',
+      sticky: '#F5B82E',
+      bubble: '#FF85D8',
+      fan: '#FF7B3B',
+      confuse: '#9C5CFF'
+    }[variant] || PALETTE.goldMain;
+
+    const kickX = -dir * Math.cos(ang) * t.recoil * 6;
+    const kickY = -Math.sin(ang) * t.recoil * 6;
+
+    ctx.save();
+    ctx.translate(t.x + t.w / 2 + kickX, t.y + t.h / 2 + kickY);
+
+    // Tubo del cañón según variante (abanico triple, acampanado, congelador, etc.)
+    ctx.save();
+    ctx.rotate(dir > 0 ? ang : -ang);
+    ctx.fillStyle = PALETTE.basaltDeep;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+
+    if (variant === 'fan') {
+      // Triple boquilla en abanico!
+      for (const fa of [-0.26, 0, 0.26]) {
+        ctx.save();
+        ctx.rotate(dir > 0 ? fa : -fa);
+        this.roundRect(ctx, dir > 0 ? 4 : -22, -4.5, 18, 9, 3);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+    } else if (variant === 'curve' || variant === 'bubble') {
+      ctx.beginPath();
+      ctx.moveTo(dir * 4, -8);
+      ctx.lineTo(dir * 24, -13);
+      ctx.lineTo(dir * 24, 13);
+      ctx.lineTo(dir * 4, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = variant === 'bubble' ? '#FFB8F0' : PALETTE.goldBright;
+      this.roundRect(ctx, dir > 0 ? 20 : -26, -13, 6, 26, 3);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      this.roundRect(ctx, dir > 0 ? 4 : -24, -9, 20, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      const bandCol = {
+        diagonal: PALETTE.sparkCyan,
+        freeze: '#C8FCFF',
+        sticky: '#FFE066',
+        confuse: '#D9A8FF'
+      }[variant];
+      if (bandCol) {
+        ctx.fillStyle = bandCol;
+        ctx.fillRect(dir > 0 ? 15 : -19, -8, 4, 16);
+      }
+    }
+    ctx.restore();
+
+    // Base redondeada del cañón
+    ctx.fillStyle = bodyColor;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    this.roundRect(ctx, -14, -15, 28, 30, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    // Luz indicadora de carga / emblema de tipo
+    ctx.fillStyle = charge > 0 ? PALETTE.roofRed : PALETTE.cream;
+    ctx.beginPath();
+    ctx.arc(0, 0, 6 + charge * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (charge === 0) {
+      if (variant === 'freeze') {
+        // Copo de nieve pequeño
+        ctx.strokeStyle = '#2498D8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0); ctx.lineTo(4, 0);
+        ctx.moveTo(0, -4); ctx.lineTo(0, 4);
+        ctx.stroke();
+      } else if (variant === 'sticky') {
+        ctx.fillStyle = '#E08E18';
+        ctx.beginPath(); ctx.arc(0, 1, 3.2, 0, Math.PI * 2); ctx.fill();
+      } else if (variant === 'confuse') {
+        ctx.strokeStyle = '#7A32E0';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 1.5); ctx.stroke();
+      } else if (variant === 'curve') {
+        ctx.strokeStyle = PALETTE.crystalPurple;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 1.35); ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Balas de cañón chibi (8 tipos: recta, diagonal, curva, hielo ❄️, miel pegajosa 🍯,
+   * burbuja 🫧, abanico 💥 y magnética confusión 🧲). Todas se pueden pisar por arriba!
+   */
+  drawProjectile(ctx, b) {
+    const variant = b.variant || 'straight';
+
+    // Rastro detrás de la bala
+    if (b.trail && b.trail.length > 1) {
+      const trailCol = {
+        curve: '#D1B3FF',
+        diagonal: PALETTE.sparkCyan,
+        freeze: '#A8F5FF',
+        sticky: '#FFE066',
+        bubble: '#FFC4F2',
+        fan: '#FFB26B',
+        confuse: '#D6A8FF'
+      }[variant] || '#FFF6C8';
+      ctx.save();
+      for (let i = 0; i < b.trail.length; i++) {
+        const pt = b.trail[i];
+        const frac = (i + 1) / b.trail.length;
+        ctx.globalAlpha = frac * 0.45;
+        ctx.fillStyle = trailCol;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, b.r * 0.65 * frac, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+
+    if (variant === 'bubble') {
+      // Burbuja jabonosa translúcida iridiscente 🫧
+      const bg = ctx.createRadialGradient(-4, -4, 2, 0, 0, b.r);
+      bg.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+      bg.addColorStop(0.55, 'rgba(255, 168, 238, 0.45)');
+      bg.addColorStop(1, 'rgba(110, 235, 255, 0.72)');
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = '#FF94E6';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.ellipse(-5, -5, 4.5, 2.5, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (variant === 'freeze') {
+      // Orbe cristalino de hielo ❄️
+      ctx.fillStyle = '#7CEEFF';
+      ctx.strokeStyle = '#1E5E8A';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-7, 0); ctx.lineTo(7, 0);
+      ctx.moveTo(0, -7); ctx.lineTo(0, 7);
+      ctx.moveTo(-5, -5); ctx.lineTo(5, 5);
+      ctx.moveTo(5, -5); ctx.lineTo(-5, 5);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (variant === 'sticky') {
+      // Gota brillante de miel / slime pegajoso 🍯
+      ctx.fillStyle = '#F5B82E';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFF0A0';
+      ctx.beginPath(); ctx.ellipse(-4, -4, 4.5, 2.6, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#D97814';
+      ctx.beginPath(); ctx.arc(3, 4, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (variant === 'confuse') {
+      // Aro magnético violeta giratorio 🧲
+      ctx.save();
+      ctx.rotate(b.spin || 0);
+      ctx.fillStyle = '#8E48E8';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#FFE46B';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r - 4, 0, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    // Cuerpo brillante para recta, diagonal, curva y abanico
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.fillStyle = variant === 'curve'
+      ? '#6D4CD9'
+      : (variant === 'diagonal' ? '#2B7FD9' : (variant === 'fan' ? '#E86A2C' : PALETTE.basaltDeep));
+
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (variant === 'curve') {
+      ctx.save();
+      ctx.rotate(b.spin || 0);
+      ctx.strokeStyle = PALETTE.goldBright;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, 0, b.r - 4, 0.2, 1.8); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, b.r - 4, Math.PI + 0.2, Math.PI + 1.8); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Franja superior dorada (indica que es pisable desde arriba!)
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.beginPath();
+    ctx.ellipse(0, -b.r * 0.52, b.r * 0.48, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ojo mirando en la dirección del vuelo
+    const ang = Math.atan2(b.vy || 0, b.vx || b.dir);
+    const ex = Math.cos(ang) * (b.r * 0.34);
+    const ey = Math.sin(ang) * (b.r * 0.25);
+    ctx.fillStyle = PALETTE.white;
+    ctx.beginPath(); ctx.arc(ex, ey, Math.max(2.6, b.r * 0.32), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = variant === 'curve' ? PALETTE.goldMain : PALETTE.roofRed;
+    ctx.beginPath(); ctx.arc(ex + Math.cos(ang) * 1.2, ey + Math.sin(ang) * 1.2, Math.max(1.5, b.r * 0.16), 0, Math.PI * 2); ctx.fill();
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // DIBUJO DE LAS NUEVAS TRAMPAS Y ENEMIGOS (ESTILO DIORAMA DE JUGUETE!)
+  // =========================================================================
+
+  /** Bloque Pisón (Thwomp de piedra gruñona 🗿) */
+  drawThwomp(ctx, th, time) {
+    const x = th.x + (th.shakeX || 0);
+    const y = th.y;
+    const w = th.w;
+    const h = th.h;
+
+    ctx.save();
+    // Guía vertical punteada sutil
+    ctx.strokeStyle = 'rgba(255, 236, 170, 0.22)';
+    ctx.setLineDash([5, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(th.x + w / 2, th.homeY + h / 2);
+    ctx.lineTo(th.x + w / 2, th.maxY + h / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Púas pequeñas en los lados y debajo (¡arriba es plano para poder pararse encima!)
+    ctx.fillStyle = '#8FA0B8';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    for (let sx = x + 10; sx <= x + w - 10; sx += 18) {
+      ctx.beginPath();
+      ctx.moveTo(sx - 6, y + h - 2);
+      ctx.lineTo(sx, y + h + 9);
+      ctx.lineTo(sx + 6, y + h - 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Bloque de piedra tallada
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, '#9AA6B8');
+    g.addColorStop(0.5, '#6C788E');
+    g.addColorStop(1, '#495266');
+    ctx.fillStyle = g;
+    this.roundRect(ctx, x, y, w, h, 8);
+    ctx.fill(); ctx.stroke();
+
+    // Tapa superior dorada plana (indica que puedes subirte encima!)
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.fillRect(x + 6, y + 2, w - 12, 5);
+
+    // Cara gruñona expresiva
+    const angry = th.state === 'warn' || th.state === 'slam';
+    ctx.fillStyle = angry ? '#FF5252' : '#FFF8C8';
+    ctx.beginPath();
+    ctx.arc(x + w * 0.34, y + h * 0.46, 5.5, 0, Math.PI * 2);
+    ctx.arc(x + w * 0.66, y + h * 0.46, 5.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = PALETTE.outline;
+    ctx.beginPath();
+    ctx.arc(x + w * 0.34, y + h * 0.48, 2.4, 0, Math.PI * 2);
+    ctx.arc(x + w * 0.66, y + h * 0.48, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cejas fruncidas + boca apretada
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 10, y + 16); ctx.lineTo(x + w / 2 - 2, y + 22);
+    ctx.moveTo(x + w - 10, y + 16); ctx.lineTo(x + w / 2 + 2, y + 22);
+    ctx.stroke();
+    ctx.fillStyle = '#2B2F3D';
+    this.roundRect(ctx, x + 14, y + 36, w - 28, 10, 3);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    for (let tx = x + 18; tx < x + w - 18; tx += 7) {
+      ctx.fillRect(tx, y + 37, 4, 8);
+    }
+    ctx.restore();
+  }
+
+  /** Péndulo con Bola de Hierro Oscilante ⛓️ */
+  drawPendulum(ctx, pn) {
+    ctx.save();
+    // Eslabones de cadena brillante
+    const links = 7;
+    for (let i = 1; i < links; i++) {
+      const f = i / links;
+      const lx = pn.anchorX + (pn.bobX - pn.anchorX) * f;
+      const ly = pn.anchorY + (pn.bobY - pn.anchorY) * f;
+      ctx.fillStyle = '#B8C4D4';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(lx, ly, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Ancla superior dorada
+    ctx.fillStyle = PALETTE.goldMain;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(pn.anchorX, pn.anchorY, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Bola de hierro con púas
+    ctx.translate(pn.bobX, pn.bobY);
+    ctx.fillStyle = '#363E4F';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.4;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4 + pn.angle;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a - 0.22) * (pn.bobR - 2), Math.sin(a - 0.22) * (pn.bobR - 2));
+      ctx.lineTo(Math.cos(a) * (pn.bobR + 7), Math.sin(a) * (pn.bobR + 7));
+      ctx.lineTo(Math.cos(a + 0.22) * (pn.bobR - 2), Math.sin(a + 0.22) * (pn.bobR - 2));
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    const bg = ctx.createRadialGradient(-5, -5, 3, 0, 0, pn.bobR);
+    bg.addColorStop(0, '#78869E');
+    bg.addColorStop(0.6, '#3D4659');
+    bg.addColorStop(1, '#1E2330');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(0, 0, pn.bobR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Vórtice / Imán Aéreo 🌀 */
+  drawVortex(ctx, v, time) {
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    const g = ctx.createRadialGradient(0, 0, 8, 0, 0, v.radius);
+    g.addColorStop(0, 'rgba(138, 92, 255, 0.36)');
+    g.addColorStop(0.55, 'rgba(72, 212, 255, 0.14)');
+    g.addColorStop(1, 'rgba(72, 212, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, v.radius, 0, Math.PI * 2); ctx.fill();
+
+    // Espiral giratoria
+    ctx.rotate(-time * 2.6 + v.phase);
+    for (let arm = 0; arm < 3; arm++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.strokeStyle = 'rgba(165, 232, 255, 0.62)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let s = 0; s < 18; s++) {
+        const a = s * 0.28;
+        const rr = 8 + s * 4.5;
+        if (s === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /** Erizo / Escarabajo con Púas 🦔 (¡NO pisable!) */
+  drawSpiky(ctx, sp, time) {
+    const cx = sp.x + sp.w / 2;
+    const by = sp.y + sp.h;
+    const f = sp.vx >= 0 ? 1 : -1;
+
+    ctx.save();
+    ctx.translate(cx, by);
+    // Patitas animadas
+    const step = Math.sin(time * 14) * 3;
+    ctx.fillStyle = PALETTE.outline;
+    ctx.beginPath();
+    ctx.arc(-8 + step, -3, 3.5, 0, Math.PI * 2);
+    ctx.arc(8 - step, -3, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Púas afiladas arriba del caparazón (aviso visual claro: ¡NO pisar!)
+    ctx.fillStyle = '#FFF6D8';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    for (const ang of [-0.75, -0.28, 0.28, 0.75]) {
+      ctx.save();
+      ctx.translate(0, -10);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(-4.5, -9); ctx.lineTo(0, -21); ctx.lineTo(4.5, -9);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Caparazón rojo rubí brillante
+    ctx.fillStyle = '#E63946';
+    ctx.beginPath();
+    ctx.arc(0, -6, 15, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Ojito pícaro mirando en la dirección de marcha
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(f * 8, -11, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.outline;
+    ctx.beginPath(); ctx.arc(f * 9.2, -11, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /** Murciélago Picador 🦇 */
+  drawBat(ctx, b, time) {
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const flap = b.state === 'hang' ? 0 : Math.sin(time * 24) * 10;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (b.state === 'hang') ctx.scale(1, -1);
+
+    // Alas moradas oscuras
+    ctx.fillStyle = '#5B3A8C';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(dir * 6, 0);
+      ctx.quadraticCurveTo(dir * 18, -14 + flap, dir * 24, -2 + flap);
+      ctx.quadraticCurveTo(dir * 16, 8 + flap * 0.5, dir * 6, 5);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Cuerpo redondito y orejitas
+    ctx.fillStyle = '#7C52B8';
+    ctx.beginPath(); ctx.arc(0, 1, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-7, -7); ctx.lineTo(-9, -15); ctx.lineTo(-2, -9);
+    ctx.moveTo(7, -7); ctx.lineTo(9, -15); ctx.lineTo(2, -9);
+    ctx.fill(); ctx.stroke();
+
+    // Ojos brillantes amarillos (cerrados si duerme!)
+    if (b.state === 'hang') {
+      ctx.strokeStyle = '#FFFCE0';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-6, 1); ctx.lineTo(-2, 1);
+      ctx.moveTo(2, 1); ctx.lineTo(6, 1);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#FFE45E';
+      ctx.beginPath();
+      ctx.arc(-4, 0, 2.8, 0, Math.PI * 2);
+      ctx.arc(4, 0, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Fantasma Tímido 👻 (se tapa la cara cuando lo miras!) */
+  drawGhost(ctx, g, time) {
+    const cx = g.x + g.w / 2;
+    const cy = g.y + g.h / 2 + Math.sin(time * 3.5 + g.bobPhase) * 5;
+    const f = g.facing || 1;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.globalAlpha = g.shy ? 0.72 : 0.94;
+
+    // Halo ectoplásmico suave
+    const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, 30);
+    halo.addColorStop(0, 'rgba(218, 232, 255, 0.45)');
+    halo.addColorStop(1, 'rgba(160, 190, 255, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+
+    // Silueta redondeada clásica de fantasmita
+    ctx.fillStyle = '#F7FAFF';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, -3, 16, Math.PI, 0);
+    ctx.lineTo(16, 14);
+    ctx.quadraticCurveTo(10, 10, 5, 15);
+    ctx.quadraticCurveTo(0, 10, -5, 15);
+    ctx.quadraticCurveTo(-10, 10, -16, 14);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Chapitas rosadas
+    ctx.fillStyle = 'rgba(255, 140, 175, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(-9, 2, 3.2, 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(9, 2, 3.2, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (g.shy) {
+      // Manitas tapándose la carita avergonzado!
+      ctx.fillStyle = '#EEF4FF';
+      ctx.beginPath();
+      ctx.ellipse(-5, -3, 6, 5, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(5, -3, 6, 5, -0.3, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else {
+      // Ojitos traviesos persiguiéndote!
+      ctx.fillStyle = PALETTE.outline;
+      ctx.beginPath();
+      ctx.arc(f * 3 - 4, -4, 2.7, 0, Math.PI * 2);
+      ctx.arc(f * 3 + 4, -4, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(f * 3, 2, 4, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Medusa Eléctrica ⚡ (pisable cuando está calmada, descarga cuando brilla amarillo!) */
+  drawJelly(ctx, j, time) {
+    const cx = j.x + j.w / 2;
+    const cy = j.y + j.h / 2;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Tentáculos ondulantes
+    ctx.strokeStyle = j.charged ? '#FFE854' : '#96E8FF';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    for (const tx of [-8, 0, 8]) {
+      const sway = Math.sin(time * 9 + tx) * 4;
+      ctx.beginPath();
+      ctx.moveTo(tx, 6);
+      ctx.quadraticCurveTo(tx + sway, 14, tx - sway * 0.6, 20);
+      ctx.stroke();
+    }
+
+    // Aura eléctrica cuando está cargada o avisando!
+    if (j.charged || (j.warn && Math.floor(time * 18) % 2 === 0)) {
+      ctx.strokeStyle = '#FFE854';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k * Math.PI * 2) / 10 + time * 8;
+        const rr = 19 + (k % 2 === 0 ? 6 : 0);
+        if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // Campana brillante de la medusa
+    ctx.fillStyle = j.charged ? '#FFD43B' : '#5EEBFF';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 3, 15, Math.PI, 0);
+    ctx.quadraticCurveTo(15, 9, 0, 8);
+    ctx.quadraticCurveTo(-15, 9, -15, 3);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // Brillo superior y ojitos
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath(); ctx.ellipse(-5, -5, 4.5, 2.2, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.outline;
+    ctx.beginPath();
+    ctx.arc(-4.5, 1, 2, 0, Math.PI * 2);
+    ctx.arc(4.5, 1, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** Bombita Caminante 💣 (corre parpadeando en rojo y explota!) */
+  drawBomber(ctx, bm, time) {
+    const cx = bm.x + bm.w / 2;
+    const by = bm.y + bm.h;
+    const f = bm.vx >= 0 ? 1 : -1;
+    const flash = bm.state === 'armed' && Math.floor(time * 20) % 2 === 0;
+
+    ctx.save();
+    ctx.translate(cx, by);
+    // Botitas caminando rápido
+    const step = Math.sin(time * (bm.state === 'armed' ? 24 : 12)) * 3.5;
+    ctx.fillStyle = PALETTE.goldMain;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(-6 + step, -3, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(6 - step, -3, 5, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Cuerpo redondo de bomba
+    ctx.fillStyle = flash ? '#FF4B4B' : '#262C3A';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, -15, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Llave dorada de cuerda detrás
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.beginPath(); ctx.arc(-f * 14, -15, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Mecha encendida con chispa arriba
+    ctx.strokeStyle = '#E8D2A8';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -28);
+    ctx.quadraticCurveTo(5, -34, 9, -32);
+    ctx.stroke();
+    if (bm.state === 'armed' || Math.sin(time * 18) > 0) {
+      ctx.fillStyle = bm.state === 'armed' ? '#FF5252' : '#FFE45E';
+      ctx.beginPath(); ctx.arc(9, -32, bm.state === 'armed' ? 5 : 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Ojitos blancos determinados
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(f * 3 - 4, -18, 3, 6);
+    ctx.fillRect(f * 3 + 2, -18, 3, 6);
+    ctx.restore();
+  }
+
+  /**
+   * Sierra giratoria sobre riel visible
+   */
+  drawSaw(ctx, s) {
+    ctx.save();
+    // Riel guía metálico
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(s.cx - s.range, s.y);
+    ctx.lineTo(s.cx + s.range, s.y);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.stoneLight;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Topes en extremos del riel
+    for (const ex of [s.cx - s.range, s.cx + s.range]) {
+      ctx.fillStyle = PALETTE.goldMain;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(ex, s.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Disco dentado giratorio
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+
+    const teeth = 10;
+    ctx.fillStyle = '#E8EEF5';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < teeth * 2; i++) {
+      const r = i % 2 === 0 ? s.r + 3 : s.r - 5;
+      const a = (i * Math.PI) / teeth;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Centro coral-rojo con tornillo brillante
+    ctx.fillStyle = PALETTE.roofRed;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Ráfaga horizontal de VIENTO LATERAL que empuja al jugador!
+   */
+  drawSideWind(ctx, sw, time) {
+    ctx.save();
+    const grad = sw.dir > 0
+      ? ctx.createLinearGradient(sw.x, 0, sw.x + sw.w, 0)
+      : ctx.createLinearGradient(sw.x + sw.w, 0, sw.x, 0);
+    grad.addColorStop(0, 'rgba(180, 244, 255, 0.32)');
+    grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.16)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0.03)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(sw.x, sw.y, sw.w, sw.h);
+
+    // Líneas ondulantes de viento volando en la dirección del empuje
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const ly = sw.y + 18 + (i * (sw.h - 36)) / 5;
+      const travel = ((time * 340 + i * 155) % sw.w);
+      const sx = sw.dir > 0 ? sw.x + travel : sw.x + sw.w - travel;
+      const len = 42;
+      ctx.beginPath();
+      ctx.moveTo(sx, ly);
+      ctx.quadraticCurveTo(sx + sw.dir * (len * 0.5), ly - 6, sx + sw.dir * len, ly);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Ventilador / Turbina montado en el muro que genera el viento lateral
+   */
+  drawSideWindFan(ctx, sw, time) {
+    const fx = sw.side === -1 ? WORLD.wallThickness - 4 : WORLD.width - WORLD.wallThickness - 14;
+    const fy = sw.y + 14;
+    const fh = sw.h - 28;
+    ctx.save();
+    ctx.fillStyle = PALETTE.goldMain;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    this.roundRect(ctx, fx, fy, 18, fh, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Aspas girando visualmente dentro de la rejilla
+    const bladeOffset = (time * 95) % 18;
+    ctx.strokeStyle = PALETTE.cream;
+    ctx.lineWidth = 2.5;
+    for (let by = fy + 8 + bladeOffset; by < fy + fh - 6; by += 18) {
+      ctx.beginPath();
+      ctx.moveTo(fx + 4, by);
+      ctx.lineTo(fx + 14, by);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Bumper elástico de pinball 360° (¡rebota en todas direcciones con onda expansiva!)
+   */
+  drawBumper(ctx, bp) {
+    const s = 1 + bp.hitAnim * 0.3;
+    ctx.save();
+    ctx.translate(bp.x, bp.y);
+
+    if (bp.hitAnim > 0) {
+      ctx.strokeStyle = `rgba(255, 228, 107, ${bp.hitAnim})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, bp.r + (1 - bp.hitAnim) * 26, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.scale(s, s);
+    // Aro exterior coral-rojo
+    ctx.fillStyle = PALETTE.roofRed;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, bp.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Disco interior dorado brillante
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.beginPath();
+    ctx.arc(0, 0, bp.r * 0.68, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Estrella blanca central
+    ctx.fillStyle = PALETTE.white;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 9 : 4;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * Orbe giratorio en cadena (estilo bola de fuego / energía)
+   */
+  drawOrbiter(ctx, o, time) {
+    ctx.save();
+    // Órbita punteada guía
+    ctx.strokeStyle = 'rgba(255, 240, 200, 0.25)';
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(o.cx, o.cy, o.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Eje central de latón
+    ctx.fillStyle = PALETTE.goldMain;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(o.cx, o.cy, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    for (let i = 0; i < o.count; i++) {
+      const ang = time * o.speed + o.phase + (i * Math.PI * 2) / o.count;
+      const ox = o.cx + Math.cos(ang) * o.radius;
+      const oy = o.cy + Math.sin(ang) * o.radius;
+
+      // Eslabones de cadena
+      for (let k = 1; k <= 3; k++) {
+        const frac = k / 4;
+        ctx.fillStyle = PALETTE.stoneLight;
+        ctx.beginPath();
+        ctx.arc(o.cx + (ox - o.cx) * frac, o.cy + (oy - o.cy) * frac, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Orbe brillante de magma/energía
+      ctx.save();
+      ctx.shadowColor = PALETTE.lavaMain;
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = PALETTE.lavaMain;
+      ctx.beginPath();
+      ctx.arc(ox, oy, o.orbR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.beginPath();
+      ctx.arc(ox - 3, oy - 3, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Aviso parpadeante '!' justo antes de que caiga una roca / estalactita / meteorito
+   */
+  drawRockWarning(ctx, rs, time) {
+    const timeLeft = rs.period - rs.timer;
+    if (timeLeft > rs.warnDur) return;
+
+    const pulse = 0.85 + Math.sin(time * 28) * 0.18;
+    ctx.save();
+    ctx.translate(rs.x, rs.y + 18);
+    ctx.scale(pulse, pulse);
+
+    ctx.fillStyle = PALETTE.roofRed;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.white;
+    ctx.font = '900 17px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('!', 0, 1);
+    ctx.restore();
+  }
+
+  /**
+   * Roca volcánica / Estalactita / Meteorito cayendo
+   */
+  drawFallingRock(ctx, rk) {
+    const meters = Math.max(0, Math.round(-rk.y / WORLD.pixelsPerMeter));
+    const biome = getSectorForMeters(meters).biome;
+
+    ctx.save();
+    ctx.translate(rk.x, rk.y);
+    ctx.rotate(rk.rot);
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+
+    if (biome === 'cavern') {
+      // Cristal afilado turquesa
+      ctx.fillStyle = PALETTE.crystalMain;
+      ctx.beginPath();
+      ctx.moveTo(0, -17); ctx.lineTo(12, 0); ctx.lineTo(0, 17); ctx.lineTo(-12, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Roca/meteorito brillante con grieta cálida
+      ctx.fillStyle = biome === 'core' ? PALETTE.basaltMain : PALETTE.stoneMain;
+      ctx.beginPath();
+      for (let i = 0; i < 7; i++) {
+        const a = (i * Math.PI * 2) / 7;
+        const r = i % 2 === 0 ? rk.r + 1 : rk.r - 3;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = PALETTE.lavaMain;
+      ctx.beginPath();
+      ctx.arc(-3, -2, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Trampa de Rayo Eléctrico: Nube de tormenta Chibi con aviso ⚡ y relámpago zigzagueante!
+   */
+  drawLightningTrap(ctx, lt, time) {
+    ctx.save();
+    const cx = lt.x;
+    const topY = lt.y;
+    const botY = lt.y + lt.h;
+
+    // 1. Aviso parpadeante antes del rayo (zona vertical + icono ⚡)
+    if (lt.state === 'warn') {
+      const pulse = 0.25 + Math.abs(Math.sin(time * 24)) * 0.45;
+      ctx.fillStyle = `rgba(255, 228, 107, ${pulse * 0.42})`;
+      ctx.fillRect(cx - lt.w / 2, topY + 14, lt.w, lt.h - 14);
+
+      ctx.strokeStyle = `rgba(255, 228, 107, ${0.5 + pulse * 0.5})`;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(cx, topY + 18);
+      ctx.lineTo(cx, botY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Marca de impacto eléctrico en la base
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.beginPath();
+      ctx.ellipse(cx, botY - 2, 16, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. ¡RAYO ACTIVO! Relámpago zigzagueante dorado y blanco con aura celeste
+    if (lt.state === 'strike') {
+      ctx.save();
+      const segs = 9;
+      const stepY = (lt.h - 18) / segs;
+      const pts = [{ x: cx, y: topY + 14 }];
+      const jitterFrame = Math.floor(time * 36);
+      for (let i = 1; i < segs; i++) {
+        const s = Math.sin((i * 17.3 + lt.boltSeed + jitterFrame * 5.7));
+        pts.push({ x: cx + s * 16, y: topY + 14 + i * stepY });
+      }
+      pts.push({ x: cx, y: botY });
+
+      // Aura exterior brillante
+      ctx.strokeStyle = 'rgba(110, 235, 255, 0.55)';
+      ctx.lineWidth = 18;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+
+      // Rayo dorado principal
+      ctx.shadowColor = PALETTE.goldBright;
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = PALETTE.goldBright;
+      ctx.lineWidth = 8.5;
+      ctx.stroke();
+
+      // Núcleo blanco incandescente
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // Destello eléctrico en el punto de impacto
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(cx, botY - 2, 22, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Nube de tormenta Chibi con silueta limpia unificada (cero aros superpuestos adentro!)
+    const shakeX = lt.state === 'warn' ? (Math.random() - 0.5) * 5 : 0;
+    const bobY = Math.sin(time * 3.5 + lt.id) * 3;
+    ctx.translate(cx + shakeX, topY + bobY);
+
+    const isCharging = lt.state === 'warn' || lt.state === 'strike';
+    const cloudCol = lt.state === 'strike' ? '#FFE87A' : (isCharging ? '#5E6887' : '#4A5573');
+    const cloudShade = lt.state === 'strike' ? '#F2B830' : (isCharging ? '#454E6B' : '#38415C');
+
+    // Helper para dibujar los 4 volúmenes de la nube
+    const drawCloudPuffs = () => {
+      ctx.beginPath();
+      ctx.arc(-19, 3, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(19, 3, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -5, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      this.roundRect(ctx, -23, -1, 46, 17, 9);
+      ctx.fill();
+    };
+
+    // Paso A: Contorno exterior unificado (dibujamos los bultos expandidos en color contorno)
+    const drawCloudOutline = () => {
+      ctx.fillStyle = PALETTE.outline;
+      const pad = 2.8;
+      ctx.beginPath();
+      ctx.arc(-19, 3, 12.5 + pad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(19, 3, 12.5 + pad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -5, 17 + pad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      this.roundRect(ctx, -23 - pad, -1 - pad, 46 + pad * 2, 17 + pad * 2, 11);
+      ctx.fill();
+    };
+
+    drawCloudOutline();
+
+    // Paso B: Relleno limpio sin ninguna línea interna!
+    ctx.fillStyle = cloudCol;
+    drawCloudPuffs();
+
+    // Sombra suave inferior en la panza de la nube
+    ctx.fillStyle = cloudShade;
+    this.roundRect(ctx, -22, 8, 44, 7, 4);
+    ctx.fill();
+
+    // Brillo especular plástico arriba
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-5, -14, 7.5, 3.2, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ojitos expresivos + cejitas traviesas de tormenta
+    ctx.fillStyle = isCharging ? PALETTE.goldBright : PALETTE.cream;
+    ctx.beginPath();
+    ctx.arc(-9, 3, 3.2, 0, Math.PI * 2);
+    ctx.arc(9, 3, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-13, -1.5); ctx.lineTo(-6, 0.5);
+    ctx.moveTo(13, -1.5); ctx.lineTo(6, 0.5);
+    ctx.stroke();
+
+    // Emblema ⚡ limpio en la frente
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(1.5, -12);
+    ctx.lineTo(-3.5, -3);
+    ctx.lineTo(0.8, -3);
+    ctx.lineTo(-1.8, 5);
+    ctx.lineTo(4.2, -4.5);
+    ctx.lineTo(0.2, -4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
+   * Bola de Fuego vertical (mundo de lava y nivel especial de Trampolines):
+   * esfera de magma brillante con cola de llamas ondulantes en capas.
+   */
+  drawFireball(ctx, fb, time) {
+    ctx.save();
+    ctx.translate(fb.x, fb.y);
+    const r = fb.r;
+    const flick = Math.sin(time * 26 + fb.x) * 4;
+
+    // Halo exterior ardiente
+    const glow = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 2.1);
+    glow.addColorStop(0, 'rgba(255, 190, 70, 0.55)');
+    glow.addColorStop(1, 'rgba(255, 80, 30, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cola exterior rojo-naranja subiendo hacia arriba
+    ctx.fillStyle = PALETTE.lavaDeep;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.95, 0);
+    ctx.quadraticCurveTo(-r * 0.7, -r * 1.6, flick * 0.5, -r * 2.65 + flick);
+    ctx.quadraticCurveTo(r * 0.7, -r * 1.6, r * 0.95, 0);
+    ctx.arc(0, 0, r * 0.95, 0, Math.PI, false);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Llama intermedia naranja brillante
+    ctx.fillStyle = PALETTE.lavaMain;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.72, 2);
+    ctx.quadraticCurveTo(-r * 0.5, -r * 1.15, -flick * 0.4, -r * 1.9 - flick * 0.5);
+    ctx.quadraticCurveTo(r * 0.5, -r * 1.15, r * 0.72, 2);
+    ctx.arc(0, 2, r * 0.72, 0, Math.PI, false);
+    ctx.closePath();
+    ctx.fill();
+
+    // Núcleo amarillo-blanco incandescente de juguete
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.beginPath();
+    ctx.arc(0, 4, r * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFCE0';
+    ctx.beginPath();
+    ctx.arc(-r * 0.14, 1, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /**
+   * Indicador `🔥 !` pegado al borde superior de la pantalla justo antes de que caiga una Bola de Fuego
+   */
+  drawFireballWarnings(ctx, game, camLeft, time) {
+    if (!game.fireballs || game.fireballs.length === 0) return;
+
+    for (const fb of game.fireballs) {
+      if (fb.state !== 'warn') continue;
+      const sx = fb.x - camLeft;
+      const sy = 34;
+      const pulse = 0.9 + Math.abs(Math.sin(time * 24)) * 0.22;
+
+      ctx.save();
+      // Línea punteada vertical tenue marcando por dónde caerá la bola
+      ctx.strokeStyle = 'rgba(255, 130, 50, 0.32)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 20);
+      ctx.lineTo(sx, this.viewH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Emblema circular parpadeante de alerta arriba
+      ctx.translate(sx, sy);
+      ctx.scale(pulse, pulse);
+
+      ctx.fillStyle = PALETTE.lavaDeep;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = PALETTE.goldBright;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.outline;
+      ctx.font = '900 16px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, 1);
+
+      // Flechita apuntando abajo
+      ctx.fillStyle = PALETTE.lavaDeep;
+      ctx.beginPath();
+      ctx.moveTo(-7, 20);
+      ctx.lineTo(7, 20);
+      ctx.lineTo(0, 29);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  drawPrismLaser(ctx, l, time) {
+    ctx.save();
+    const cy = l.y + l.h / 2;
+
+    for (const px of [l.x - 10, l.x + l.w - 4]) {
+      ctx.fillStyle = this.patterns.stone;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      this.roundRect(ctx, px, l.y - 6, 14, l.h + 12, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      const crystalColor = l.state === 'on' ? PALETTE.gemCoral : (l.state === 'warn' ? PALETTE.goldBright : '#7E7463');
+      ctx.fillStyle = crystalColor;
+      ctx.beginPath();
+      ctx.arc(px + 7, cy, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (l.state === 'warn') {
+      const alpha = 0.4 + Math.abs(Math.sin(time * 22)) * 0.55;
+      ctx.strokeStyle = `rgba(242, 184, 48, ${alpha})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(l.x + 4, cy);
+      ctx.lineTo(l.x + l.w - 4, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (l.state === 'on') {
+      ctx.shadowColor = PALETTE.gemCoral;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = PALETTE.gemCoral;
+      this.roundRect(ctx, l.x + 2, l.y + 1, l.w - 4, l.h - 2, 5);
+      ctx.fill();
+      ctx.fillStyle = '#FFF0F5';
+      ctx.fillRect(l.x + 4, cy - 2, l.w - 8, 4);
+    }
+
+    ctx.restore();
+  }
+
+  drawWingedBug(ctx, d, time) {
+    ctx.save();
+    const cx = d.x + d.w / 2;
+    const cy = d.y + d.h / 2;
+    ctx.translate(cx, cy);
+
+    const flap = Math.sin(time * 24 + d.phase) * 0.45;
+    ctx.fillStyle = PALETTE.white;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.8;
+
+    ctx.save();
+    ctx.translate(-15, -4);
+    ctx.rotate(-0.3 + flap);
+    ctx.beginPath();
+    ctx.ellipse(-6, 0, 9.5, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(15, -4);
+    ctx.rotate(0.3 - flap);
+    ctx.beginPath();
+    ctx.ellipse(6, 0, 9.5, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = PALETTE.roofRed;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, d.w / 2, d.h / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(-5, -6, 8, 3.5, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    const look = d.dir * 5;
+    ctx.fillStyle = PALETTE.outline;
+    ctx.beginPath();
+    ctx.ellipse(look - 4, 0, 2.3, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(look + 4, 0, 2.3, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.white;
+    ctx.beginPath();
+    ctx.arc(look - 4.6, -1.5, 1.1, 0, Math.PI * 2);
+    ctx.arc(look + 3.4, -1.5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  drawStarCollectible(ctx, c, idx) {
+    const cy = c.y + Math.sin(c.bobPhase) * 5;
+    const colors = [
+      { main: PALETTE.goldBright, light: '#FFF9D1' },
+      { main: '#FF9E4F', light: '#FFE1C2' },
+      { main: PALETTE.sparkCyan, light: '#E3FAFF' }
+    ];
+    const pal = colors[idx % colors.length];
+
+    ctx.save();
+    ctx.translate(c.x, cy);
+
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+    grad.addColorStop(0, 'rgba(255, 246, 180, 0.78)');
+    grad.addColorStop(1, 'rgba(255, 246, 180, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = pal.main;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    const spikes = 5;
+    const outerR = 13.5;
+    const innerR = 6.5;
+    for (let i = 0; i < spikes * 2; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const ang = (i * Math.PI) / spikes - Math.PI / 2;
+      const px = Math.cos(ang) * r;
+      const py = Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pal.light;
+    ctx.beginPath();
+    ctx.arc(-2.5, -2.5, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  drawHero(ctx, p, time, nightFactor = 0, flyMode = false, skinId = 'classic', remoteName = null) {
+    const skin = getSkinById(skinId);
+    ctx.save();
+
+    if (remoteName) {
+      ctx.globalAlpha = 0.90;
+    } else if (p.invulnTimer > 0 && Math.floor(time * 20) % 2 === 0) {
+      ctx.globalAlpha = 0.5;
+    }
+
+    const footX = p.x + p.w / 2;
+    const footY = p.y + p.h;
+    ctx.translate(footX, footY);
+    ctx.scale(p.scaleX || 1, p.scaleY || 1);
+
+    let tilt = 0;
+    if (p.stunTimer > 0) {
+      tilt = Math.sin(time * 28) * 0.25;
+    } else if (!p.grounded) {
+      tilt = Math.max(-0.18, Math.min(0.18, p.vx * 0.0005));
+    } else {
+      tilt = p.vx * 0.00032;
+    }
+    ctx.rotate(tilt);
+
+    const f = p.facing;
+    const cb = Math.max(0, Math.min(1, p.crouchBlend || (p.crouching ? 1 : 0)));
+    const isCrouch = cb > 0.35;
+
+    // Animación clara y suave de agacharse:
+    // baja el torso y la cabeza 19px, ensancha la postura, inclina hacia adelante
+    // y hace un pequeño balanceo al caminar agachado!
+    const waddle = (p.grounded && cb > 0.5 && Math.abs(p.vx) > 10) ? Math.sin(p.runCycle * 1.4) * 2.2 : 0;
+    const bodyDrop = cb * 19 + Math.abs(waddle) * 0.5;
+    const headLean = f * cb * 3.5;
+
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+
+    // Sombra ovalada en el suelo (se ensancha al agacharse)
+    if (p.grounded) {
+      ctx.fillStyle = 'rgba(54, 34, 18, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12 + cb * 6, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Alitas brillantes animadas cuando el Modo Volar (Test) está activo!
+    if (flyMode) {
+      const flap = Math.sin(time * 24) * 0.48;
+      ctx.save();
+      ctx.translate(0, -20);
+      ctx.fillStyle = '#E8FCFF';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      // Ala izquierda
+      ctx.save();
+      ctx.translate(-12, 0);
+      ctx.rotate(-0.25 + flap);
+      ctx.beginPath();
+      ctx.ellipse(-9, 0, 12, 6, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // Ala derecha
+      ctx.save();
+      ctx.translate(12, 0);
+      ctx.rotate(0.25 - flap);
+      ctx.beginPath();
+      ctx.ellipse(9, 0, 12, 6, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // Mochilita de explorador (color según Skin equipada)
+    ctx.save();
+    ctx.translate(f > 0 ? -12 : 12, -18 + bodyDrop * 0.72);
+    ctx.rotate(f * cb * 0.38);
+    ctx.fillStyle = skin.pack;
+    this.roundRect(ctx, f > 0 ? -7 : -3, -8, 10, 14 - cb * 3, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = skin.accent;
+    this.roundRect(ctx, f > 0 ? -8 : -3, -12, 11, 5.5, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Botitas (color según Skin equipada)
+    const stride = p.grounded ? Math.sin(p.runCycle || 0) * (6 - cb * 3.2) : (p.vy < 0 ? -4 : 4);
+    const bootH = 10 - cb * 3;
+    const bootSpread = cb * 3;
+    ctx.fillStyle = skin.boots;
+    this.roundRect(ctx, -10 - bootSpread - stride * 0.6, -bootH, 10 + cb * 1.5, bootH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    this.roundRect(ctx, 1 + bootSpread * 0.6 + stride * 0.6, -bootH, 10 + cb * 1.5, bootH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Torso / Traje según Skin equipada
+    const torsoW = 24 + cb * 8;
+    const torsoH = 18 - cb * 9;
+    const torsoY = -26 + cb * 12;
+    ctx.fillStyle = skin.tunic;
+    this.roundRect(ctx, -torsoW / 2, torsoY, torsoW, torsoH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    if (cb < 0.55) {
+      ctx.fillStyle = skin.accent;
+      ctx.fillRect(-3.5, torsoY + 2, 7, Math.max(2, torsoH - 5));
+      ctx.fillStyle = skin.gogglesFrame;
+      ctx.beginPath();
+      ctx.arc(0, torsoY + 6, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Manitas/guantes apoyándose cerca de las rodillas cuando se agacha!
+    if (cb > 0.25) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (cb - 0.25) * 1.5);
+      ctx.fillStyle = skin.style === 'astronaut' ? '#FFFFFF' : PALETTE.heroSkin;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(f * 12, -5.5 + waddle * 0.5, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Bufanda ondeando (color según Skin)
+    ctx.fillStyle = skin.scarf;
+    this.roundRect(ctx, -12 - cb * 2, -26 + bodyDrop * 0.78, 24 + cb * 4, 5.5, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(f > 0 ? -10 - cb * 2 : 10 + cb * 2, -23 + bodyDrop * 0.78);
+    ctx.rotate((p.antennaAngle || 0) * 0.85 - f * (0.25 + cb * 0.45));
+    ctx.fillStyle = skin.scarf;
+    this.roundRect(ctx, f > 0 ? -10 : 0, -2, 10, 5, 2.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Cabeza Chibi redonda (baja hasta pegarse al pecho y se inclina al frente!)
+    ctx.save();
+    ctx.translate(headLean, bodyDrop);
+    ctx.rotate(f * cb * 0.1 + waddle * 0.02);
+
+    ctx.fillStyle = skin.style === 'penguin' ? '#FFFFFF' : PALETTE.heroSkin;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -35, 14.5 + cb * 1.5, 12.8 - cb * 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Flequillo según Skin
+    ctx.fillStyle = skin.hair;
+    ctx.beginPath();
+    ctx.arc(0, -39 + cb * 1.5, 14 + cb, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.lineTo(9, -35 + cb * 1.5);
+    ctx.lineTo(3, -38.5 + cb * 1.5);
+    ctx.lineTo(-4, -35 + cb * 1.5);
+    ctx.lineTo(-9, -38.5 + cb * 1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Gorrito / Casco según Skin + detalle característico!
+    ctx.fillStyle = skin.hat;
+    ctx.beginPath();
+    ctx.ellipse(0, -42.5 + cb * 2, 15.2 + cb, 7.5 - cb * 0.8, 0, Math.PI, 0, false);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(-4, -46.5 + cb * 2, 5, 1.8, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Accesorio especial arriba del casco según la Skin (16 skins únicas!)
+    ctx.save();
+    ctx.translate(f * cb * 2, -49.5 + cb * 2.5);
+    ctx.rotate((p.antennaAngle || 0) + f * cb * 0.45);
+    if (skin.style === 'golden') {
+      // Coronita real dorada 👑
+      ctx.fillStyle = '#FFE45E';
+      ctx.beginPath();
+      ctx.moveTo(-7, 2); ctx.lineTo(-8, -7); ctx.lineTo(-3, -3);
+      ctx.lineTo(0, -9); ctx.lineTo(3, -3); ctx.lineTo(8, -7); ctx.lineTo(7, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'crystal') {
+      // Punta de sombrero mágico cristalino 💎
+      ctx.fillStyle = '#6E4EE8';
+      ctx.beginPath();
+      ctx.moveTo(-8, 2); ctx.lineTo(0, -14); ctx.lineTo(8, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'volcano') {
+      // Cresta de fuego volcánico 🔥
+      ctx.fillStyle = '#FF7B29';
+      ctx.beginPath();
+      ctx.moveTo(-5, 2); ctx.lineTo(0, -11); ctx.lineTo(5, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'cat') {
+      // Orejitas triangulares de gatito 🐱
+      ctx.fillStyle = '#FFF2E6';
+      ctx.beginPath();
+      ctx.moveTo(-12, 4); ctx.lineTo(-9, -8); ctx.lineTo(-3, 2);
+      ctx.moveTo(12, 4); ctx.lineTo(9, -8); ctx.lineTo(3, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FF9EB8';
+      ctx.beginPath();
+      ctx.moveTo(-10, 2); ctx.lineTo(-8.5, -4.5); ctx.lineTo(-5, 1.5);
+      ctx.moveTo(10, 2); ctx.lineTo(8.5, -4.5); ctx.lineTo(5, 1.5);
+      ctx.fill();
+    } else if (skin.style === 'frog') {
+      // Ojitos tiernos de ranita arriba del gorro 🐸
+      for (const ox of [-7, 7]) {
+        ctx.fillStyle = '#62D94A';
+        ctx.beginPath(); ctx.arc(ox, -1, 5.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.arc(ox, -1.5, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = PALETTE.outline;
+        ctx.beginPath(); ctx.arc(ox + f * 0.8, -1.5, 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (skin.style === 'pirate') {
+      // Sombrero tricornio de pirata con emblema dorado 🏴‍☠️
+      ctx.fillStyle = '#222838';
+      ctx.beginPath();
+      ctx.moveTo(-16, 4); ctx.quadraticCurveTo(0, -12, 16, 4);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath(); ctx.arc(0, -1, 3.2, 0, Math.PI * 2); ctx.fill();
+    } else if (skin.style === 'robot') {
+      // Antena metálica con bombilla neón cian 🤖
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -8); ctx.stroke();
+      ctx.fillStyle = '#5EEBFF';
+      ctx.beginPath(); ctx.arc(0, -10, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'knight') {
+      // Penacho carmesí de caballero ⚔️
+      ctx.fillStyle = '#E63946';
+      ctx.beginPath();
+      ctx.ellipse(-f * 2, -5, 9, 4.5, -f * 0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'samurai') {
+      // Media luna dorada de casco samurái ⛩️
+      ctx.strokeStyle = '#FFD54F';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -5, 8, 0.25, Math.PI - 0.25);
+      ctx.stroke();
+    } else if (skin.style === 'dragon') {
+      // Cuernitos dorados de dragón 🐉
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath();
+      ctx.moveTo(-10, 3); ctx.lineTo(-14, -9); ctx.lineTo(-4, 1);
+      ctx.moveTo(10, 3); ctx.lineTo(14, -9); ctx.lineTo(4, 1);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'angel') {
+      // Aureola dorada flotando suavemente sobre la cabeza 😇
+      const floatY = Math.sin(time * 5) * 1.5;
+      ctx.strokeStyle = '#FFE45E';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, -9 + floatY, 11, 3.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = skin.style === 'cosmic' ? '#6EEBFF' : PALETTE.goldBright;
+      ctx.beginPath();
+      ctx.arc(0, -2, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Piquito naranja para el Pingüino Polar 🐧
+    if (skin.style === 'penguin') {
+      ctx.fillStyle = '#FF982E';
+      ctx.beginPath();
+      ctx.moveTo(f * 4.5, -31); ctx.lineTo(f * 10.5, -29); ctx.lineTo(f * 4.5, -27);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Visor dorado espacial para Astronauta 🚀 o gafas según Skin + LÁMPARA FRONTAL!
+    const gogX = f * 3;
+    const gogY = -45.5 + cb * 3.5;
+    ctx.fillStyle = skin.gogglesFrame;
+    this.roundRect(ctx, gogX - 9, gogY, 18, 6.5, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = skin.goggles;
+    ctx.beginPath();
+    ctx.arc(gogX - 4, gogY + 3.2, 2.5, 0, Math.PI * 2);
+    ctx.arc(gogX + 4, gogY + 3.2, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.white;
+    ctx.beginPath();
+    ctx.arc(gogX - 4.7, gogY + 2.5, 0.9, 0, Math.PI * 2);
+    ctx.arc(gogX + 3.3, gogY + 2.5, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Foco / Lámpara frontal montada en la frente del casco (se enciende brillante de noche!)
+    const lampX = f * 11;
+    const lampY = gogY + 2.8;
+    const lampOn = nightFactor > 0.08;
+    ctx.save();
+    if (lampOn) {
+      ctx.shadowColor = '#FFF394';
+      ctx.shadowBlur = 14;
+    }
+    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.6;
+    this.roundRect(ctx, lampX - 3.5, lampY - 3.5, 7, 7, 2.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = lampOn ? '#FFFCE0' : '#DCEEFF';
+    ctx.beginPath();
+    ctx.arc(lampX + f * 2.5, lampY, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Ojitos expresivos (concentrados y semicerrados en postura agachada!)
+    const eyeCenter = f * 4.5;
+    const eyeY = -33.5 + cb * 1.2;
+    if (p.stunTimer > 0) {
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(eyeCenter - 5, eyeY - 2); ctx.lineTo(eyeCenter - 2, eyeY + 1);
+      ctx.moveTo(eyeCenter - 2, eyeY - 2); ctx.lineTo(eyeCenter - 5, eyeY + 1);
+      ctx.moveTo(eyeCenter + 2, eyeY - 2); ctx.lineTo(eyeCenter + 5, eyeY + 1);
+      ctx.moveTo(eyeCenter + 5, eyeY - 2); ctx.lineTo(eyeCenter + 2, eyeY + 1);
+      ctx.stroke();
+    } else if (isCrouch) {
+      // Ojitos concentrados mirando de frente mientras está bien agachado
+      ctx.fillStyle = PALETTE.outline;
+      ctx.beginPath();
+      ctx.ellipse(eyeCenter - 3.6, eyeY, 2.2, 2.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(eyeCenter + 3.6, eyeY, 2.2, 2.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cejitas pequeñas decididas
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(eyeCenter - 6, eyeY - 3.2); ctx.lineTo(eyeCenter - 1.5, eyeY - 2.3);
+      ctx.moveTo(eyeCenter + 6, eyeY - 3.2); ctx.lineTo(eyeCenter + 1.5, eyeY - 2.3);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.white;
+      ctx.beginPath();
+      ctx.arc(eyeCenter - 4.1, eyeY - 0.8, 0.8, 0, Math.PI * 2);
+      ctx.arc(eyeCenter + 3.1, eyeY - 0.8, 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = PALETTE.outline;
+      ctx.beginPath();
+      ctx.ellipse(eyeCenter - 3.6, eyeY, 1.9, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(eyeCenter + 3.6, eyeY, 1.9, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.white;
+      ctx.beginPath();
+      ctx.arc(eyeCenter - 4.1, eyeY - 1.4, 0.9, 0, Math.PI * 2);
+      ctx.arc(eyeCenter + 3.1, eyeY - 1.4, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(255, 128, 148, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(eyeCenter - 7.5, eyeY + 2.5, 2.5, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(eyeCenter + 7.5, eyeY + 2.5, 2.5, 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // === EFECTOS VISUALES DE ESTADO SOBRE EL EXPLORADOR (HIELO, MIEL, BURBUJA, CONFUSIÓN) ===
+    if (p.stickyTimer > 0) {
+      // Botas y suelo cubiertos de miel/slime dorado pegajoso 🍯
+      ctx.fillStyle = 'rgba(245, 184, 46, 0.88)';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, -2, 20, 7, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+
+    if (p.freezeTimer > 0) {
+      // Cubo de hielo translúcido encerrando al explorador ❄️
+      ctx.fillStyle = 'rgba(130, 236, 255, 0.45)';
+      ctx.strokeStyle = '#E8FDFF';
+      ctx.lineWidth = 2.6;
+      this.roundRect(ctx, -22, -52, 44, 54, 8);
+      ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-14, -46); ctx.lineTo(-4, -36);
+      ctx.moveTo(6, -18); ctx.lineTo(14, -10);
+      ctx.stroke();
+    }
+
+    if (p.bubbleTimer > 0) {
+      // Gran burbuja iridiscente rodeando al explorador 🫧
+      const bGrad = ctx.createRadialGradient(-10, -34, 4, 0, -24, 34);
+      bGrad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+      bGrad.addColorStop(0.65, 'rgba(255, 168, 240, 0.28)');
+      bGrad.addColorStop(1, 'rgba(110, 235, 255, 0.55)');
+      ctx.fillStyle = bGrad;
+      ctx.strokeStyle = '#FFB8F0';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, -24, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.beginPath(); ctx.ellipse(-12, -38, 8, 4, -0.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (p.confuseTimer > 0) {
+      // Estrellitas moradas girando sobre el casco (controles invertidos 🧲)
+      for (let k = 0; k < 3; k++) {
+        const a = time * 6 + (k * Math.PI * 2) / 3;
+        const sx = Math.cos(a) * 16;
+        const sy = -58 + Math.sin(a) * 5;
+        ctx.fillStyle = k % 2 === 0 ? '#D9A8FF' : '#FFE46B';
+        ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Etiqueta de nombre para amigos conectados en Multijugador Online
+    if (remoteName) {
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.font = '800 10.5px "Trebuchet MS", sans-serif';
+      const nw = ctx.measureText(remoteName).width + 14;
+      ctx.fillStyle = 'rgba(255, 253, 244, 0.92)';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      this.roundRect(ctx, -nw / 2, -74, nw, 18, 9);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = PALETTE.outline;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(remoteName, 0, -64.5);
+      ctx.restore();
+    }
+
+    // Bocadillo flotante de Emote (👋 😂 🔥 🏆)
+    if (p.emote && p.emoteTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p.emoteTimer * 1.8);
+      const ey = (remoteName ? -96 : -78) + Math.sin(time * 8) * 3;
+      ctx.fillStyle = '#FFFDF4';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, ey, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = '16px "Segoe UI Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.emote, 0, ey + 1);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * HUD de Multijugador Online en vivo:
+   * - Marcador compacto de la sala en la esquina superior izquierda
+   * - Indicadores de borde ▲/▼ cuando tus amigos están arriba o abajo de tu cámara!
+   */
+  drawMultiplayerHUD(ctx, game, W, H, camLeft, camTop) {
+    const mp = game.multiplayer;
+    if (!mp || !mp.roomCode) return;
+
+    const myName = game.ranking.getPlayerName();
+    const racers = [
+      { name: myName, meters: game.currentMeters, isMe: true, skin: game.cosmetics ? game.cosmetics.getEquippedSkin().id : 'classic' }
+    ];
+
+    for (const rp of mp.remotePlayers.values()) {
+      racers.push({ name: rp.name, meters: rp.meters || 0, isMe: false, skin: rp.skin || 'classic' });
+
+      // Indicador en borde superior/inferior si el amigo está fuera de pantalla
+      const sx = Math.max(82, Math.min(W - 82, rp.x + rp.w / 2 - camLeft));
+      if (rp.y < camTop - 30) {
+        this.drawEdgeFriendIndicator(ctx, sx, 22, `▲ ${rp.name} · ${rp.meters || 0}m`, getSkinById(rp.skin).tunic);
+      } else if (rp.y > camTop + H + 30) {
+        this.drawEdgeFriendIndicator(ctx, sx, H - 22, `▼ ${rp.name} · ${rp.meters || 0}m`, getSkinById(rp.skin).tunic);
+      }
+    }
+
+    racers.sort((a, b) => b.meters - a.meters);
+    const shown = racers.slice(0, 5);
+    const boxW = 186;
+    const boxH = 30 + shown.length * 19;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 253, 244, 0.90)';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, WORLD.wallThickness + 12, 12, boxW, boxH, 11);
+    ctx.fill(); ctx.stroke();
+
+    ctx.font = '900 10.5px "Trebuchet MS", sans-serif';
+    ctx.fillStyle = '#2482C8';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`🌐 SALA ${mp.roomCode} (${racers.length})`, WORLD.wallThickness + 22, 24);
+
+    shown.forEach((r, idx) => {
+      const ry = 42 + idx * 19;
+      ctx.fillStyle = r.isMe ? '#23943B' : PALETTE.outline;
+      ctx.font = r.isMe ? '900 11px "Trebuchet MS", sans-serif' : '700 10.5px "Trebuchet MS", sans-serif';
+      const crown = idx === 0 ? '👑' : `${idx + 1}.`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`${crown} ${r.name.slice(0, 10)}`, WORLD.wallThickness + 22, ry);
+      ctx.textAlign = 'right';
+      ctx.fillText(`${r.meters}m`, WORLD.wallThickness + boxW + 2, ry);
+    });
+    ctx.restore();
+  }
+
+  drawEdgeFriendIndicator(ctx, x, y, text, dotColor) {
+    ctx.save();
+    ctx.font = '800 10.5px "Trebuchet MS", sans-serif';
+    const w = ctx.measureText(text).width + 26;
+    ctx.fillStyle = 'rgba(255, 253, 244, 0.94)';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.8;
+    this.roundRect(ctx, x - w / 2, y - 11, w, 22, 11);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dotColor || PALETTE.heroGreen;
+    ctx.beginPath(); ctx.arc(x - w / 2 + 10, y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.outline;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 5, y + 0.5);
+    ctx.restore();
+  }
+
+  drawSideWalls(ctx, camTop, H, time) {
+    const W = WORLD.width;
+    const wt = WORLD.wallThickness;
+    const segH = 72;
+    const startY = Math.floor((camTop - segH) / segH) * segH;
+    const endY = camTop + H + segH;
+
+    for (const isRight of [false, true]) {
+      const wx = isRight ? W - wt : 0;
+
+      for (let sy = startY; sy <= endY; sy += segH) {
+        const meters = Math.max(0, Math.round(-sy / WORLD.pixelsPerMeter));
+        const biome = getSectorForMeters(meters).biome;
+
+        if (biome === 'core') {
+          ctx.fillStyle = this.patterns.basalt;
+        } else if (biome === 'cavern') {
+          ctx.fillStyle = this.patterns.crystalRock;
+        } else if (biome === 'city' || biome === 'nightCity') {
+          ctx.fillStyle = this.patterns.brick;
+        } else if (this.isSpaceBiome(biome)) {
+          ctx.fillStyle = this.patterns.spaceDeck;
+        } else if (biome === 'meadow' || biome === 'nightForest') {
+          ctx.fillStyle = this.patterns.stone;
+        } else {
+          ctx.fillStyle = this.patterns.marble;
+        }
+        ctx.fillRect(wx, sy, wt, segH);
+
+        const edgeX = isRight ? wx : wx + wt - 7;
+        ctx.fillStyle = 'rgba(255, 253, 244, 0.36)';
+        ctx.fillRect(edgeX, sy, 7, segH);
+
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(wx + 2, sy, wt - 4, segH);
+
+        const idx = Math.abs(Math.round(sy / segH));
+        // Decoración lateral según el mundo (lava, cristales, hiedra, ventanas o luces espaciales!)
+        if (idx % 3 === 0) {
+          const lx = isRight ? wx + 5 : wx + wt - 5;
+          if (biome === 'core') {
+            ctx.fillStyle = PALETTE.lavaBright;
+            ctx.beginPath();
+            ctx.arc(lx, sy + 36, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (biome === 'cavern') {
+            ctx.fillStyle = PALETTE.crystalLight;
+            ctx.beginPath();
+            ctx.moveTo(lx, sy + 24);
+            ctx.lineTo(lx + (isRight ? -9 : 9), sy + 34);
+            ctx.lineTo(lx, sy + 44);
+            ctx.closePath();
+            ctx.fill();
+          } else if (biome === 'meadow') {
+            ctx.fillStyle = PALETTE.grassMain;
+            ctx.strokeStyle = PALETTE.outline;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(lx, sy + 24, 6.5, 4, isRight ? -0.4 : 0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (biome === 'city') {
+            ctx.fillStyle = '#FFF6C4';
+            ctx.strokeStyle = PALETTE.outline;
+            ctx.lineWidth = 1.6;
+            ctx.fillRect(wx + 12, sy + 22, wt - 24, 24);
+            ctx.strokeRect(wx + 12, sy + 22, wt - 24, 24);
+          } else {
+            const glow = 0.65 + Math.sin(time * 4 + idx) * 0.25;
+            ctx.fillStyle = `rgba(110, 235, 255, ${glow})`;
+            ctx.beginPath();
+            ctx.arc(lx, sy + 36, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }
+
+  drawParticles(ctx, particles) {
+    for (const pt of particles) {
+      const alpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawConfetti(ctx, confetti) {
+    if (!confetti || confetti.length === 0) return;
+    ctx.save();
+    for (const c of confetti) {
+      const alpha = Math.max(0, Math.min(1, c.life / 0.7));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  drawMilestoneBanner(ctx, banner, W, H, time) {
+    const elapsed = banner.duration - banner.timer;
+    const cx = W / 2;
+    const cy = H * 0.34;
+
+    let scale = 1;
+    let alpha = 1;
+    if (elapsed < 0.32) {
+      const t = elapsed / 0.32;
+      scale = 0.35 + Math.sin(t * Math.PI * 0.68) * 0.78;
+      alpha = Math.min(1, t * 2);
+    } else if (banner.timer < 0.45) {
+      const t = banner.timer / 0.45;
+      scale = 0.92 + t * 0.08;
+      alpha = t;
+    }
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.translate(cx, cy - Math.sin(elapsed * 2.2) * 4);
+    ctx.scale(scale, scale);
+
+    ctx.save();
+    ctx.rotate(time * 0.9);
+    const rays = 12;
+    for (let i = 0; i < rays; i++) {
+      ctx.rotate((Math.PI * 2) / rays);
+      ctx.fillStyle = banner.huge ? 'rgba(255, 224, 96, 0.42)' : 'rgba(255, 236, 130, 0.32)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-18, -165);
+      ctx.lineTo(18, -165);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Medir texto dinámicamente para que el recuadro crezca y NUNCA se salga el título ni la insignia!
+    const titleFont = banner.huge
+      ? '900 32px "Trebuchet MS", system-ui, sans-serif'
+      : '900 38px "Trebuchet MS", system-ui, sans-serif';
+    const subFont = '800 13.5px "Trebuchet MS", sans-serif';
+    const badgeFont = '900 12px "Trebuchet MS", sans-serif';
+
+    ctx.font = titleFont;
+    const titleW = ctx.measureText(banner.title || '').width;
+    ctx.font = subFont;
+    const subW = ctx.measureText(banner.subtitle || '').width;
+    ctx.font = badgeFont;
+    const badgeTextW = ctx.measureText(banner.badge || '').width;
+
+    const minHalfW = banner.huge ? 225 : 190;
+    const maxHalfW = Math.min(340, W * 0.5 - 95);
+    const halfW = Math.max(minHalfW, Math.min(maxHalfW, Math.ceil(Math.max(titleW, subW) / 2) + 36));
+    const innerMaxW = (halfW - 22) * 2;
+    const badgeW = Math.max(banner.huge ? 290 : 236, Math.min(halfW * 1.82, Math.ceil(badgeTextW) + 38));
+
+    ctx.fillStyle = PALETTE.roofRed;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-halfW + 10, -18);
+    ctx.lineTo(-halfW - 44, -22);
+    ctx.lineTo(-halfW - 26, 0);
+    ctx.lineTo(-halfW - 44, 22);
+    ctx.lineTo(-halfW + 10, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(halfW - 10, -18);
+    ctx.lineTo(halfW + 44, -22);
+    ctx.lineTo(halfW + 26, 0);
+    ctx.lineTo(halfW + 44, 22);
+    ctx.lineTo(halfW - 10, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(74, 47, 29, 0.28)';
+    this.roundRect(ctx, -halfW + 2, -52, halfW * 2 - 4, 114, 24);
+    ctx.fill();
+
+    const cardGrad = ctx.createLinearGradient(0, -58, 0, 56);
+    cardGrad.addColorStop(0, '#FFFDF7');
+    cardGrad.addColorStop(1, '#F7E7B8');
+    ctx.fillStyle = cardGrad;
+    ctx.strokeStyle = PALETTE.goldDeep;
+    ctx.lineWidth = 4.5;
+    this.roundRect(ctx, -halfW, -58, halfW * 2, 114, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(194, 130, 24, 0.45)';
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, -halfW + 10, -48, halfW * 2 - 20, 94, 18);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    this.roundRect(ctx, -badgeW / 2, -74, badgeW, 28, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.outline;
+    ctx.font = badgeFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(banner.badge, 0, -60, badgeW - 22);
+
+    ctx.font = titleFont;
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = PALETTE.cream;
+    ctx.strokeText(banner.title, 0, -6, innerMaxW);
+    ctx.fillStyle = banner.accent || PALETTE.heroGreenDark;
+    ctx.fillText(banner.title, 0, -6, innerMaxW);
+
+    ctx.font = subFont;
+    ctx.fillStyle = PALETTE.outlineSoft;
+    ctx.fillText(banner.subtitle, 0, 28, innerMaxW);
+
+    ctx.restore();
+  }
+
+  drawPopups(ctx, popups) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = '900 14px "Trebuchet MS", system-ui, sans-serif';
+    for (const pop of popups) {
+      const alpha = Math.max(0, Math.min(1, pop.life / (pop.maxLife * 0.6)));
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = PALETTE.cream;
+      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Iluminación nocturna suave + haz de luz de la lámpara de la frente del explorador!
+   * Oscurece el entorno de forma atmosférica (nunca negro absoluto, se sigue distinguiendo todo),
+   * mientras la lámpara frontal ilumina claramente el camino frente a ti.
+   */
+  drawNightLighting(ctx, game, W, H, camLeft, camTop) {
+    const lctx = this.lightCtx;
+    const nf = Math.max(0, Math.min(0.72, game.nightFactor));
+    const p = game.player;
+    const cb = p.crouchBlend || 0;
+
+    // Coordenadas de la lámpara frontal en pantalla
+    const px = (p.x + p.w / 2) - camLeft;
+    const footY = (p.y + p.h) - camTop;
+    const lampX = px + p.facing * 12;
+    const lampY = footY - (42 - cb * 16);
+
+    // 1. Velo azul noche semitransparente (lo demás se ve menos, pero nunca negro total!)
+    lctx.globalCompositeOperation = 'source-over';
+    lctx.clearRect(0, 0, W, H);
+    lctx.fillStyle = `rgba(11, 18, 46, ${nf})`;
+    lctx.fillRect(0, 0, W, H);
+
+    // 2. Recortar luces suaves con destination-out
+    lctx.globalCompositeOperation = 'destination-out';
+
+    const punchGlow = (gx, gy, rInner, rOuter, strength = 1) => {
+      const g = lctx.createRadialGradient(gx, gy, rInner, gx, gy, rOuter);
+      g.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
+      g.addColorStop(0.55, `rgba(0, 0, 0, ${strength * 0.55})`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      lctx.fillStyle = g;
+      lctx.beginPath();
+      lctx.arc(gx, gy, rOuter, 0, Math.PI * 2);
+      lctx.fill();
+    };
+
+    // Halo cercano alrededor del explorador para ver siempre dónde pisas
+    punchGlow(px, footY - 18, 28, 138, 0.96);
+
+    // Cono direccional de la lámpara de la frente!
+    const aimTilt = p.vy < -180 ? -0.22 : (p.vy > 220 ? 0.22 : (p.crouching ? 0.08 : -0.06));
+    const baseAngle = p.facing > 0 ? aimTilt : Math.PI - aimTilt;
+    const beamLen = 375;
+    const spread = 0.46; // ~26 grados a cada lado
+
+    lctx.save();
+    lctx.beginPath();
+    lctx.moveTo(lampX, lampY);
+    lctx.arc(lampX, lampY, beamLen, baseAngle - spread, baseAngle + spread);
+    lctx.closePath();
+
+    const coneGrad = lctx.createRadialGradient(lampX, lampY, 10, lampX, lampY, beamLen);
+    coneGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    coneGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.92)');
+    coneGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.45)');
+    coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    lctx.fillStyle = coneGrad;
+    lctx.fill();
+    lctx.restore();
+
+    // Pequeños halos de luz en elementos luminosos (estrellas, rayos, láseres, orbes, trampolines)
+    for (const c of game.level.cores) {
+      if (c.collected) continue;
+      const sx = c.x - camLeft;
+      const sy = c.y - camTop;
+      if (sy < -60 || sy > H + 60) continue;
+      punchGlow(sx, sy, 6, 56, 0.72);
+    }
+
+    for (const lt of game.level.lightnings) {
+      const sx = lt.x - camLeft;
+      const sy = (lt.y + lt.h * 0.5) - camTop;
+      if (sy < -180 || sy > H + 180) continue;
+      if (lt.state === 'strike') {
+        punchGlow(sx, sy, 30, 235, 1.0);
+      } else if (lt.state === 'warn') {
+        punchGlow(sx, lt.y - camTop, 10, 88, 0.75);
+      }
+    }
+
+    for (const l of game.level.lasers) {
+      if (l.state === 'off') continue;
+      const sx = (l.x + l.w / 2) - camLeft;
+      const sy = l.y - camTop;
+      if (sy < -80 || sy > H + 80) continue;
+      punchGlow(sx, sy, 12, l.state === 'on' ? 110 : 65, l.state === 'on' ? 0.9 : 0.5);
+    }
+
+    for (const o of game.level.orbiters) {
+      const sy = o.cy - camTop;
+      if (sy < -100 || sy > H + 100) continue;
+      for (let i = 0; i < o.count; i++) {
+        const ang = game.time * o.speed + o.phase + (i * Math.PI * 2) / o.count;
+        const ox = (o.cx + Math.cos(ang) * o.radius) - camLeft;
+        const oy = (o.cy + Math.sin(ang) * o.radius) - camTop;
+        punchGlow(ox, oy, 8, 62, 0.78);
+      }
+    }
+
+    for (const fb of game.fireballs) {
+      if (fb.state !== 'fall') continue;
+      const sx = fb.x - camLeft;
+      const sy = fb.y - camTop;
+      if (sy < -120 || sy > H + 120) continue;
+      punchGlow(sx, sy, 18, fb.r * 3.4, 0.95);
+    }
+
+    // 3. Estampar el velo nocturno sobre el juego
+    ctx.save();
+    ctx.drawImage(this.lightCanvas, 0, 0);
+
+    // 4. Haz cálido visible de la linterna cortando el aire nocturno!
+    const beamTint = ctx.createRadialGradient(lampX, lampY, 6, lampX, lampY, beamLen * 0.9);
+    beamTint.addColorStop(0, `rgba(255, 248, 185, ${0.34 * nf})`);
+    beamTint.addColorStop(0.45, `rgba(255, 238, 150, ${0.14 * nf})`);
+    beamTint.addColorStop(1, 'rgba(255, 238, 150, 0)');
+    ctx.fillStyle = beamTint;
+    ctx.beginPath();
+    ctx.moveTo(lampX, lampY);
+    ctx.arc(lampX, lampY, beamLen * 0.9, baseAngle - spread * 0.88, baseAngle + spread * 0.88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawDioramaVignette(ctx, W, H) {
+    const topGlow = ctx.createLinearGradient(0, 0, 0, 32);
+    topGlow.addColorStop(0, 'rgba(255, 253, 240, 0.22)');
+    topGlow.addColorStop(1, 'rgba(255, 253, 240, 0)');
+    ctx.fillStyle = topGlow;
+    ctx.fillRect(0, 0, W, 32);
+
+    const botGlow = ctx.createLinearGradient(0, H - 28, 0, H);
+    botGlow.addColorStop(0, 'rgba(255, 253, 240, 0)');
+    botGlow.addColorStop(1, 'rgba(255, 253, 240, 0.18)');
+    ctx.fillStyle = botGlow;
+    ctx.fillRect(0, H - 28, W, 28);
+  }
+
+  /**
+   * Barra vertical de progreso: tramos de 500m hasta 7000m (Transbordador, ISS, Luna, Hubble, Webb, Challenger, Constelaciones),
+   * y maravillas cósmicas cada 1500m en el Espacio Profundo (desde 7000m: Sistema de 3 Soles, Vía Láctea...)!
+   */
+  drawAltitudeRail(ctx, game, W, H) {
+    const railX = W - 23;
+    const topY = 58;
+    const botY = H - 58;
+    const railH = botY - topY;
+    const m = game.currentMeters;
+    const span = m >= 7000 ? 1500 : 500;
+    const baseM = m >= 7000 ? 7000 + Math.floor((m - 7000) / 1500) * 1500 : Math.floor(m / 500) * 500;
+    const targetM = baseM + span;
+    const frac = Math.max(0, Math.min(1, (m - baseM) / span));
+
+    ctx.save();
+    ctx.fillStyle = PALETTE.parchment;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    this.roundRect(ctx, railX - 7, topY - 10, 14, railH + 20, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    // Marcas intermedias cada 100m dentro del tramo de 500m
+    for (let step = 1; step <= 4; step++) {
+      const sy = botY - (step / 5) * railH;
+      ctx.fillStyle = 'rgba(184, 124, 62, 0.55)';
+      ctx.fillRect(railX - 4, sy - 1, 8, 2);
+    }
+
+    ctx.font = '900 9.5px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.outline;
+    ctx.fillText(`${targetM}m`, railX, topY - 18);
+    ctx.fillText(`${baseM}m`, railX, botY + 20);
+
+    const curY = botY - frac * railH;
+    ctx.fillStyle = getSectorForMeters(game.currentMeters).accent;
+    this.roundRect(ctx, railX - 3, curY, 6, botY - curY, 3);
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.goldBright;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(railX, topY - 2, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.heroGreen;
+    ctx.strokeStyle = PALETTE.cream;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(railX, curY, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  roundRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+}

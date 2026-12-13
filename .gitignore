@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+leaderboard.json
+dev_server.py
+.DS_Store
+Thumbs.db
