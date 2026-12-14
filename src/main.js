@@ -39,6 +39,7 @@ const I18N = {
     btnRestartZero: 'REINICIAR 0M',
     friendsRibbon: '👥 COMUNIDAD · SKYWARD 👥',
     friendsModalTitle: 'MIS AMIGOS',
+    friendsListHeading: '👥 TUS AMIGOS',
     friendsSub: 'Agrega a tus amigos, mira si están jugando en vivo, únete a su sala o elimínalos cuando quieras.',
     btnGoRooms: 'IR A SALAS ONLINE',
     btnOpenFriends: 'MIS AMIGOS',
@@ -176,6 +177,7 @@ const I18N = {
     btnRestartZero: 'RESTART 0M',
     friendsRibbon: '👥 COMMUNITY · SKYWARD 👥',
     friendsModalTitle: 'MY FRIENDS',
+    friendsListHeading: '👥 YOUR FRIENDS',
     friendsSub: 'Add friends, see who is playing live, join their room in 1 tap, or remove them anytime.',
     btnGoRooms: 'GO TO ROOMS',
     btnOpenFriends: 'MY FRIENDS',
@@ -409,6 +411,7 @@ const btnFriendsToRooms = document.getElementById('btn-friends-to-rooms');
 const btnCloseFriends = document.getElementById('btn-close-friends');
 const btnOpenFriendsPause = document.getElementById('btn-open-friends-pause');
 const friendsCountEl = document.getElementById('friends-count');
+const friendsTotalMeta = document.getElementById('friends-total-meta');
 const inputAddFriend = document.getElementById('input-add-friend');
 const btnAddFriend = document.getElementById('btn-add-friend');
 const friendsFeedback = document.getElementById('friends-feedback');
@@ -526,9 +529,21 @@ function setFriendsFeedback(text, isError = false) {
   friendsFeedback.classList.toggle('error', isError);
 }
 
+function updateFriendsOnlineBadge() {
+  if (!friendsCountEl) return;
+  const list = friendsStore.getAll();
+  let onlineCount = 0;
+  for (const f of list) {
+    const pres = friendsPresence[f.name.toLowerCase()];
+    if (pres && pres.online) onlineCount += 1;
+  }
+  friendsCountEl.textContent = String(onlineCount);
+  friendsCountEl.classList.toggle('hidden', onlineCount <= 0);
+}
+
 function refreshFriendsPresence() {
   const names = friendsStore.getAll().map((f) => f.name);
-  if (friendsCountEl) friendsCountEl.textContent = String(names.length);
+  updateFriendsOnlineBadge();
   if (names.length > 0 && multiplayer.connected) {
     multiplayer.checkFriends(names);
   }
@@ -536,48 +551,72 @@ function refreshFriendsPresence() {
 
 function renderFriendsList() {
   const list = friendsStore.getAll();
-  if (friendsCountEl) friendsCountEl.textContent = String(list.length);
+  let onlineCount = 0;
+  for (const f of list) {
+    const pres = friendsPresence[f.name.toLowerCase()];
+    if (pres && pres.online) onlineCount += 1;
+  }
+  updateFriendsOnlineBadge();
+
+  if (friendsTotalMeta) {
+    if (currentLang === 'en') {
+      friendsTotalMeta.textContent = onlineCount > 0
+        ? `Total: ${list.length} · ${onlineCount} online`
+        : `Total: ${list.length}`;
+    } else {
+      friendsTotalMeta.textContent = onlineCount > 0
+        ? `Total: ${list.length} · ${onlineCount} en línea`
+        : `Total: ${list.length}`;
+    }
+  }
   if (!friendsListEl) return;
 
   if (list.length === 0) {
     friendsListEl.innerHTML = `<div class="friends-empty">${
       currentLang === 'en'
-        ? 'No friends yet. Add a friend by name above or tap "+ Friend" inside any Online Room!'
-        : 'Aún no tienes amigos agregados. Escribe su nombre arriba o pulsa "+ Amigo" dentro de una Sala Online.'
+        ? 'No friends yet. Add one by name above or tap "+ Friend" inside any Online Room!'
+        : 'Aún no tienes amigos agregados. Escribe su nombre arriba o pulsa "+ Amigo" en una Sala.'
     }</div>`;
     return;
   }
 
-  friendsListEl.innerHTML = list.map((f) => {
+  // Mostrar primero los amigos que están en línea
+  const sorted = [...list].sort((a, b) => {
+    const ao = friendsPresence[a.name.toLowerCase()]?.online ? 1 : 0;
+    const bo = friendsPresence[b.name.toLowerCase()]?.online ? 1 : 0;
+    return bo - ao;
+  });
+
+  const cloudByName = new Map(cloudLeaderboard.map((c) => [c.name.toLowerCase(), c]));
+
+  friendsListEl.innerHTML = sorted.map((f) => {
     const key = f.name.toLowerCase();
     const pres = friendsPresence[key];
-    const best = ranking.getPlayerBest(f.name);
+    const cloudEntry = cloudByName.get(key);
+    const best = Math.max(cloudEntry ? cloudEntry.meters : 0, ranking.getPlayerBest(f.name));
     const isOnline = Boolean(pres && pres.online);
     const inRoom = isOnline && pres.room;
-    const statusText = inRoom
-      ? (currentLang === 'en' ? `🟢 Online · Room ${pres.room} (${pres.meters || 0}m)` : `🟢 En línea · Sala ${pres.room} (${pres.meters || 0}m)`)
+    const stateLabel = inRoom
+      ? (currentLang === 'en' ? `🟢 Room ${pres.room}` : `🟢 Sala ${pres.room}`)
       : (isOnline
-        ? (currentLang === 'en' ? '🟢 Online in menu' : '🟢 En línea en el menú')
-        : (best > 0
-          ? (currentLang === 'en' ? `⚪ Offline · Best ${best}m` : `⚪ Desconectado · Récord ${best}m`)
-          : (currentLang === 'en' ? '⚪ Offline' : '⚪ Desconectado')));
+        ? (currentLang === 'en' ? '🟢 Online' : '🟢 En línea')
+        : (currentLang === 'en' ? '⚪ Offline' : '⚪ Desconectado'));
+    const bestTag = best > 0 ? `<span class="friend-best-tag">· ${best}m</span>` : '';
 
     const joinBtn = inRoom
-      ? `<button type="button" class="btn-pill pill-green btn-compact" data-join-friend-room="${escapeHtml(pres.room)}">▶ ${currentLang === 'en' ? 'JOIN' : 'UNIRME'}</button>`
+      ? `<button type="button" class="btn-pill pill-green btn-compact" data-join-friend-room="${escapeHtml(pres.room)}">▶ ${currentLang === 'en' ? 'JOIN' : 'UNIR'}</button>`
       : '';
 
     return `
       <div class="friend-card ${isOnline ? 'is-online' : ''}">
-        <div class="friend-meta">
-          <div class="friend-name-line">
-            <span>${isOnline ? '🟢' : '👤'}</span>
-            <span>${escapeHtml(f.name)}</span>
-          </div>
-          <div class="friend-status ${isOnline ? 'online' : ''}">${statusText}</div>
+        <div class="friend-inline-row">
+          <span class="friend-name-txt">${escapeHtml(f.name)}</span>
+          <span class="friend-state-pill ${isOnline ? 'online' : ''}">${stateLabel}</span>
+          ${bestTag}
         </div>
         <div class="friend-card-actions">
           ${joinBtn}
-          <button type="button" class="btn-delete-friend" data-remove-friend="${escapeHtml(f.name)}" title="${currentLang === 'en' ? 'Remove friend' : 'Eliminar amigo'}">🗑️ ${currentLang === 'en' ? 'Remove' : 'Eliminar'}</button>
+          <button type="button" class="btn-delete-friend" data-remove-friend="${escapeHtml(f.name)}" title="${currentLang === 'en' ? 'Remove friend' : 'Eliminar amigo'}" aria-label="${currentLang === 'en' ? 'Remove friend' : 'Eliminar amigo'}">🗑️</button>
         </div>
       </div>
     `;
@@ -1084,6 +1123,7 @@ const multiplayer = new MultiplayerClient({
   },
   onFriendsPresence: (presence) => {
     friendsPresence = presence || {};
+    updateFriendsOnlineBadge();
     if (activeModal === 'friends') {
       renderFriendsList();
     }
@@ -1868,7 +1908,12 @@ function handleStateChange(state) {
 const game = new NightHawkGame(ranking, updateHud, handleStateChange, cosmetics, multiplayer);
 handleStateChange(game.state);
 applyLanguage();
-if (friendsCountEl) friendsCountEl.textContent = String(friendsStore.getAll().length);
+updateFriendsOnlineBadge();
+setInterval(() => {
+  if (multiplayer.connected && friendsStore.getAll().length > 0) {
+    refreshFriendsPresence();
+  }
+}, 12000);
 
 // Animación suave de la Pantalla de Carga SKYWARD al iniciar
 (function runLoadingScreen() {

@@ -267,6 +267,11 @@ input {
   font-weight: 900;
 }
 
+.chip-badge-online {
+  background: #24ab3e;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+}
+
 .top-chip.chip-neutral {
   background: linear-gradient(180deg, #ffffff 0%, #f3ecdc 100%);
   border-color: #c9b593;
@@ -407,10 +412,53 @@ input {
   padding: 22px 24px;
 }
 
+.panel-standard {
+  position: relative;
+  max-width: 530px;
+  padding: 14px 16px 14px;
+}
+
 .panel-ranking {
   position: relative;
-  max-width: 520px;
-  padding: 15px 18px 14px;
+  max-width: 530px;
+  padding: 14px 16px 14px;
+}
+
+/* Cuadro azul estándar compartido entre Lobby de Sala, Mis Amigos y Ranking */
+.sky-modal-box {
+  background: linear-gradient(180deg, #e8f7ff 0%, #d4eeff 100%);
+  border: 2.5px solid #2b8be6;
+  border-radius: 16px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal-footer-single {
+  display: flex;
+  justify-content: center;
+  margin-top: 9px;
+}
+
+.friends-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.friends-total-meta {
+  font-size: 10px;
+  font-weight: 800;
+  color: #5b7896;
+}
+
+.friends-feedback-compact:empty {
+  display: none;
+  margin: 0;
+  min-height: 0;
 }
 
 .modal-close-x {
@@ -448,24 +496,24 @@ input {
 .ranking-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  background: #f3e4c3;
-  border: 2px solid #dec797;
-  border-radius: 13px;
-  padding: 4px;
-  margin: 8px 0 10px;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid #a9d2f5;
+  border-radius: 12px;
+  padding: 3px;
+  margin: 0;
 }
 
 .ranking-tab {
   border: none;
   border-radius: 9px;
   background: transparent;
-  color: var(--ink-soft);
+  color: #316494;
   font-family: inherit;
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.4px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -475,11 +523,11 @@ input {
 }
 
 .ranking-tab:hover {
-  color: var(--ink);
+  color: #164878;
 }
 
 .ranking-tab.active {
-  background: linear-gradient(180deg, #fffaf0 0%, #ffe9a8 100%);
+  background: linear-gradient(180deg, #fffaf0 0%, #ffe699 100%);
   color: #543107;
   box-shadow: 0 2px 0 rgba(168, 114, 16, 0.3), inset 0 1px 0 #ffffff;
 }
@@ -493,10 +541,10 @@ input {
   max-height: 215px;
   overflow-y: auto;
   background: #ffffff;
-  border: 2.5px solid #dec797;
-  border-radius: 16px;
-  margin-bottom: 10px;
-  box-shadow: inset 0 2px 6px rgba(74, 47, 29, 0.08);
+  border: 1.5px solid #a9d2f5;
+  border-radius: 13px;
+  margin-bottom: 0;
+  box-shadow: inset 0 2px 5px rgba(24, 72, 122, 0.06);
 }
 
 .ranking-table-tall {
@@ -568,11 +616,11 @@ input {
   gap: 8px;
   font-size: 11px;
   font-weight: 800;
-  color: #7a5833;
-  background: #fbf2dd;
-  border: 1.5px solid #e6d1a3;
-  border-radius: 12px;
-  padding: 7px 11px;
+  color: #26598a;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5px solid #a9d2f5;
+  border-radius: 11px;
+  padding: 6px 10px;
   text-align: left;
 }
 
@@ -770,21 +818,21 @@ input {
 .friends-list-wrap {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  max-height: 225px;
+  gap: 5px;
+  max-height: 235px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 2px;
+  padding: 1px;
 }
 
 .friends-empty {
-  padding: 18px 10px;
-  font-size: 12px;
+  padding: 14px 10px;
+  font-size: 11.5px;
   font-weight: 800;
-  color: var(--ink-soft);
-  background: rgba(255, 253, 244, 0.7);
-  border: 2px dashed #dec797;
-  border-radius: 12px;
+  color: #4f6f8f;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1.5px dashed #a9d2f5;
+  border-radius: 11px;
 }
 
 .friend-card {
@@ -793,61 +841,85 @@ input {
   justify-content: space-between;
   gap: 8px;
   background: #ffffff;
-  border: 2px solid #e3cf9f;
-  border-radius: 13px;
-  padding: 8px 10px;
+  border: 1.5px solid #c2def5;
+  border-radius: 10px;
+  padding: 5px 9px;
   text-align: left;
-  box-shadow: 0 2px 0 rgba(168, 126, 70, 0.16);
 }
 
 .friend-card.is-online {
   border-color: #62cf72;
-  background: #f4fff6;
+  background: #f2fff5;
 }
 
-.friend-meta {
+.friend-inline-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
 }
 
-.friend-name-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+.friend-name-txt {
+  font-size: 12.5px;
   font-weight: 900;
   color: var(--ink);
+  white-space: nowrap;
 }
 
-.friend-status {
-  font-size: 10.5px;
+.friend-state-pill {
+  font-size: 10px;
   font-weight: 800;
-  color: var(--ink-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #d7e0ea;
+  white-space: nowrap;
 }
 
-.friend-status.online {
-  color: #1f8a30;
+.friend-state-pill.online {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #6ee799;
+}
+
+.friend-best-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: #6b7f96;
+  white-space: nowrap;
 }
 
 .friend-card-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .btn-delete-friend {
-  background: linear-gradient(180deg, #ff7a7a 0%, #d93848 100%);
-  color: #ffffff;
-  border: 2px solid #8a1c28;
-  border-radius: 9px;
-  padding: 5px 9px;
-  font-size: 11px;
-  font-weight: 900;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1.5px solid #e7b1b6;
+  background: linear-gradient(180deg, #fff5f6 0%, #ffe0e3 100%);
+  color: #b82435;
+  font-size: 13px;
+  line-height: 1;
   cursor: pointer;
-  box-shadow: 0 2px 0 #6e141e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1.5px 0 rgba(168, 36, 52, 0.2);
+  transition: transform 0.08s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.btn-delete-friend:hover {
+  background: linear-gradient(180deg, #ff6b78 0%, #d93042 100%);
+  border-color: #8f1a27;
+  color: #ffffff;
 }
 
 .btn-delete-friend:active {

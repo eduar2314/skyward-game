@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=32" />
+  <link rel="stylesheet" href="./style.css?v=33" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -49,7 +49,7 @@
       <div class="hud-right-actions">
         <button id="btn-top-menu" class="top-chip chip-warm hidden" type="button">🏠 <span data-i18n="btnMenu">MENÚ</span></button>
         <button id="btn-online" class="top-chip chip-blue" type="button">🌐 <span data-i18n="btnOnlineShort">ONLINE</span></button>
-        <button id="btn-friends-top" class="top-chip chip-friends" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span> <span id="friends-count" class="chip-badge">0</span></button>
+        <button id="btn-friends-top" class="top-chip chip-friends" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span> <span id="friends-count" class="chip-badge chip-badge-online hidden">0</span></button>
         <button id="btn-ranking-top" class="top-chip chip-ranking" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
         <button id="btn-account" class="top-chip chip-account" type="button">👤 <span data-i18n="btnAccount">CUENTA</span></button>
         <button id="btn-settings" class="top-chip chip-neutral" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
@@ -288,25 +288,33 @@
           </div>
         </div>
 
-        <!-- Modal Dedicado de AMIGOS (Reubicado en la barra superior para acceso directo!) -->
+        <!-- Modal Dedicado de AMIGOS (Estandarizado con cuadro azul, cierre X y filas compactas!) -->
         <div id="overlay-friends" class="overlay hidden">
-          <div class="panel panel-wide">
-            <div class="panel-ribbon" data-i18n="friendsRibbon">👥 COMUNIDAD · SKYWARD 👥</div>
-            <h1 class="embossed-title" data-i18n="friendsModalTitle">MIS AMIGOS</h1>
-            <p id="friends-summary-text" class="ranking-sub" data-i18n="friendsSub">Agrega a tus amigos, mira si están jugando en vivo, únete a su sala o elimínalos cuando quieras.</p>
+          <div class="panel panel-wide panel-standard">
+            <button id="btn-close-friends" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
+            <div class="panel-ribbon online-ribbon-compact" data-i18n="friendsRibbon">👥 COMUNIDAD · SKYWARD 👥</div>
+            <h1 class="embossed-title online-title-compact" data-i18n="friendsModalTitle">MIS AMIGOS</h1>
 
-            <div class="friends-box">
-              <div class="friends-row">
-                <input id="input-add-friend" type="text" maxlength="14" placeholder="Nombre de tu amigo..." autocomplete="off" />
-                <button id="btn-add-friend" class="btn-pill pill-green btn-compact" type="button" data-i18n="btnAddFriend">+ AGREGAR</button>
+            <div class="sky-modal-box">
+              <div class="lobby-section">
+                <div class="friends-row">
+                  <input id="input-add-friend" type="text" maxlength="14" placeholder="Nombre de tu amigo..." autocomplete="off" />
+                  <button id="btn-add-friend" class="btn-pill pill-green btn-compact" type="button" data-i18n="btnAddFriend">+ AGREGAR</button>
+                </div>
+                <div id="friends-feedback" class="ranking-feedback friends-feedback-compact" aria-live="polite"></div>
               </div>
-              <div id="friends-feedback" class="ranking-feedback" aria-live="polite"></div>
-              <div id="friends-list" class="friends-list-wrap"></div>
+
+              <div class="lobby-section">
+                <div class="friends-list-head">
+                  <span class="lobby-section-title" data-i18n="friendsListHeading">👥 TUS AMIGOS</span>
+                  <span id="friends-total-meta" class="friends-total-meta">0 amigos</span>
+                </div>
+                <div id="friends-list" class="friends-list-wrap"></div>
+              </div>
             </div>
 
-            <div class="modal-footer-row">
+            <div class="modal-footer-single">
               <button id="btn-friends-to-rooms" class="btn-pill pill-blue btn-compact" type="button">🌐 <span data-i18n="btnGoRooms">IR A SALAS ONLINE</span></button>
-              <button id="btn-close-friends" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
             </div>
           </div>
         </div>
@@ -439,34 +447,36 @@
           </div>
         </div>
 
-        <!-- Modal Tabla de Clasificación / Ranking (Pestañas Global solo registrados + Amigos + X) -->
+        <!-- Modal Tabla de Clasificación / Ranking (Estandarizado con cuadro azul, pestañas Global/Amigos y X) -->
         <div id="overlay-ranking" class="overlay hidden">
-          <div class="panel panel-wide panel-ranking">
+          <div class="panel panel-wide panel-standard panel-ranking">
             <button id="btn-close-ranking" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
             <div class="panel-ribbon online-ribbon-compact" data-i18n="rankingRibbon">🏆 TABLA DE CLASIFICACIÓN 🏆</div>
             <h1 class="embossed-title online-title-compact" data-i18n="rankingTitle">RANKING</h1>
 
-            <div class="ranking-tabs" role="tablist">
-              <button id="tab-ranking-global" class="ranking-tab active" type="button" role="tab" aria-selected="true">🌍 <span data-i18n="rankTabGlobal">GLOBAL</span></button>
-              <button id="tab-ranking-friends" class="ranking-tab" type="button" role="tab" aria-selected="false">👥 <span data-i18n="rankTabFriends">AMIGOS</span></button>
-            </div>
+            <div class="sky-modal-box">
+              <div class="ranking-tabs" role="tablist">
+                <button id="tab-ranking-global" class="ranking-tab active" type="button" role="tab" aria-selected="true">🌍 <span data-i18n="rankTabGlobal">GLOBAL</span></button>
+                <button id="tab-ranking-friends" class="ranking-tab" type="button" role="tab" aria-selected="false">👥 <span data-i18n="rankTabFriends">AMIGOS</span></button>
+              </div>
 
-            <div class="ranking-table-wrap ranking-table-tall">
-              <table class="ranking-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th data-i18n="colPlayer">JUGADOR</th>
-                    <th data-i18n="colHeight">ALTURA</th>
-                    <th>★</th>
-                    <th data-i18n="colTime">TIEMPO</th>
-                  </tr>
-                </thead>
-                <tbody id="ranking-tbody"></tbody>
-              </table>
-            </div>
+              <div class="ranking-table-wrap ranking-table-tall">
+                <table class="ranking-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th data-i18n="colPlayer">JUGADOR</th>
+                      <th data-i18n="colHeight">ALTURA</th>
+                      <th>★</th>
+                      <th data-i18n="colTime">TIEMPO</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ranking-tbody"></tbody>
+                </table>
+              </div>
 
-            <div id="ranking-footer-note" class="ranking-footer-note"></div>
+              <div id="ranking-footer-note" class="ranking-footer-note"></div>
+            </div>
           </div>
         </div>
 
