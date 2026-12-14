@@ -336,16 +336,24 @@ export const PROFILE_ICONS = [
 ];
 
 export const VICTORIES = [
-  { id: 'classic',        name: 'Ninguna (Clásica)',   icon: '🚫', cost: 0,   rarity: 'common',    colors: ['#FFE066', '#4EE878', '#38B6FF', '#FF5C77'] },
-  { id: 'xmas_snowstorm', name: 'Tormenta Navideña',   icon: '❄️', cost: 110, rarity: 'rare',      holiday: 'xmas', theme: 'xmas', colors: ['#FFFFFF', '#99EEFF', '#FF3B4E', '#35C44F', '#FFD84D'] },
-  { id: 'halloween_moon', name: 'Noche de Calabazas',  icon: '🎃', cost: 145, rarity: 'rare',      theme: 'halloween', colors: ['#FF7B1C', '#9B5CFF', '#4EFF96', '#FFE047'] },
-  { id: 'fireworks',      name: 'Fuegos Artificiales', icon: '🎆', cost: 195, rarity: 'epic',      colors: ['#FF4B6E', '#FFE047', '#4DFFE0', '#B56BFF', '#FF8C38'] },
-  { id: 'arcade_win',     name: 'Nivel Superado 8-Bit',icon: '🎮', cost: 225, rarity: 'epic',      theme: 'games', colors: ['#38E8FF', '#FFE047', '#4EFF96', '#FF3B8D'] },
-  { id: 'thunderstorm',   name: 'Tormenta de Rayos',   icon: '⚡', cost: 245, rarity: 'epic',      colors: ['#FFF475', '#5CEBFF', '#FFFFFF', '#4D8CFF'] },
-  { id: 'phoenix_rise',   name: 'Erupción Fénix',      icon: '🔥', cost: 380, rarity: 'legendary', colors: ['#FF3B2E', '#FF8C24', '#FFE85E', '#FFF8C8'] },
-  { id: 'starfall',       name: 'Lluvia de Estrellas', icon: '🌠', cost: 460, rarity: 'legendary', colors: ['#FFF4A3', '#FFD23F', '#6EEBFF', '#FFFFFF'] },
-  { id: 'aurora_wave',    name: 'Aurora Arcoíris',     icon: '🌈', cost: 680, rarity: 'mythic',    colors: ['#FF4B7D', '#FFE047', '#4EFF96', '#38E8FF', '#B86BFF'] },
-  { id: 'supernova_bang', name: 'Big Bang Galáctico',  icon: '🌌', cost: 920, rarity: 'mythic',    colors: ['#FF38A8', '#7B4DFF', '#38F2FF', '#FFE866', '#FFFFFF'] }
+  { id: 'classic',             name: 'Ninguna (Clásica)',     icon: '🚫', cost: 0,   rarity: 'common',    colors: ['#FFE066', '#4EE878', '#38B6FF', '#FF5C77'] },
+  { id: 'xmas_snowstorm',      name: 'Tormenta Navideña',     icon: '❄️', cost: 110, rarity: 'rare',      holiday: 'xmas', theme: 'xmas', colors: ['#FFFFFF', '#99EEFF', '#FF3B4E', '#35C44F', '#FFD84D'] },
+  { id: 'disco_party',         name: 'Fiesta Disco',          icon: '🪩', cost: 130, rarity: 'rare',      colors: ['#FF4BC8', '#38E8FF', '#FFE047', '#9B5CFF'] },
+  { id: 'halloween_moon',      name: 'Noche de Calabazas',    icon: '🎃', cost: 145, rarity: 'rare',      theme: 'halloween', colors: ['#FF7B1C', '#9B5CFF', '#4EFF96', '#FFE047'] },
+  { id: 'candy_rain',          name: 'Lluvia de Dulces',      icon: '🍬', cost: 155, rarity: 'rare',      holiday: 'xmas', theme: 'xmas', colors: ['#FF4B7D', '#FFFFFF', '#4EFF96', '#FFE066', '#68D2FF'] },
+  { id: 'fireworks',           name: 'Fuegos Artificiales',   icon: '🎆', cost: 195, rarity: 'epic',      colors: ['#FF4B6E', '#FFE047', '#4DFFE0', '#B56BFF', '#FF8C38'] },
+  { id: 'arcade_win',          name: 'Nivel Superado 8-Bit',  icon: '🎮', cost: 225, rarity: 'epic',      theme: 'games', colors: ['#38E8FF', '#FFE047', '#4EFF96', '#FF3B8D'] },
+  { id: 'haunted_portal',      name: 'Portal Fantasma',       icon: '👻', cost: 230, rarity: 'epic',      theme: 'halloween', colors: ['#4EFF96', '#9B5CFF', '#99F0FF', '#FFFFFF'] },
+  { id: 'thunderstorm',        name: 'Tormenta de Rayos',     icon: '⚡', cost: 245, rarity: 'epic',      colors: ['#FFF475', '#5CEBFF', '#FFFFFF', '#4D8CFF'] },
+  { id: 'samurai_petals',      name: 'Tormenta Sakura',       icon: '🌸', cost: 270, rarity: 'epic',      theme: 'movies', colors: ['#FFB8D2', '#FF6B9A', '#FFE8F0', '#FFD54F'] },
+  { id: 'phoenix_rise',        name: 'Erupción Fénix',        icon: '🔥', cost: 380, rarity: 'legendary', colors: ['#FF3B2E', '#FF8C24', '#FFE85E', '#FFF8C8'] },
+  { id: 'laser_saber',         name: 'Hiperespacio Láser',    icon: '⚔️', cost: 410, rarity: 'legendary', theme: 'movies', colors: ['#38E8FF', '#FF3B8D', '#FFFFFF', '#FFE047'] },
+  { id: 'starfall',            name: 'Lluvia de Estrellas',   icon: '🌠', cost: 460, rarity: 'legendary', colors: ['#FFF4A3', '#FFD23F', '#6EEBFF', '#FFFFFF'] },
+  { id: 'golden_rain',         name: 'Lluvia de Tesoros',     icon: '💰', cost: 490, rarity: 'legendary', colors: ['#FFF4A3', '#FFD23F', '#FFA62B', '#6EEBFF'] },
+  { id: 'aurora_wave',         name: 'Aurora Arcoíris',       icon: '🌈', cost: 680, rarity: 'mythic',    colors: ['#FF4B7D', '#FFE047', '#4EFF96', '#38E8FF', '#B86BFF'] },
+  { id: 'dragon_roar',         name: 'Furia de Dragón',       icon: '🐉', cost: 720, rarity: 'mythic',    colors: ['#FF4B2B', '#FFAE38', '#4EFF96', '#FFE866'] },
+  { id: 'supernova_bang',      name: 'Big Bang Galáctico',    icon: '🌌', cost: 920, rarity: 'mythic',    colors: ['#FF38A8', '#7B4DFF', '#38F2FF', '#FFE866', '#FFFFFF'] },
+  { id: 'celestial_ascension', name: 'Ascensión Divina',      icon: '👼', cost: 960, rarity: 'mythic',    colors: ['#FFFFFF', '#FFF4A3', '#FFD54F', '#99EEFF'] }
 ];
 
 export const SHOP_CATEGORIES = [
