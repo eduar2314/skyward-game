@@ -30,7 +30,31 @@ html, body {
   background: linear-gradient(180deg, #5cc0f5 0%, #a5e2ff 55%, #dff6ff 100%);
   color: var(--ink);
   font-family: "Trebuchet MS", "Nunito", "Segoe UI Rounded", "Segoe UI", system-ui, sans-serif;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+.touch-btn,
+.btn-pill,
+.btn-primary,
+.btn-secondary,
+.shop-card,
+.emote-btn,
+#game-canvas {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+input {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .app-shell {
@@ -1041,6 +1065,10 @@ html, body {
   font-weight: 900;
   box-shadow: 0 4px 0 rgba(107, 66, 34, 0.45);
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .touch-btn.jump {

@@ -691,11 +691,22 @@ const bindTouchBtn = (id, action) => {
   el.addEventListener('pointerdown', down);
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
+  el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('selectstart', (e) => e.preventDefault());
 };
 bindTouchBtn('touch-left', 'left');
 bindTouchBtn('touch-right', 'right');
 bindTouchBtn('touch-down', 'down');
 bindTouchBtn('touch-jump', 'jump');
+
+// Evitar selección de texto / menú contextual al mantener pulsado en móvil (fuera de inputs)
+document.addEventListener('contextmenu', (e) => {
+  if (e.target && e.target.tagName !== 'INPUT') e.preventDefault();
+});
+document.addEventListener('selectstart', (e) => {
+  if (e.target && e.target.tagName !== 'INPUT') e.preventDefault();
+});
 
 // =============================================================================
 // BOTONES DE INTERFAZ, AJUSTES, ONLINE, TIENDA Y RANKING
