@@ -57,6 +57,7 @@ export class NightHawkGame {
     this.hpBarTimer = 0;
     this.respawnTimer = 0;
     this.eliminated = false;
+    this.spectateTargetId = null;
     this.hadRoomOpponents = false;
     this.matchResult = null;
     this.lava = { active: false, y: 64, graceTimer: 3.2, speed: 48 };
@@ -139,6 +140,7 @@ export class NightHawkGame {
     this.hpBarTimer = 0;
     this.respawnTimer = 0;
     this.eliminated = false;
+    this.spectateTargetId = null;
     this.matchResult = null;
     this.lava = {
       active: this.gameMode === 'lava',
@@ -475,7 +477,32 @@ export class NightHawkGame {
     for (const rp of this.multiplayer.remotePlayers.values()) {
       if (rp.alive !== false) list.push(rp);
     }
+    list.sort((a, b) => (b.meters || 0) - (a.meters || 0));
     return list;
+  }
+
+  getSpectateTarget() {
+    const alive = this.getAliveRemotePlayers();
+    if (alive.length === 0) {
+      this.spectateTargetId = null;
+      return null;
+    }
+    let target = alive.find((rp) => rp.id === this.spectateTargetId);
+    if (!target) {
+      target = alive[0];
+      this.spectateTargetId = target.id;
+    }
+    return target;
+  }
+
+  cycleSpectateTarget(delta = 1) {
+    const alive = this.getAliveRemotePlayers();
+    if (alive.length === 0) return null;
+    const idx = Math.max(0, alive.findIndex((rp) => rp.id === this.spectateTargetId));
+    const nextIdx = (idx + delta + alive.length) % alive.length;
+    this.spectateTargetId = alive[nextIdx].id;
+    this.emitHud();
+    return alive[nextIdx];
   }
 
   finishMatch({ outcome, reason, winnerName }) {
@@ -904,13 +931,11 @@ export class NightHawkGame {
         this.checkFlagCheckpoints();
       }
     } else {
-      // Modo Espectador: seguir suavemente al sobreviviente más alto de la sala!
-      const aliveRemotes = this.getAliveRemotePlayers();
-      if (aliveRemotes.length > 0) {
-        aliveRemotes.sort((a, b) => (b.meters || 0) - (a.meters || 0));
-        const leader = aliveRemotes[0];
-        this.camera.y += (Math.min(-215, leader.y - 60) - this.camera.y) * Math.min(1, step * 5);
-        this.level.ensureGeneratedUpTo(leader.y - 2400);
+      // Modo Espectador interactivo: seguir suavemente al amigo elegido (o al líder sobreviviente)!
+      const target = this.getSpectateTarget();
+      if (target) {
+        this.camera.y += (Math.min(-215, target.y - 60) - this.camera.y) * Math.min(1, step * 6);
+        this.level.ensureGeneratedUpTo(target.y - 2400);
       }
       this.checkBattleRoyaleEnd();
     }
@@ -3089,6 +3114,7 @@ export class NightHawkGame {
       hp: this.hp,
       maxHp: this.maxHp,
       eliminated: this.eliminated,
+      spectateTarget: this.eliminated ? this.getSpectateTarget() : null,
       lavaActive: this.lava.active,
       lavaMeters: Math.max(0, Math.round(-this.lava.y / WORLD.pixelsPerMeter)),
       lavaGrace: this.lava.graceTimer,

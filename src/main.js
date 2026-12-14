@@ -86,6 +86,7 @@ const I18N = {
     modeElimDesc: '⏳ El jugador más abajo tiene 10s para alcanzar al siguiente o queda eliminado (hasta 8 en sala).',
     goMaxHeight: '📏 ALTURA MÁX',
     btnPlayAgain: 'JUGAR DE NUEVO',
+    specTag: '👻 ESPECTANDO',
     btnBack: 'VOLVER AL JUEGO',
     titleRibbon: '✦ DEL NÚCLEO DE LA TIERRA AL ESPACIO ✦',
     titleDesc: 'Empieza en el <strong>Núcleo de la Tierra (0m)</strong> y sube por Cavernas, Pradera, Ciudad, Órbita, Constelaciones y el Espacio Profundo. ¡Domina trampas, cañones y compite en vivo con amigos!',
@@ -217,6 +218,7 @@ const I18N = {
     modeElimDesc: '⏳ Lowest climber gets a 10s countdown to catch up or get eliminated (up to 8 players per room).',
     goMaxHeight: '📏 MAX HEIGHT',
     btnPlayAgain: 'PLAY AGAIN',
+    specTag: '👻 SPECTATING',
     btnBack: 'BACK TO GAME',
     titleRibbon: '✦ FROM EARTH’S CORE TO DEEP SPACE ✦',
     titleDesc: 'Start at <strong>Earth’s Core (0m)</strong> and climb through Caverns, Meadow, City, Orbit, Constellations, and Deep Space. Master traps, cannons, and race live with friends!',
@@ -316,6 +318,11 @@ const igGoalText = document.getElementById('ig-goal-text');
 const igBestText = document.getElementById('ig-best-text');
 const igStarsVal = document.getElementById('ig-stars-val');
 const btnIgPause = document.getElementById('btn-ig-pause');
+const spectatorBar = document.getElementById('spectator-bar');
+const btnSpecPrev = document.getElementById('btn-spec-prev');
+const btnSpecNext = document.getElementById('btn-spec-next');
+const specTargetName = document.getElementById('spec-target-name');
+const specTargetMeta = document.getElementById('spec-target-meta');
 
 const overlayTitle = document.getElementById('overlay-title');
 const overlayGameover = document.getElementById('overlay-gameover');
@@ -1075,6 +1082,23 @@ function updateHud(data) {
       igCheckpointPill.innerHTML = `🚩 ${t('cpLabel')}: <strong>${cpM}m</strong>`;
     }
   }
+
+  // Barra interactiva de Modo Espectador (cuando pierdes en Sala Lava / Eliminación y siguen amigos vivos!)
+  if (spectatorBar) {
+    const showSpec = Boolean(data.eliminated && data.state === 'playing' && data.spectateTarget);
+    spectatorBar.classList.toggle('hidden', !showSpec);
+    if (showSpec) {
+      const target = data.spectateTarget;
+      if (specTargetName) specTargetName.textContent = target.name;
+      if (specTargetMeta) {
+        const hpPart = data.gameMode === 'lava' ? ` · ❤️ ${Math.max(0, Math.round(target.hp ?? 100))} HP` : '';
+        const aliveLabel = currentLang === 'en'
+          ? `${data.aliveCount} alive`
+          : `Quedan ${data.aliveCount} vivos`;
+        specTargetMeta.textContent = `📏 ${target.meters || 0}m${hpPart} · 👥 ${aliveLabel}`;
+      }
+    }
+  }
 }
 
 function updateModeSelectorUi(scrollCard = false) {
@@ -1328,6 +1352,19 @@ window.addEventListener('keydown', (e) => {
     game.start();
     return;
   }
+  if (game.eliminated && game.state === 'playing') {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      e.preventDefault();
+      game.cycleSpectateTarget(-1);
+      return;
+    }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      e.preventDefault();
+      game.cycleSpectateTarget(1);
+      return;
+    }
+  }
+
   const action = resolveAction(e);
   if (action) {
     e.preventDefault();
@@ -1336,6 +1373,19 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+  if (game.eliminated && game.state === 'playing') {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      e.preventDefault();
+      game.cycleSpectateTarget(-1);
+      return;
+    }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      e.preventDefault();
+      game.cycleSpectateTarget(1);
+      return;
+    }
+  }
+
   const action = resolveAction(e);
   if (action) {
     game.setInput(action, false);
@@ -1462,6 +1512,18 @@ if (btnGameoverMenu) {
 if (btnGameoverRanking) {
   btnGameoverRanking.addEventListener('click', () => {
     openModal('ranking');
+  });
+}
+if (btnSpecPrev) {
+  btnSpecPrev.addEventListener('click', () => {
+    btnSpecPrev.blur();
+    game.cycleSpectateTarget(-1);
+  });
+}
+if (btnSpecNext) {
+  btnSpecNext.addEventListener('click', () => {
+    btnSpecNext.blur();
+    game.cycleSpectateTarget(1);
   });
 }
 btnResume.addEventListener('click', () => { btnResume.blur(); game.togglePause(); });

@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=21" />
+  <link rel="stylesheet" href="./style.css?v=22" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -546,6 +546,19 @@
           </div>
         </div>
 
+        <!-- Barra Interactiva de Modo Espectador (cuando pierdes en sala Lava / Eliminación!) -->
+        <div id="spectator-bar" class="spectator-bar hidden">
+          <button id="btn-spec-prev" class="spec-arrow" type="button" title="Jugador anterior">◀</button>
+          <div class="spec-info">
+            <div class="spec-top-line">
+              <span class="spec-tag" data-i18n="specTag">👻 ESPECTANDO</span>
+              <strong id="spec-target-name">Jugador</strong>
+            </div>
+            <div id="spec-target-meta" class="spec-meta">0m · ❤️ 100 HP · Quedan 2 vivos</div>
+          </div>
+          <button id="btn-spec-next" class="spec-arrow" type="button" title="Siguiente jugador">▶</button>
+        </div>
+
         <!-- Controles Multi-Táctiles para Celular / PWA -->
         <div class="touch-controls">
           <div class="touch-group">
@@ -561,6 +574,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=21"></script>
+  <script type="module" src="./src/main.js?v=22"></script>
 </body>
 </html>

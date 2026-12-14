@@ -5406,17 +5406,8 @@ export class NightHawkRenderer {
       return;
     }
 
-    // 2. Modo Espectador si fuiste eliminado en una sala multijugador!
+    // 2. En Modo Espectador la barra interactiva inferior (#spectator-bar) muestra los controles ◀/▶
     if (game.eliminated) {
-      const alive = game.getAliveRemotePlayers().length;
-      this.drawCenterAlertPill(
-        ctx,
-        W,
-        86,
-        `👻 ELIMINADO · MODO ESPECTADOR (${alive} ${alive === 1 ? 'VIVO' : 'VIVOS'})`,
-        '#2B1F38',
-        '#FFE4F0'
-      );
       return;
     }
 
