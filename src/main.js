@@ -84,7 +84,8 @@ const I18N = {
     modeHardDesc: '💀 1 solo golpe te regresa a tu última bandera checkpoint, sin curaciones.',
     modeLavaDesc: '🌋 La lava sube desde el suelo: si te toca brincas y pierdes vida. ¡Sube hasta el último sobreviviente!',
     modeElimDesc: '⏳ El jugador más abajo tiene 10s para alcanzar al siguiente o queda eliminado (hasta 8 en sala).',
-    goMaxHeight: '📏 ALTURA MÁX',
+    goMaxHeight: '📏 TU ALTURA',
+    goYourTime: '⏱️ TU TIEMPO',
     btnPlayAgain: 'JUGAR DE NUEVO',
     specTag: '👻 ESPECTANDO',
     lobbyContactTitle: '🤝 Contacto entre jugadores',
@@ -218,7 +219,8 @@ const I18N = {
     modeHardDesc: '💀 One hit sends you back to your last checkpoint flag, with zero heals.',
     modeLavaDesc: '🌋 Molten lava rises from below: touching it launches you up and hurts HP. Last climber standing wins!',
     modeElimDesc: '⏳ Lowest climber gets a 10s countdown to catch up or get eliminated (up to 8 players per room).',
-    goMaxHeight: '📏 MAX HEIGHT',
+    goMaxHeight: '📏 YOUR HEIGHT',
+    goYourTime: '⏱️ YOUR TIME',
     btnPlayAgain: 'PLAY AGAIN',
     specTag: '👻 SPECTATING',
     lobbyContactTitle: '🤝 Player Contact',
@@ -333,6 +335,10 @@ const overlayGameover = document.getElementById('overlay-gameover');
 const gameoverRibbon = document.getElementById('gameover-ribbon');
 const gameoverTitle = document.getElementById('gameover-title');
 const gameoverSub = document.getElementById('gameover-sub');
+const gameoverWinnerSummary = document.getElementById('gameover-winner-summary');
+const goWinnerName = document.getElementById('go-winner-name');
+const goWinnerMeters = document.getElementById('go-winner-meters');
+const goWinnerTime = document.getElementById('go-winner-time');
 const goStatMeters = document.getElementById('go-stat-meters');
 const goStatTime = document.getElementById('go-stat-time');
 const goStatStars = document.getElementById('go-stat-stars');
@@ -1459,6 +1465,18 @@ function renderGameOverOverlay() {
       : (currentLang === 'en' ? '⏳ ELIMINATION MODE ⏳' : '⏳ MODO ELIMINACIÓN ⏳');
     gameoverTitle.textContent = currentLang === 'en' ? 'ELIMINATED!' : '¡ELIMINADO!';
     gameoverSub.textContent = r.reason || (currentLang === 'en' ? 'Climb higher next round!' : '¡Vuelve a subir para romper tu marca!');
+  }
+  if (gameoverWinnerSummary) {
+    const showWinner = Boolean(r.winnerName && (r.winnerMeters !== null || r.winnerTime !== null));
+    gameoverWinnerSummary.classList.toggle('hidden', !showWinner);
+    if (showWinner) {
+      if (goWinnerName) {
+        const prefix = currentLang === 'en' ? 'Winner: ' : 'Ganador: ';
+        goWinnerName.textContent = `${prefix}${r.winnerName}`;
+      }
+      if (goWinnerMeters) goWinnerMeters.textContent = `${r.winnerMeters ?? 0}m`;
+      if (goWinnerTime) goWinnerTime.textContent = formatTime(r.winnerTime ?? 0);
+    }
   }
   if (goStatMeters) goStatMeters.textContent = `${r.meters || 0}m`;
   if (goStatTime) goStatTime.textContent = formatTime(r.time || 0);

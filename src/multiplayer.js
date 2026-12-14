@@ -170,9 +170,14 @@ export class MultiplayerClient {
     this.sendRaw({ type: 'set_pause', paused: Boolean(paused) });
   }
 
-  sendEliminate(reason = '', meters = 0) {
+  sendEliminate(reason = '', meters = 0, time = 0) {
     if (!this.roomCode || this.roomStatus !== 'playing') return;
-    this.sendRaw({ type: 'eliminate', reason: String(reason || '').slice(0, 80), meters: Math.round(meters || 0) });
+    this.sendRaw({
+      type: 'eliminate',
+      reason: String(reason || '').slice(0, 80),
+      meters: Math.round(meters || 0),
+      time: Math.max(0, Number(time || 0))
+    });
   }
 
   syncClock(serverNow) {
@@ -347,6 +352,8 @@ export class MultiplayerClient {
         mode: msg.mode || this.roomMode || 'free',
         winnerId: msg.winnerId || null,
         winnerName: msg.winnerName || null,
+        winnerMeters: typeof msg.winnerMeters === 'number' ? msg.winnerMeters : null,
+        winnerTime: typeof msg.winnerTime === 'number' ? msg.winnerTime : null,
         isWinner: Boolean(msg.winnerId && msg.winnerId === this.clientId),
         reason: msg.reason || ''
       });

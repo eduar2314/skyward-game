@@ -149,6 +149,16 @@ def leave_current_room(client):
         return None
     room = ROOMS.get(code)
     if room:
+        if room.get("last_survivor_id") == client["id"]:
+            room["last_survivor_meters"] = max(
+                int(room.get("last_survivor_meters", 0) or 0),
+                int(client.get("max_meters", 0) or 0),
+                int(client["state"].get("maxMeters", 0) or 0),
+            )
+            if client.get("survival_time") is not None:
+                room["last_survivor_time"] = float(client["survival_time"])
+            else:
+                room["last_survivor_time"] = get_room_match_elapsed(room)
         room["clients"].pop(client["id"], None)
         if not room["clients"]:
             ROOMS.pop(code, None)
@@ -160,6 +170,16 @@ def leave_current_room(client):
     client["room"] = None
     client["ready"] = False
     return code
+
+
+def get_room_match_elapsed(room, now=None):
+    go_at = room.get("go_at")
+    if not go_at:
+        return 0.0
+    now = time.time() if now is None else now
+    paused_extra = max(0.0, now - room["paused_at"]) if room.get("paused") and room.get("paused_at") else 0.0
+    elapsed = now - float(go_at) - float(room.get("pause_accum", 0.0)) - paused_extra
+    return round(max(0.0, elapsed), 2)
 
 
 async def _safe_drain(writer):
@@ -257,6 +277,10 @@ async def evaluate_room_match_end(code):
             room["last_survivor_announced"] = True
             room["last_survivor_id"] = alive[0]["id"]
             room["last_survivor_name"] = alive[0]["name"]
+            room["last_survivor_meters"] = max(
+                int(alive[0].get("max_meters", 0) or 0),
+                int(alive[0]["state"].get("maxMeters", 0) or 0),
+            )
             await broadcast_room(code, {
                 "type": "last_survivor",
                 "id": alive[0]["id"],
@@ -264,34 +288,64 @@ async def evaluate_room_match_end(code):
                 "serverNow": time.time(),
             }, flush=True)
         elif len(alive) == 0:
+            now = time.time()
             winner_id = room.get("last_survivor_id")
             winner_name = room.get("last_survivor_name")
+            winner_client = room["clients"].get(winner_id) if winner_id else None
             if not winner_name:
                 # Si todos murieron al mismo instante o en 1 jugador, gana quien llegó más alto
-                best = max(clients, key=lambda c: c["state"].get("maxMeters", 0))
+                best = max(clients, key=lambda c: max(int(c.get("max_meters", 0) or 0), int(c["state"].get("maxMeters", 0) or 0)))
                 winner_id = best["id"]
                 winner_name = best["name"]
+                winner_client = best
+            if winner_client:
+                winner_meters = max(
+                    int(winner_client.get("max_meters", 0) or 0),
+                    int(winner_client["state"].get("maxMeters", 0) or 0),
+                )
+                winner_time = winner_client.get("survival_time")
+                if winner_time is None:
+                    winner_time = get_room_match_elapsed(room, now)
+            else:
+                winner_meters = int(room.get("last_survivor_meters", 0) or 0)
+                winner_time = room.get("last_survivor_time")
+                if winner_time is None:
+                    winner_time = get_room_match_elapsed(room, now)
             room["status"] = "ended"
             await broadcast_room(code, {
                 "type": "match_over",
                 "mode": mode,
                 "winnerId": winner_id if had_multi else None,
                 "winnerName": winner_name if had_multi else None,
+                "winnerMeters": int(winner_meters) if had_multi else None,
+                "winnerTime": round(float(winner_time), 2) if had_multi else None,
                 "reason": f"🌋 ¡ÚLTIMO SOBREVIVIENTE: {winner_name}!" if had_multi else "🌋 ¡TE CONSUMIÓ LA LAVA!",
-                "serverNow": time.time(),
+                "serverNow": now,
             }, flush=True)
     elif mode == "elimination":
         if had_multi and len(alive) <= 1:
-            winner_id = alive[0]["id"] if alive else None
-            winner_name = alive[0]["name"] if alive else None
+            now = time.time()
+            winner_client = alive[0] if alive else None
+            winner_id = winner_client["id"] if winner_client else None
+            winner_name = winner_client["name"] if winner_client else None
+            winner_meters = None
+            winner_time = None
+            if winner_client:
+                winner_meters = max(
+                    int(winner_client.get("max_meters", 0) or 0),
+                    int(winner_client["state"].get("maxMeters", 0) or 0),
+                )
+                winner_time = get_room_match_elapsed(room, now)
             room["status"] = "ended"
             await broadcast_room(code, {
                 "type": "match_over",
                 "mode": mode,
                 "winnerId": winner_id,
                 "winnerName": winner_name,
+                "winnerMeters": int(winner_meters) if winner_meters is not None else None,
+                "winnerTime": round(float(winner_time), 2) if winner_time is not None else None,
                 "reason": f"⏳ ¡CAMPEÓN DE ELIMINACIÓN: {winner_name}!" if winner_name else "⏳ ¡TODOS ELIMINADOS!",
-                "serverNow": time.time(),
+                "serverNow": now,
             }, flush=True)
         elif not had_multi and len(alive) == 0:
             room["status"] = "ended"
@@ -327,6 +381,8 @@ async def handle_ws_client(reader, writer, headers):
         "room": None,
         "ready": False,
         "alive": True,
+        "max_meters": 0,
+        "survival_time": None,
         "name": f"Jugador {NEXT_CLIENT_ID - 1}",
         "skin": "classic",
         "trail": "classic",
@@ -552,8 +608,12 @@ async def handle_ws_client(reader, writer, headers):
                 room["last_survivor_announced"] = False
                 room["last_survivor_id"] = None
                 room["last_survivor_name"] = None
+                room["last_survivor_meters"] = 0
+                room["last_survivor_time"] = None
                 for c in members:
                     c["alive"] = True
+                    c["max_meters"] = 0
+                    c["survival_time"] = None
                     c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
 
                 snap = build_room_snapshot(code)
@@ -577,6 +637,8 @@ async def handle_ws_client(reader, writer, headers):
                 for c in room["clients"].values():
                     c["ready"] = (c["id"] == room.get("host_id"))
                     c["alive"] = True
+                    c["max_meters"] = 0
+                    c["survival_time"] = None
                     c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
                 snap = build_room_snapshot(code)
                 if snap:
@@ -613,12 +675,24 @@ async def handle_ws_client(reader, writer, headers):
                 if not room or room.get("status") != "playing":
                     continue
                 if client.get("alive", True):
+                    now = time.time()
                     client["alive"] = False
                     client["state"]["alive"] = False
                     client["state"]["hp"] = 0
                     if "meters" in msg:
                         mval = int(msg.get("meters", 0) or 0)
                         client["state"]["maxMeters"] = max(client["state"].get("maxMeters", 0), mval)
+                    client["max_meters"] = max(
+                        int(client.get("max_meters", 0) or 0),
+                        int(client["state"].get("maxMeters", 0) or 0),
+                    )
+                    if room.get("go_at"):
+                        client["survival_time"] = get_room_match_elapsed(room, now)
+                    else:
+                        client["survival_time"] = round(max(0.0, float(msg.get("time", 0) or 0)), 2)
+                    if room.get("last_survivor_id") == cid:
+                        room["last_survivor_meters"] = client["max_meters"]
+                        room["last_survivor_time"] = client["survival_time"]
                     alive_ids = [k for k, c in room["clients"].items() if c.get("alive", True)]
                     await broadcast_room(code, {
                         "type": "player_eliminated",
@@ -626,7 +700,7 @@ async def handle_ws_client(reader, writer, headers):
                         "name": client["name"],
                         "reason": str(msg.get("reason", ""))[:80],
                         "aliveIds": alive_ids,
-                        "serverNow": time.time(),
+                        "serverNow": now,
                     }, flush=True)
                     await evaluate_room_match_end(code)
 
@@ -673,6 +747,7 @@ async def handle_ws_client(reader, writer, headers):
                     "hp": 0 if not st_alive else int(msg.get("hp", 100) or 0),
                 }
                 client["state"] = st
+                client["max_meters"] = max(int(client.get("max_meters", 0) or 0), st["maxMeters"])
                 await broadcast_room(code, {
                     "type": "player_state",
                     "id": cid,

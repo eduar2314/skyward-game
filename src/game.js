@@ -57,6 +57,7 @@ export class NightHawkGame {
     this.hpBarTimer = 0;
     this.respawnTimer = 0;
     this.eliminated = false;
+    this.eliminatedAtTime = null;
     this.spectateTargetId = null;
     this.lastViewMeters = 0;
     this.startCountdown = 0;
@@ -146,6 +147,7 @@ export class NightHawkGame {
     this.hpBarTimer = 0;
     this.respawnTimer = 0;
     this.eliminated = false;
+    this.eliminatedAtTime = null;
     this.spectateTargetId = null;
     this.lastViewMeters = 0;
     this.startCountdown = 0;
@@ -219,6 +221,7 @@ export class NightHawkGame {
     this.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: false });
     this.syncGoAt = goAt || (this.multiplayer && this.multiplayer.goAt) || null;
     this.eliminated = true;
+    this.eliminatedAtTime = 0;
     this.hp = 0;
     this.displayHp = 0;
     this.getSpectateTarget();
@@ -377,7 +380,7 @@ export class NightHawkGame {
       meters: this.maxMeters,
       stars: this.coresCollected,
       falls: this.falls,
-      time: this.runTime,
+      time: this.eliminatedAtTime !== null ? this.eliminatedAtTime : this.runTime,
       skin: this.cosmetics ? this.cosmetics.getEquippedSkin().id : 'classic'
     };
     if (this.multiplayer) {
@@ -504,6 +507,7 @@ export class NightHawkGame {
   eliminateLocalPlayer(reasonText) {
     if (this.eliminated) return;
     this.eliminated = true;
+    this.eliminatedAtTime = this.runTime;
     this.hp = 0;
     this.displayHp = 0;
     this.commitCurrentScore();
@@ -511,7 +515,7 @@ export class NightHawkGame {
 
     if (this.isInMultiplayerRoom()) {
       // Notificar al servidor de inmediato para que marque alive=false y evalúe ganador / último vivo!
-      this.multiplayer.sendEliminate(reasonText, this.maxMeters);
+      this.multiplayer.sendEliminate(reasonText, this.maxMeters, this.eliminatedAtTime);
       // Seleccionar inmediatamente a un amigo VIVO para pasar a Modo Observador!
       this.spectateTargetId = null;
       this.getSpectateTarget();
@@ -540,13 +544,22 @@ export class NightHawkGame {
     this.emitHud();
   }
 
-  handleServerMatchOver({ mode, winnerId, winnerName, isWinner, reason }) {
+  handleServerMatchOver({ mode, winnerId, winnerName, winnerMeters, winnerTime, isWinner, reason }) {
     if (this.state === 'gameover') return;
     const outcome = isWinner ? 'winner' : (winnerName ? 'spectator_end' : 'gameover');
+    const personalTime = this.eliminatedAtTime !== null ? this.eliminatedAtTime : this.runTime;
+    const finalWinnerMeters = isWinner
+      ? Math.max(typeof winnerMeters === 'number' ? winnerMeters : 0, this.maxMeters)
+      : (typeof winnerMeters === 'number' ? winnerMeters : null);
+    const finalWinnerTime = isWinner
+      ? (typeof winnerTime === 'number' ? winnerTime : personalTime)
+      : (typeof winnerTime === 'number' ? winnerTime : null);
     this.finishMatch({
       outcome,
       reason: reason || (winnerName ? `🏆 ¡GANADOR: ${winnerName}!` : '🏁 PARTIDA FINALIZADA'),
-      winnerName: winnerName || null
+      winnerName: winnerName || null,
+      winnerMeters: finalWinnerMeters,
+      winnerTime: finalWinnerTime
     });
   }
 
@@ -603,15 +616,18 @@ export class NightHawkGame {
     return alive[nextIdx];
   }
 
-  finishMatch({ outcome, reason, winnerName }) {
+  finishMatch({ outcome, reason, winnerName, winnerMeters = null, winnerTime = null }) {
     this.commitCurrentScore();
+    const personalTime = this.eliminatedAtTime !== null ? this.eliminatedAtTime : this.runTime;
     this.matchResult = {
       outcome, // 'gameover' | 'winner' | 'spectator_end'
       mode: this.gameMode,
       reason: reason || '',
       winnerName: winnerName || null,
+      winnerMeters: typeof winnerMeters === 'number' ? winnerMeters : null,
+      winnerTime: typeof winnerTime === 'number' ? winnerTime : null,
       meters: this.maxMeters,
-      time: this.runTime,
+      time: personalTime,
       stars: this.coresCollected
     };
     if (outcome === 'winner') {
