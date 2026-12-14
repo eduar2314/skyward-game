@@ -306,6 +306,8 @@ const elSector = document.getElementById('hud-sector');
 const btnLogoHome = document.getElementById('btn-logo-home');
 const btnTopMenu = document.getElementById('btn-top-menu');
 const btnFriendsTop = document.getElementById('btn-friends-top');
+const btnRankingTop = document.getElementById('btn-ranking-top');
+const btnTopRecord = document.getElementById('btn-top-record');
 
 const ingameHud = document.getElementById('ingame-hud');
 const igRoomPill = document.getElementById('ig-room-pill');
@@ -335,16 +337,15 @@ const overlayGameover = document.getElementById('overlay-gameover');
 const gameoverRibbon = document.getElementById('gameover-ribbon');
 const gameoverTitle = document.getElementById('gameover-title');
 const gameoverSub = document.getElementById('gameover-sub');
-const gameoverWinnerSummary = document.getElementById('gameover-winner-summary');
-const goWinnerName = document.getElementById('go-winner-name');
-const goWinnerMeters = document.getElementById('go-winner-meters');
-const goWinnerTime = document.getElementById('go-winner-time');
+const gameoverStandings = document.getElementById('gameover-standings');
+const gameoverStarsEarned = document.getElementById('gameover-stars-earned');
+const gameoverSoloStats = document.getElementById('gameover-solo-stats');
+const gameoverGuestWait = document.getElementById('gameover-guest-wait');
 const goStatMeters = document.getElementById('go-stat-meters');
 const goStatTime = document.getElementById('go-stat-time');
 const goStatStars = document.getElementById('go-stat-stars');
 const btnGameoverRetry = document.getElementById('btn-gameover-retry');
 const btnGameoverMenu = document.getElementById('btn-gameover-menu');
-const btnGameoverRanking = document.getElementById('btn-gameover-ranking');
 const overlayPause = document.getElementById('overlay-pause');
 const overlayFriends = document.getElementById('overlay-friends');
 const overlayRanking = document.getElementById('overlay-ranking');
@@ -971,6 +972,7 @@ const multiplayer = new MultiplayerClient({
     updateOnlineButton();
     if (typeof updateModeSelectorUi === 'function' && typeof game !== 'undefined' && game) {
       updateModeSelectorUi();
+      if (game.state === 'gameover') renderGameOverOverlay();
     }
   },
   onMatchStart: ({ mode, goAt, countdown }) => {
@@ -1466,31 +1468,81 @@ function renderGameOverOverlay() {
     gameoverTitle.textContent = currentLang === 'en' ? 'ELIMINATED!' : '¡ELIMINADO!';
     gameoverSub.textContent = r.reason || (currentLang === 'en' ? 'Climb higher next round!' : '¡Vuelve a subir para romper tu marca!');
   }
-  if (gameoverWinnerSummary) {
-    const showWinner = Boolean(r.winnerName && (r.winnerMeters !== null || r.winnerTime !== null));
-    gameoverWinnerSummary.classList.toggle('hidden', !showWinner);
-    if (showWinner) {
-      if (goWinnerName) {
-        const prefix = currentLang === 'en' ? 'Winner: ' : 'Ganador: ';
-        goWinnerName.textContent = `${prefix}${r.winnerName}`;
-      }
-      if (goWinnerMeters) goWinnerMeters.textContent = `${r.winnerMeters ?? 0}m`;
-      if (goWinnerTime) goWinnerTime.textContent = formatTime(r.winnerTime ?? 0);
+  const standings = Array.isArray(r.standings) ? r.standings : [];
+  const hasPodium = standings.length >= 2;
+
+  if (gameoverStandings) {
+    gameoverStandings.classList.toggle('hidden', !hasPodium);
+    if (hasPodium) {
+      const youTag = currentLang === 'en' ? 'YOU' : 'TÚ';
+      const rows = [];
+      standings.forEach((entry, idx) => {
+        const rank = entry.rank || (idx + 1);
+        const rankClass = rank === 1 ? 'rank-1' : (rank === 2 ? 'rank-2' : (rank === 3 ? 'rank-3' : ''));
+        const isMe = Boolean(r.myId && entry.id === r.myId);
+        const posLabel = rank === 1 ? '🥇 #1' : (rank === 2 ? '🥈 #2' : (rank === 3 ? '🥉 #3' : `#${rank}`));
+        const skinIcon = (getSkinById(entry.skin || 'classic') || {}).icon || '🧭';
+        rows.push(`
+          <div class="go-rank-card ${rankClass} ${isMe ? 'is-me' : ''}">
+            <div class="go-rank-left">
+              <span class="go-rank-pos">${posLabel}</span>
+              <span class="go-rank-icon">${skinIcon}</span>
+              <span class="go-rank-name">${escapeHtml(entry.name || 'Jugador')}</span>
+              ${isMe ? `<span class="go-rank-me-tag">${youTag}</span>` : ''}
+            </div>
+            <div class="go-rank-chips">
+              <span class="go-win-chip">📏 <strong>${entry.meters || 0}m</strong></span>
+              <span class="go-win-chip">⏱️ <strong>${formatTime(entry.time || 0)}</strong></span>
+            </div>
+          </div>
+        `);
+        if (rank === 1 && standings.length > 1) {
+          rows.push('<div class="go-rank-divider" aria-hidden="true"></div>');
+        }
+      });
+      gameoverStandings.innerHTML = rows.join('');
+    } else {
+      gameoverStandings.innerHTML = '';
     }
+  }
+
+  if (gameoverStarsEarned) {
+    const showStars = hasPodium && (r.stars || 0) > 0;
+    gameoverStarsEarned.classList.toggle('hidden', !showStars);
+    if (showStars) {
+      gameoverStarsEarned.textContent = currentLang === 'en'
+        ? `⭐ +${r.stars} stars earned this round`
+        : `⭐ +${r.stars} estrellas ganadas en esta ronda`;
+    }
+  }
+
+  if (gameoverSoloStats) {
+    gameoverSoloStats.classList.toggle('hidden', hasPodium);
   }
   if (goStatMeters) goStatMeters.textContent = `${r.meters || 0}m`;
   if (goStatTime) goStatTime.textContent = formatTime(r.time || 0);
   if (goStatStars) goStatStars.textContent = String(r.stars || 0);
 
-  // En sala online: el Líder puede regresar a todos a la Lobby; invitados pueden ver la Lobby
+  // En sala online: solo el 👑 Líder tiene botón para nueva ronda; invitados esperan sin botón "Ir a la Lobby"
+  const inRoom = Boolean(multiplayer.roomCode);
+  const isHost = multiplayer.isHost();
   if (btnGameoverRetry) {
-    if (multiplayer.roomCode) {
-      btnGameoverRetry.innerHTML = multiplayer.isHost()
-        ? `🔄 <span>${currentLang === 'en' ? 'RETURN ALL TO LOBBY' : 'VOLVER TODOS A LA LOBBY'}</span>`
-        : `🌐 <span>${currentLang === 'en' ? 'GO TO ROOM LOBBY' : 'IR A LA LOBBY'}</span>`;
+    if (inRoom && !isHost) {
+      btnGameoverRetry.classList.add('hidden');
     } else {
-      btnGameoverRetry.innerHTML = `▶ <span>${t('btnPlayAgain')}</span>`;
+      btnGameoverRetry.classList.remove('hidden');
+      if (inRoom && isHost) {
+        btnGameoverRetry.innerHTML = `🔄 <span>${currentLang === 'en' ? 'NEW ROUND' : 'NUEVA RONDA'}</span>`;
+      } else {
+        btnGameoverRetry.innerHTML = `▶ <span>${t('btnPlayAgain')}</span>`;
+      }
     }
+  }
+  if (gameoverGuestWait) {
+    gameoverGuestWait.classList.toggle('hidden', !(inRoom && !isHost));
+    gameoverGuestWait.textContent = currentLang === 'en'
+      ? '⏳ Waiting for the 👑 Leader to start the next round...'
+      : '⏳ Esperando a que el 👑 Líder inicie otra ronda...';
   }
 }
 
@@ -1946,11 +1998,6 @@ if (btnGameoverMenu) {
     goToMainMenu();
   });
 }
-if (btnGameoverRanking) {
-  btnGameoverRanking.addEventListener('click', () => {
-    openModal('ranking');
-  });
-}
 if (btnSpecPrev) {
   btnSpecPrev.addEventListener('click', () => {
     btnSpecPrev.blur();
@@ -2073,6 +2120,18 @@ btnReset.addEventListener('click', () => {
 });
 
 btnOpenRankingTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('ranking'); });
+if (btnRankingTop) {
+  btnRankingTop.addEventListener('click', () => {
+    btnRankingTop.blur();
+    activeModal === 'ranking' ? closeModal() : openModal('ranking');
+  });
+}
+if (btnTopRecord) {
+  btnTopRecord.addEventListener('click', () => {
+    btnTopRecord.blur();
+    activeModal === 'ranking' ? closeModal() : openModal('ranking');
+  });
+}
 btnCloseRanking.addEventListener('click', () => closeModal());
 
 btnOnline.addEventListener('click', () => { btnOnline.blur(); activeModal === 'online' ? closeModal() : openModal('online'); });
