@@ -411,7 +411,8 @@ export class NightHawkGame {
     const tr = trailId
       ? getTrailById(trailId)
       : (this.cosmetics ? this.cosmetics.getEquippedTrail() : getTrailById('classic'));
-    const cols = tr.colors || [PALETTE.cream];
+    if (!tr || tr.id === 'none' || tr.shape === 'none' || !tr.colors || tr.colors.length === 0) return;
+    const cols = tr.colors;
     const scale = tr.size || 1.1;
     for (let i = 0; i < count; i++) {
       const color = cols[Math.floor(Math.random() * cols.length)] || PALETTE.cream;
@@ -600,6 +601,8 @@ export class NightHawkGame {
     winnerTime,
     winnerSkin = 'classic',
     winnerHat = 'none',
+    winnerShirt = 'none',
+    winnerBackpack = 'none',
     winnerBoots = 'classic',
     winnerTrail = 'classic',
     winnerVictory = 'classic',
@@ -625,6 +628,8 @@ export class NightHawkGame {
       winnerTime: finalWinnerTime,
       winnerSkin: isWinner && this.cosmetics ? this.cosmetics.getEquippedSkin().id : winnerSkin,
       winnerHat: isWinner && this.cosmetics ? this.cosmetics.getEquippedHat().id : winnerHat,
+      winnerShirt: isWinner && this.cosmetics ? this.cosmetics.getEquippedShirt().id : winnerShirt,
+      winnerBackpack: isWinner && this.cosmetics ? this.cosmetics.getEquippedBackpack().id : winnerBackpack,
       winnerBoots: isWinner && this.cosmetics ? this.cosmetics.getEquippedBoots().id : winnerBoots,
       winnerTrail: isWinner && this.cosmetics ? this.cosmetics.getEquippedTrail().id : winnerTrail,
       winnerVictory: isWinner && this.cosmetics ? this.cosmetics.getEquippedVictory().id : winnerVictory,
@@ -694,6 +699,8 @@ export class NightHawkGame {
     winnerTime = null,
     winnerSkin = 'classic',
     winnerHat = 'none',
+    winnerShirt = 'none',
+    winnerBackpack = 'none',
     winnerBoots = 'classic',
     winnerTrail = 'classic',
     winnerVictory = 'classic',
@@ -716,6 +723,8 @@ export class NightHawkGame {
       winnerTime: typeof winnerTime === 'number' ? winnerTime : null,
       winnerSkin,
       winnerHat,
+      winnerShirt,
+      winnerBackpack,
       winnerBoots,
       winnerTrail,
       winnerVictory,
@@ -1084,6 +1093,8 @@ export class NightHawkGame {
         skin: this.cosmetics ? this.cosmetics.getEquippedSkin().id : 'classic',
         trail: this.cosmetics ? this.cosmetics.getEquippedTrail().id : 'classic',
         hat: this.cosmetics ? this.cosmetics.getEquippedHat().id : 'none',
+        shirt: this.cosmetics ? this.cosmetics.getEquippedShirt().id : 'none',
+        backpack: this.cosmetics ? this.cosmetics.getEquippedBackpack().id : 'none',
         boots: this.cosmetics ? this.cosmetics.getEquippedBoots().id : 'classic',
         icon: this.cosmetics ? this.cosmetics.getEquippedIcon().id : 'compass',
         victory: this.cosmetics ? this.cosmetics.getEquippedVictory().id : 'classic',

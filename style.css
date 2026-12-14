@@ -685,31 +685,79 @@ input {
   box-shadow: 0 1.5px 0 #144e8a;
 }
 
-.shop-cat-tabs {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
-  background: rgba(255, 255, 255, 0.72);
+.shop-cat-carousel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.78);
   border: 1.5px solid #a9d2f5;
-  border-radius: 12px;
-  padding: 3px;
+  border-radius: 13px;
+  padding: 4px;
+}
+
+.shop-cat-arrow {
+  width: 26px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1.5px solid #a9d2f5;
+  background: linear-gradient(180deg, #ffffff 0%, #e4f3ff 100%);
+  color: #1c538a;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 rgba(43, 139, 230, 0.22);
+  transition: transform 0.08s ease, filter 0.14s ease;
+}
+
+.shop-cat-arrow:hover {
+  filter: brightness(1.04);
+}
+
+.shop-cat-arrow:active {
+  transform: translateY(1px);
+}
+
+.shop-cat-tabs {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 1px 2px 2px;
+}
+
+.shop-cat-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .shop-cat-btn {
-  border: none;
-  border-radius: 8px;
+  flex: 0 0 calc((100% - 15px) / 4);
+  min-width: 78px;
+  scroll-snap-align: center;
+  border: 1.5px solid transparent;
+  border-radius: 9px;
   background: transparent;
   color: #2f5f8f;
   font-family: inherit;
   font-size: 10px;
   font-weight: 900;
-  padding: 5px 2px;
+  padding: 5px 4px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  transition: background 0.14s ease, color 0.14s ease;
+  justify-content: center;
+  gap: 1.5px;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .shop-cat-btn .cat-ico {
@@ -719,8 +767,33 @@ input {
 
 .shop-cat-btn.active {
   background: linear-gradient(180deg, #fffaf0 0%, #ffe699 100%);
+  border-color: #d49818;
   color: #543107;
   box-shadow: 0 2px 0 rgba(168, 114, 16, 0.28), inset 0 1px 0 #ffffff;
+}
+
+.shop-cat-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: -2px;
+}
+
+.shop-cat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: none;
+  background: #b5d4f0;
+  cursor: pointer;
+  padding: 0;
+  transition: width 0.16s ease, background 0.16s ease;
+}
+
+.shop-cat-dot.active {
+  width: 18px;
+  background: #2b8be6;
 }
 
 .shop-grid-v2 {
@@ -830,8 +903,9 @@ input {
 }
 
 @media (max-width: 580px) {
-  .shop-cat-tabs {
-    grid-template-columns: repeat(3, 1fr);
+  .shop-cat-btn {
+    flex: 0 0 calc((100% - 10px) / 3);
+    min-width: 68px;
   }
   .shop-grid-v2 {
     grid-template-columns: repeat(2, 1fr);

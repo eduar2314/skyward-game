@@ -357,6 +357,8 @@ export class MultiplayerClient {
         winnerTime: typeof msg.winnerTime === 'number' ? msg.winnerTime : null,
         winnerSkin: msg.winnerSkin || 'classic',
         winnerHat: msg.winnerHat || 'none',
+        winnerShirt: msg.winnerShirt || 'none',
+        winnerBackpack: msg.winnerBackpack || 'none',
         winnerBoots: msg.winnerBoots || 'classic',
         winnerTrail: msg.winnerTrail || 'classic',
         winnerVictory: msg.winnerVictory || 'classic',
@@ -427,6 +429,8 @@ export class MultiplayerClient {
       existing.skin = data.skin || existing.skin;
       existing.trail = data.trail || existing.trail;
       existing.hat = data.hat || existing.hat || 'none';
+      existing.shirt = data.shirt || existing.shirt || 'none';
+      existing.backpack = data.backpack || existing.backpack || 'none';
       existing.boots = data.boots || existing.boots || 'classic';
       existing.icon = data.icon || existing.icon || 'compass';
       if (typeof data.isHost === 'boolean') existing.isHost = data.isHost;
@@ -461,6 +465,8 @@ export class MultiplayerClient {
         skin: data.skin || 'classic',
         trail: data.trail || 'classic',
         hat: data.hat || 'none',
+        shirt: data.shirt || 'none',
+        backpack: data.backpack || 'none',
         boots: data.boots || 'classic',
         icon: data.icon || 'compass',
         isHost: Boolean(data.isHost),

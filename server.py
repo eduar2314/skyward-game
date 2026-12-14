@@ -314,6 +314,8 @@ def build_room_roster(code):
             "skin": c["skin"],
             "trail": c["trail"],
             "hat": c.get("hat", "none"),
+            "shirt": c.get("shirt", "none"),
+            "backpack": c.get("backpack", "none"),
             "boots": c.get("boots", "classic"),
             "icon": c.get("icon", "compass"),
             "isHost": is_host,
@@ -407,6 +409,8 @@ async def evaluate_room_match_end(code):
             w_live = room["clients"].get(winner_id) if winner_id else None
             w_skin = (w_live.get("skin") if w_live else None) or w_part.get("skin") or "classic"
             w_hat = (w_live.get("hat") if w_live else None) or w_part.get("hat") or "none"
+            w_shirt = (w_live.get("shirt") if w_live else None) or w_part.get("shirt") or "none"
+            w_backpack = (w_live.get("backpack") if w_live else None) or w_part.get("backpack") or "none"
             w_boots = (w_live.get("boots") if w_live else None) or w_part.get("boots") or "classic"
             w_trail = (w_live.get("trail") if w_live else None) or w_part.get("trail") or "classic"
             w_victory = (w_live.get("victory") if w_live else None) or w_part.get("victory") or "classic"
@@ -420,6 +424,8 @@ async def evaluate_room_match_end(code):
                 "winnerTime": round(float(winner_time), 1) if had_multi else None,
                 "winnerSkin": w_skin if had_multi else None,
                 "winnerHat": w_hat if had_multi else None,
+                "winnerShirt": w_shirt if had_multi else None,
+                "winnerBackpack": w_backpack if had_multi else None,
                 "winnerBoots": w_boots if had_multi else None,
                 "winnerTrail": w_trail if had_multi else None,
                 "winnerVictory": w_victory if had_multi else None,
@@ -445,6 +451,8 @@ async def evaluate_room_match_end(code):
             w_part = room.get("participants", {}).get(winner_id, {}) if winner_id else {}
             w_skin = (winner_client.get("skin") if winner_client else None) or w_part.get("skin") or "classic"
             w_hat = (winner_client.get("hat") if winner_client else None) or w_part.get("hat") or "none"
+            w_shirt = (winner_client.get("shirt") if winner_client else None) or w_part.get("shirt") or "none"
+            w_backpack = (winner_client.get("backpack") if winner_client else None) or w_part.get("backpack") or "none"
             w_boots = (winner_client.get("boots") if winner_client else None) or w_part.get("boots") or "classic"
             w_trail = (winner_client.get("trail") if winner_client else None) or w_part.get("trail") or "classic"
             w_victory = (winner_client.get("victory") if winner_client else None) or w_part.get("victory") or "classic"
@@ -458,6 +466,8 @@ async def evaluate_room_match_end(code):
                 "winnerTime": round(float(winner_time), 1) if winner_time is not None else None,
                 "winnerSkin": w_skin if winner_id else None,
                 "winnerHat": w_hat if winner_id else None,
+                "winnerShirt": w_shirt if winner_id else None,
+                "winnerBackpack": w_backpack if winner_id else None,
                 "winnerBoots": w_boots if winner_id else None,
                 "winnerTrail": w_trail if winner_id else None,
                 "winnerVictory": w_victory if winner_id else None,
@@ -507,6 +517,8 @@ async def handle_ws_client(reader, writer, headers):
         "skin": "classic",
         "trail": "classic",
         "hat": "none",
+        "shirt": "none",
+        "backpack": "none",
         "boots": "classic",
         "icon": "compass",
         "victory": "classic",
@@ -748,6 +760,8 @@ async def handle_ws_client(reader, writer, headers):
                         "name": c["name"],
                         "skin": c.get("skin", "classic"),
                         "hat": c.get("hat", "none"),
+                        "shirt": c.get("shirt", "none"),
+                        "backpack": c.get("backpack", "none"),
                         "boots": c.get("boots", "classic"),
                         "trail": c.get("trail", "classic"),
                         "victory": c.get("victory", "classic"),
@@ -879,6 +893,10 @@ async def handle_ws_client(reader, writer, headers):
                     client["trail"] = str(msg["trail"])[:24]
                 if "hat" in msg:
                     client["hat"] = str(msg["hat"])[:24]
+                if "shirt" in msg:
+                    client["shirt"] = str(msg["shirt"])[:24]
+                if "backpack" in msg:
+                    client["backpack"] = str(msg["backpack"])[:24]
                 if "boots" in msg:
                     client["boots"] = str(msg["boots"])[:24]
                 if "icon" in msg:
@@ -917,6 +935,8 @@ async def handle_ws_client(reader, writer, headers):
                     p["name"] = client["name"]
                     p["skin"] = client["skin"]
                     p["hat"] = client.get("hat", "none")
+                    p["shirt"] = client.get("shirt", "none")
+                    p["backpack"] = client.get("backpack", "none")
                     p["boots"] = client.get("boots", "classic")
                     p["trail"] = client.get("trail", "classic")
                     p["victory"] = client.get("victory", "classic")
@@ -929,6 +949,8 @@ async def handle_ws_client(reader, writer, headers):
                     "skin": client["skin"],
                     "trail": client["trail"],
                     "hat": client.get("hat", "none"),
+                    "shirt": client.get("shirt", "none"),
+                    "backpack": client.get("backpack", "none"),
                     "boots": client.get("boots", "classic"),
                     "icon": client.get("icon", "compass"),
                     "state": st,

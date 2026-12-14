@@ -654,8 +654,13 @@
                 </div>
               </div>
 
-              <!-- Pestañas por Categoría (Skins, Estelas, Cascos, Botas, Íconos, Victorias) -->
-              <div id="shop-cat-tabs" class="shop-cat-tabs" role="tablist"></div>
+              <!-- Carrusel de Categorías (Skins, Cascos, Camisas, Mochilas, Botas, Estelas, Íconos, Victorias) -->
+              <div class="shop-cat-carousel">
+                <button id="btn-shop-cat-prev" class="shop-cat-arrow" type="button" aria-label="Categoría anterior">◀</button>
+                <div id="shop-cat-tabs" class="shop-cat-tabs" role="tablist"></div>
+                <button id="btn-shop-cat-next" class="shop-cat-arrow" type="button" aria-label="Siguiente categoría">▶</button>
+              </div>
+              <div id="shop-cat-dots" class="shop-cat-dots" aria-hidden="true"></div>
 
               <div id="shop-feedback" class="ranking-feedback friends-feedback-compact" aria-live="polite"></div>
 
@@ -720,6 +725,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=29"></script>
+  <script type="module" src="./src/main.js?v=30"></script>
 </body>
 </html>

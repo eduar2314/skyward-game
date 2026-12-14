@@ -449,12 +449,15 @@ const friendsListEl = document.getElementById('friends-list');
 
 let friendsPresence = {}; // nameLower -> { online, room, skin, meters }
 
-// Elementos Tienda V2 (6 Categorías, Filtro de Propiedad y Paginación)
+// Elementos Tienda V3 (8 Categorías en Carrusel, Filtro de Propiedad y Paginación)
 const btnOpenShopTitle = document.getElementById('btn-open-shop-title');
 const btnCloseShop = document.getElementById('btn-close-shop');
 const shopStarsBank = document.getElementById('shop-stars-bank');
 const shopFeedback = document.getElementById('shop-feedback');
 const shopCatTabs = document.getElementById('shop-cat-tabs');
+const btnShopCatPrev = document.getElementById('btn-shop-cat-prev');
+const btnShopCatNext = document.getElementById('btn-shop-cat-next');
+const shopCatDots = document.getElementById('shop-cat-dots');
 const shopFilterBar = document.getElementById('shop-filter-bar');
 const shopItemsGrid = document.getElementById('shop-items-grid');
 const shopPager = document.getElementById('shop-pager');
@@ -1218,13 +1221,18 @@ function getShopItemSwatch(catId, item) {
   if (catId === 'skins') {
     return `background:linear-gradient(135deg, ${item.tunic} 55%, ${item.scarf} 55%);`;
   }
+  if (catId === 'shirts' || catId === 'backpacks') {
+    const c1 = item.c1 || '#E5DCC5';
+    const c2 = item.c2 || '#C9B996';
+    return `background:linear-gradient(135deg, ${c1} 58%, ${c2} 58%);`;
+  }
   if (catId === 'trails' || catId === 'victories') {
-    const cols = item.colors || ['#FFFDF4', '#FFE066'];
+    const cols = item.colors && item.colors.length > 0 ? item.colors : ['#EAE2CF', '#D2C4A3'];
     return `background:${cols.length > 1 ? `linear-gradient(135deg, ${cols.join(', ')})` : cols[0]};`;
   }
   if (catId === 'boots') {
-    const c1 = item.color || '#6E4226';
-    const c2 = item.trim || '#F5C23B';
+    const c1 = item.color || '#E5DCC5';
+    const c2 = item.trim || '#B8A682';
     return `background:linear-gradient(135deg, ${c1} 60%, ${c2} 60%);`;
   }
   if (catId === 'hats') {
@@ -1233,7 +1241,24 @@ function getShopItemSwatch(catId, item) {
   return `background:${item.bg || '#FFF8E0'};`;
 }
 
-function renderShop() {
+function getShopThemeBadge(item) {
+  const th = item.theme || item.holiday;
+  if (th === 'xmas') return '<span class="shop-holiday-badge" title="Navidad">🎄</span>';
+  if (th === 'halloween') return '<span class="shop-holiday-badge" title="Halloween">🎃</span>';
+  if (th === 'games') return '<span class="shop-holiday-badge" title="Juegos">🎮</span>';
+  if (th === 'movies') return '<span class="shop-holiday-badge" title="Películas">🎬</span>';
+  return '';
+}
+
+function setShopCategory(catId, scrollTab = true) {
+  if (!SHOP_CATEGORIES.some((c) => c.id === catId)) return;
+  shopCategory = catId;
+  shopPage = 1;
+  setShopFeedback('');
+  renderShop(scrollTab);
+}
+
+function renderShop(scrollActiveCat = false) {
   if (!shopItemsGrid) return;
   shopStarsBank.textContent = `⭐ ${cosmetics.getStars()}`;
 
@@ -1247,6 +1272,17 @@ function renderShop() {
         </button>
       `;
     }).join('');
+    if (scrollActiveCat) {
+      const activeBtn = shopCatTabs.querySelector('.shop-cat-btn.active');
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+    }
+  }
+  if (shopCatDots) {
+    shopCatDots.innerHTML = SHOP_CATEGORIES.map((c) => `
+      <button type="button" class="shop-cat-dot ${c.id === shopCategory ? 'active' : ''}" data-shop-dot="${c.id}" aria-label="${c.labelEs}"></button>
+    `).join('');
   }
 
   if (shopFilterBar) {
@@ -1284,11 +1320,11 @@ function renderShop() {
       const rarLabel = currentLang === 'en' ? rar.labelEn : rar.labelEs;
       const priceLabel = equipped ? t('equipped') : (owned ? t('useLabel') : `⭐ ${item.cost}`);
       const swatchStyle = getShopItemSwatch(shopCategory, item);
-      const holidayBadge = item.holiday === 'xmas' ? '<span class="shop-holiday-badge" title="Navidad">🎄</span>' : '';
+      const themeBadge = getShopThemeBadge(item);
       return `
         <button type="button" class="shop-card shop-card-v2 rarity-${rar.id} ${owned ? 'owned' : ''} ${equipped ? 'equipped' : ''}" data-shop-item="${item.id}">
           <span class="shop-rarity-pill" style="background:${rar.bg};color:${rar.color};border:1px solid ${rar.border};">${rarLabel}</span>
-          ${holidayBadge}
+          ${themeBadge}
           <div class="shop-swatch" style="${swatchStyle}">${item.icon}</div>
           <div class="shop-card-name">${escapeHtml(item.name)}</div>
           <div class="shop-card-price">${priceLabel}</div>
@@ -1311,10 +1347,28 @@ if (shopCatTabs) {
   shopCatTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shop-cat]');
     if (!btn) return;
-    shopCategory = btn.dataset.shopCat;
-    shopPage = 1;
-    setShopFeedback('');
-    renderShop();
+    setShopCategory(btn.dataset.shopCat, true);
+  });
+}
+if (btnShopCatPrev) {
+  btnShopCatPrev.addEventListener('click', () => {
+    const idx = SHOP_CATEGORIES.findIndex((c) => c.id === shopCategory);
+    const prev = SHOP_CATEGORIES[(idx - 1 + SHOP_CATEGORIES.length) % SHOP_CATEGORIES.length];
+    setShopCategory(prev.id, true);
+  });
+}
+if (btnShopCatNext) {
+  btnShopCatNext.addEventListener('click', () => {
+    const idx = SHOP_CATEGORIES.findIndex((c) => c.id === shopCategory);
+    const next = SHOP_CATEGORIES[(idx + 1) % SHOP_CATEGORIES.length];
+    setShopCategory(next.id, true);
+  });
+}
+if (shopCatDots) {
+  shopCatDots.addEventListener('click', (e) => {
+    const dot = e.target.closest('[data-shop-dot]');
+    if (!dot) return;
+    setShopCategory(dot.dataset.shopDot, true);
   });
 }
 if (shopFilterBar) {
@@ -1361,6 +1415,8 @@ if (shopItemsGrid) {
             ribbon: currentLang === 'en' ? '🎬 VICTORY ANIMATION 🎬' : '🎬 ANIMACIÓN DE VICTORIA 🎬',
             skin: cosmetics.getEquippedSkin().id,
             hat: cosmetics.getEquippedHat().id,
+            shirt: cosmetics.getEquippedShirt().id,
+            backpack: cosmetics.getEquippedBackpack().id,
             boots: cosmetics.getEquippedBoots().id,
             trail: cosmetics.getEquippedTrail().id,
             victory: itemId,
@@ -1393,6 +1449,8 @@ if (shopItemsGrid) {
       category: shopCategory,
       skin: shopCategory === 'skins' ? itemId : cosmetics.getEquippedSkin().id,
       hat: shopCategory === 'hats' ? itemId : cosmetics.getEquippedHat().id,
+      shirt: shopCategory === 'shirts' ? itemId : cosmetics.getEquippedShirt().id,
+      backpack: shopCategory === 'backpacks' ? itemId : cosmetics.getEquippedBackpack().id,
       boots: shopCategory === 'boots' ? itemId : cosmetics.getEquippedBoots().id,
       trail: shopCategory === 'trails' ? itemId : cosmetics.getEquippedTrail().id,
       victory: shopCategory === 'victories' ? itemId : cosmetics.getEquippedVictory().id,
@@ -2255,6 +2313,8 @@ function handleStateChange(state) {
             : `👑 ${r.winnerName}`,
           skin: r.winnerSkin || 'classic',
           hat: r.winnerHat || 'none',
+          shirt: r.winnerShirt || 'none',
+          backpack: r.winnerBackpack || 'none',
           boots: r.winnerBoots || 'classic',
           trail: r.winnerTrail || 'classic',
           victory: r.winnerVictory || 'classic',
