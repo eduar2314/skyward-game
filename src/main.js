@@ -416,10 +416,13 @@ const lobbyMembersCaption = document.getElementById('lobby-members-caption');
 const overlayConfirm = document.getElementById('overlay-confirm');
 const confirmRibbon = document.getElementById('confirm-ribbon');
 const confirmTitle = document.getElementById('confirm-title');
+const confirmPreviewWrap = document.getElementById('confirm-preview-wrap');
+const confirmPreviewCanvas = document.getElementById('confirm-preview-canvas');
 const confirmMessage = document.getElementById('confirm-message');
 const btnConfirmYes = document.getElementById('btn-confirm-yes');
 const btnConfirmNo = document.getElementById('btn-confirm-no');
 let pendingConfirmAction = null;
+let confirmPreviewRaf = null;
 const btnLobbyStart = document.getElementById('btn-lobby-start');
 const btnLobbyReady = document.getElementById('btn-lobby-ready');
 const btnLobbyReturn = document.getElementById('btn-lobby-return');
@@ -1377,30 +1380,48 @@ if (shopItemsGrid) {
       return;
     }
 
-    // Si no alcanzan las estrellas, avisar directo sin abrir modal
+    // Mostrar VISTA PREVIA EN VIVO de cualquier artículo (Skins, Estelas, Cascos, Botas, Íconos, Victorias)
+    // y preguntar ahí mismo si confirma la compra (o avisar cuántas estrellas faltan)!
     const starsNow = cosmetics.getStars();
-    if (starsNow < item.cost) {
-      setShopFeedback(
-        currentLang === 'en'
-          ? `You need ${item.cost - starsNow} more ⭐ for "${item.name}".`
-          : `Te faltan ${item.cost - starsNow} ⭐ para "${item.name}".`,
-        true
-      );
-      return;
-    }
-
-    // Pedir confirmación antes de gastar estrellas en la Tienda!
+    const canAfford = starsNow >= item.cost;
     const rar = getRarityInfo(item.rarity);
     const rarLabel = currentLang === 'en' ? rar.labelEn : rar.labelEs;
     const balanceAfter = starsNow - item.cost;
+    const missing = item.cost - starsNow;
+
+    const previewOpts = {
+      category: shopCategory,
+      skin: shopCategory === 'skins' ? itemId : cosmetics.getEquippedSkin().id,
+      hat: shopCategory === 'hats' ? itemId : cosmetics.getEquippedHat().id,
+      boots: shopCategory === 'boots' ? itemId : cosmetics.getEquippedBoots().id,
+      trail: shopCategory === 'trails' ? itemId : cosmetics.getEquippedTrail().id,
+      victory: shopCategory === 'victories' ? itemId : cosmetics.getEquippedVictory().id,
+      iconGlyph: item.icon || '🧭',
+      iconBg: item.bg || '#FFF5D1',
+      playerName: ranking.getPlayerName()
+    };
+
     openConfirmModal({
-      ribbon: currentLang === 'en' ? '🛒 CONFIRM PURCHASE 🛒' : '🛒 CONFIRMAR COMPRA 🛒',
-      title: currentLang === 'en' ? `BUY ${item.icon} ${item.name.toUpperCase()}?` : `¿COMPRAR ${item.icon} ${item.name.toUpperCase()}?`,
-      message: currentLang === 'en'
-        ? `${item.name} (${rarLabel}) costs ⭐ ${item.cost}. You will have ⭐ ${balanceAfter} left.`
-        : `${item.name} (${rarLabel}) cuesta ⭐ ${item.cost}. Te quedarán ⭐ ${balanceAfter} estrellas.`,
-      confirmText: currentLang === 'en' ? `✓ Buy · ⭐ ${item.cost}` : `✓ Comprar · ⭐ ${item.cost}`,
-      onConfirm: executeBuyOrEquip
+      ribbon: canAfford
+        ? (currentLang === 'en' ? '🛒 PREVIEW & CONFIRM 🛒' : '🛒 VISTA PREVIA Y COMPRA 🛒')
+        : (currentLang === 'en' ? '👀 ITEM PREVIEW 👀' : '👀 VISTA PREVIA 👀'),
+      title: `${item.icon} ${item.name.toUpperCase()}`,
+      message: canAfford
+        ? (currentLang === 'en'
+          ? `Rarity: ${rarLabel} · Price: ⭐ ${item.cost} · Balance after: ⭐ ${balanceAfter}`
+          : `Rareza: ${rarLabel} · Precio: ⭐ ${item.cost} · Te quedarán ⭐ ${balanceAfter}`)
+        : (currentLang === 'en'
+          ? `Rarity: ${rarLabel} · Price: ⭐ ${item.cost} · You need ${missing} more ⭐`
+          : `Rareza: ${rarLabel} · Precio: ⭐ ${item.cost} · Te faltan ${missing} ⭐`),
+      confirmText: canAfford
+        ? (currentLang === 'en' ? `✓ Buy · ⭐ ${item.cost}` : `✓ Comprar · ⭐ ${item.cost}`)
+        : (currentLang === 'en' ? `🔒 Need ${missing} ⭐` : `🔒 Faltan ${missing} ⭐`),
+      cancelText: canAfford
+        ? (currentLang === 'en' ? '✕ Cancel' : '✕ Cancelar')
+        : (currentLang === 'en' ? '✕ Close' : '✕ Cerrar'),
+      confirmDisabled: !canAfford,
+      preview: previewOpts,
+      onConfirm: canAfford ? executeBuyOrEquip : null
     });
   });
 }
@@ -1993,22 +2014,51 @@ function getModeDisplayName(mode) {
   return (currentLang === 'en' ? namesEn : namesEs)[mode] || '🧗 Escalada Libre';
 }
 
-function openConfirmModal({ ribbon, title, message, confirmText, onConfirm }) {
+function openConfirmModal({ ribbon, title, message, confirmText, cancelText, confirmDisabled = false, preview = null, onConfirm }) {
   if (!overlayConfirm) {
     if (typeof onConfirm === 'function') onConfirm();
     return;
   }
-  pendingConfirmAction = onConfirm || null;
+  if (confirmPreviewRaf) {
+    cancelAnimationFrame(confirmPreviewRaf);
+    confirmPreviewRaf = null;
+  }
+  pendingConfirmAction = confirmDisabled ? null : (onConfirm || null);
   if (confirmRibbon) confirmRibbon.textContent = ribbon || (currentLang === 'en' ? '👑 LEADER CONFIRMATION' : '👑 CONFIRMACIÓN DEL LÍDER');
   if (confirmTitle) confirmTitle.textContent = title || (currentLang === 'en' ? 'CONFIRM ACTION' : 'CONFIRMAR');
   if (confirmMessage) confirmMessage.textContent = message || '';
-  if (btnConfirmYes) btnConfirmYes.textContent = confirmText || (currentLang === 'en' ? '✓ Confirm' : '✓ Confirmar');
-  if (btnConfirmNo) btnConfirmNo.textContent = currentLang === 'en' ? '✕ Cancel' : '✕ Cancelar';
+  if (btnConfirmYes) {
+    btnConfirmYes.textContent = confirmText || (currentLang === 'en' ? '✓ Confirm' : '✓ Confirmar');
+    btnConfirmYes.disabled = Boolean(confirmDisabled);
+  }
+  if (btnConfirmNo) btnConfirmNo.textContent = cancelText || (currentLang === 'en' ? '✕ Cancel' : '✕ Cancelar');
+
+  if (confirmPreviewWrap && confirmPreviewCanvas) {
+    confirmPreviewWrap.classList.toggle('hidden', !preview);
+    if (preview) {
+      const startMs = performance.now();
+      const tickPreview = (now) => {
+        if (!overlayConfirm || overlayConfirm.classList.contains('hidden')) {
+          confirmPreviewRaf = null;
+          return;
+        }
+        renderer.renderShopItemPreviewFrame(confirmPreviewCanvas, preview, (now - startMs) / 1000);
+        confirmPreviewRaf = requestAnimationFrame(tickPreview);
+      };
+      confirmPreviewRaf = requestAnimationFrame(tickPreview);
+    }
+  }
+
   overlayConfirm.classList.remove('hidden');
 }
 
 function closeConfirmModal() {
   pendingConfirmAction = null;
+  if (confirmPreviewRaf) {
+    cancelAnimationFrame(confirmPreviewRaf);
+    confirmPreviewRaf = null;
+  }
+  if (confirmPreviewWrap) confirmPreviewWrap.classList.add('hidden');
   if (overlayConfirm) overlayConfirm.classList.add('hidden');
 }
 

@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=38" />
+  <link rel="stylesheet" href="./style.css?v=39" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -685,12 +685,15 @@
           <button id="btn-spec-next" class="spec-arrow" type="button" title="Siguiente jugador">▶</button>
         </div>
 
-        <!-- Modal de Confirmación (Compras de Tienda / Acciones del Líder) -->
+        <!-- Modal de Confirmación con Vista Previa en Vivo (Compras de Tienda / Acciones del Líder) -->
         <div id="overlay-confirm" class="overlay overlay-confirm hidden">
           <div class="panel panel-standard confirm-panel">
             <div id="confirm-ribbon" class="panel-ribbon online-ribbon-compact">👑 CONFIRMACIÓN</div>
             <h1 id="confirm-title" class="embossed-title confirm-title-compact">¿CONFIRMAR?</h1>
             <div class="sky-modal-box">
+              <div id="confirm-preview-wrap" class="confirm-preview-wrap hidden">
+                <canvas id="confirm-preview-canvas" width="320" height="168"></canvas>
+              </div>
               <div class="lobby-section">
                 <p id="confirm-message" class="confirm-msg-text">¿Seguro que deseas continuar?</p>
               </div>

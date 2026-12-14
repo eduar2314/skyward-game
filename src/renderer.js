@@ -6642,6 +6642,238 @@ export class NightHawkRenderer {
     ctx.restore();
   }
 
+  /**
+   * Vista previa animada en vivo dentro del modal de confirmación de compra de la Tienda:
+   * soporta las 6 categorías (skins, trails, hats, boots, icons, victories)!
+   */
+  renderShopItemPreviewFrame(previewCanvas, opts, elapsedSec) {
+    if (!previewCanvas) return;
+    const cat = opts.category || 'skins';
+    if (cat === 'victories') {
+      this.renderVictoryStageFrame(previewCanvas, {
+        skin: opts.skin || 'classic',
+        hat: opts.hat || 'none',
+        boots: opts.boots || 'classic',
+        trail: opts.trail || 'classic',
+        victory: opts.victory || 'classic'
+      }, elapsedSec, 3.8);
+      return;
+    }
+
+    const ctx = previewCanvas.getContext('2d');
+    const W = previewCanvas.width;
+    const H = previewCanvas.height;
+
+    // Fondo diorama soleado / nocturno suave según categoría
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    if (cat === 'trails') {
+      bg.addColorStop(0, '#131C3E');
+      bg.addColorStop(0.6, '#23356E');
+      bg.addColorStop(1, '#3B4D8A');
+    } else if (cat === 'icons') {
+      bg.addColorStop(0, '#FFF7D6');
+      bg.addColorStop(0.55, '#E8F6FF');
+      bg.addColorStop(1, '#D4EEFF');
+    } else {
+      bg.addColorStop(0, '#53B7F2');
+      bg.addColorStop(0.65, '#9CE0FF');
+      bg.addColorStop(1, '#E2F7FF');
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Vista previa especializada para Íconos de Perfil 🖼️
+    if (cat === 'icons') {
+      const pulse = 1 + Math.sin(elapsedSec * 4.2) * 0.06;
+      // Destellos radiales dorados
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate(elapsedSec * 0.5);
+      for (let i = 0; i < 10; i++) {
+        ctx.rotate(Math.PI / 5);
+        ctx.fillStyle = 'rgba(245, 194, 59, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(-16, -W); ctx.lineTo(16, -W); ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Tarjeta mini de perfil estilo HUD en vivo
+      const cardW = 224;
+      const cardH = 74;
+      const cx = (W - cardW) / 2;
+      const cy = (H - cardH) / 2;
+      ctx.save();
+      ctx.fillStyle = '#FFFDF5';
+      ctx.strokeStyle = '#C99B44';
+      ctx.lineWidth = 3;
+      this.roundRect(ctx, cx, cy, cardW, cardH, 18);
+      ctx.fill(); ctx.stroke();
+
+      // Medallón del ícono
+      ctx.save();
+      ctx.translate(cx + 38, cy + cardH / 2);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = opts.iconBg || '#FFF5D1';
+      ctx.strokeStyle = '#C98610';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = '26px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(opts.iconGlyph || '🧭', 0, 2);
+      ctx.restore();
+
+      // Nombre + barrita de ejemplo
+      ctx.fillStyle = '#4A2F1D';
+      ctx.font = '900 15px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(opts.playerName || 'Explorador', cx + 74, cy + 25);
+
+      ctx.fillStyle = '#462D24';
+      this.roundRect(ctx, cx + 74, cy + 40, 128, 16, 8);
+      ctx.fill();
+      ctx.fillStyle = '#38C953';
+      this.roundRect(ctx, cx + 76, cy + 42, 124, 12, 6);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 9px "Trebuchet MS", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SKYWARD PROFILE', cx + 138, cy + 48.5);
+      ctx.restore();
+      return;
+    }
+
+    // Nubes suaves / estrellas de fondo
+    if (cat === 'trails') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      for (let i = 0; i < 18; i++) {
+        const sx = (i * 47 + 19) % W;
+        const sy = (i * 29 + 11) % (H - 42);
+        ctx.beginPath(); ctx.arc(sx, sy, 1.3 + (i % 2) * 0.8, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      for (const [cx, cy, r] of [[60, 40, 20], [265, 34, 24], [170, 28, 16]]) {
+        const ox = ((cx + elapsedSec * 8) % (W + 60)) - 30;
+        ctx.beginPath();
+        ctx.arc(ox, cy, r, 0, Math.PI * 2);
+        ctx.arc(ox + r * 0.8, cy + 4, r * 0.72, 0, Math.PI * 2);
+        ctx.arc(ox - r * 0.75, cy + 5, r * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Plataforma diorama verde/piedra en la base
+    const groundY = H - 30;
+    ctx.save();
+    ctx.fillStyle = '#A66A3C';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.6;
+    this.roundRect(ctx, 26, groundY, W - 52, 24, 10);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#57D658';
+    this.roundRect(ctx, 26, groundY, W - 52, 9, 6);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Movimiento demostrativo según categoría
+    let heroX = W / 2;
+    let hopY = 0;
+    let facing = 1;
+    let grounded = true;
+
+    if (cat === 'trails') {
+      // Corre y brinca en bucle dejando la estela luminosa súper visible detrás!
+      const cycle = (elapsedSec * 0.65) % 1;
+      heroX = 76 + cycle * (W - 148);
+      const jumpPhase = (elapsedSec * 1.9) % 1;
+      hopY = Math.sin(jumpPhase * Math.PI) * 44;
+      grounded = hopY < 3;
+
+      const tr = getTrailById(opts.trail || 'classic');
+      const cols = tr.colors || ['#FFFDF4', '#FFE066'];
+      const sc = tr.size || 1.2;
+      ctx.save();
+      for (let i = 1; i <= 18; i++) {
+        const backT = Math.max(0, elapsedSec - i * 0.035);
+        const bc = (backT * 0.65) % 1;
+        if (bc > cycle) continue;
+        const bx = 76 + bc * (W - 148);
+        const bj = Math.sin(((backT * 1.9) % 1) * Math.PI) * 44;
+        const by = groundY - 12 - bj + Math.sin(i * 1.9) * 5;
+        const alpha = (1 - i / 19) * 0.92;
+        const rad = (5.2 - i * 0.2) * sc;
+        ctx.globalAlpha = alpha * 0.3;
+        ctx.fillStyle = cols[i % cols.length];
+        ctx.beginPath(); ctx.arc(bx, by, rad * 2.0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = alpha;
+        if (tr.shape === 'star') {
+          ctx.beginPath();
+          for (let k = 0; k < 8; k++) {
+            const rr = k % 2 === 0 ? rad * 1.4 : rad * 0.55;
+            const a = (k * Math.PI) / 4;
+            const sx = bx + Math.cos(a) * rr;
+            const sy = by + Math.sin(a) * rr;
+            if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath(); ctx.fill();
+        } else if (tr.shape === 'diamond') {
+          ctx.beginPath();
+          ctx.moveTo(bx, by - rad * 1.3); ctx.lineTo(bx + rad, by);
+          ctx.lineTo(bx, by + rad * 1.3); ctx.lineTo(bx - rad, by);
+          ctx.closePath(); ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.arc(bx, by, rad, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+    } else if (cat === 'boots') {
+      // Saltitos ágiles mostrando las botas, alitas y propulsores jet en acción!
+      const hopPhase = (elapsedSec * 1.8) % 1;
+      hopY = hopPhase < 0.6 ? Math.sin((hopPhase / 0.6) * Math.PI) * 28 : 0;
+      grounded = hopY < 2;
+      facing = Math.floor(elapsedSec * 0.7) % 2 === 0 ? 1 : -1;
+    } else {
+      // Skins y Cascos: pasito alegre + pequeño salto suave girando a ambos lados
+      const hopPhase = (elapsedSec * 1.35) % 1;
+      hopY = hopPhase < 0.45 ? Math.sin((hopPhase / 0.45) * Math.PI) * 16 : 0;
+      grounded = hopY < 2;
+      facing = Math.floor(elapsedSec * 0.65) % 2 === 0 ? 1 : -1;
+    }
+
+    const heroScale = cat === 'trails' ? 1.55 : (cat === 'hats' ? 2.1 : 2.0);
+    ctx.save();
+    ctx.translate(heroX, groundY - hopY);
+    ctx.scale(heroScale, heroScale);
+    this.drawHero(ctx, {
+      x: -17,
+      y: -44,
+      w: 34,
+      h: 44,
+      vx: facing * 120,
+      vy: grounded ? 0 : -180,
+      facing,
+      grounded,
+      crouching: false,
+      crouchBlend: 0,
+      runCycle: elapsedSec * 11,
+      scaleX: 1,
+      scaleY: 1,
+      stunTimer: 0,
+      invulnTimer: 0,
+      freezeTimer: 0,
+      stickyTimer: 0,
+      bubbleTimer: 0,
+      confuseTimer: 0,
+      antennaAngle: Math.sin(elapsedSec * 8) * 0.25,
+      emote: null,
+      emoteTimer: 0
+    }, elapsedSec, 0, false, opts.skin || 'classic', null, opts.hat || 'none', opts.boots || 'classic');
+    ctx.restore();
+  }
+
   drawConfetti(ctx, confetti) {
     if (!confetti || confetti.length === 0) return;
     ctx.save();
