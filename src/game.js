@@ -1,6 +1,7 @@
 import { PALETTE, WORLD, getSectorForMeters } from './palette.js';
 import { createTowerLevel } from './level.js';
 import { SoundFX } from './audio.js';
+import { getTrailById, getVictoryById } from './cosmetics.js';
 
 export class NightHawkGame {
   constructor(rankingStore, onHudUpdate, onStateChange, cosmeticsStore = null, multiplayerClient = null) {
@@ -71,15 +72,16 @@ export class NightHawkGame {
     this.elim = {
       active: false,
       graceTimer: 5.0,
-      countdown: 10.0,
-      maxCountdown: 10.0,
+      countdown: 20.0,
+      maxCountdown: 20.0,
       inDanger: false,
       targetMeters: 0,
       targetName: '',
       dangerPlayerName: '',
       paceY: 0,
-      lastBeepSec: 11
+      lastBeepSec: 21
     };
+    this.victoryFx = null;
     this.checkpoint = { x: 255, y: -44, meters: 0 };
 
     this.resetWorld(true);
@@ -165,15 +167,16 @@ export class NightHawkGame {
     this.elim = {
       active: this.gameMode === 'elimination',
       graceTimer: 5.0,
-      countdown: 10.0,
-      maxCountdown: 10.0,
+      countdown: 20.0,
+      maxCountdown: 20.0,
       inDanger: false,
       targetMeters: 0,
       targetName: '',
       dangerPlayerName: '',
       paceY: 0,
-      lastBeepSec: 11
+      lastBeepSec: 21
     };
+    this.victoryFx = null;
   }
 
   /**
@@ -402,6 +405,50 @@ export class NightHawkGame {
     if (!this.cosmetics) return PALETTE.cream;
     const cols = this.cosmetics.getEquippedTrail().colors;
     return cols[Math.floor(Math.random() * cols.length)] || PALETTE.cream;
+  }
+
+  spawnTrailEffect(x, y, count = 2, isJump = false, trailId = null) {
+    const tr = trailId
+      ? getTrailById(trailId)
+      : (this.cosmetics ? this.cosmetics.getEquippedTrail() : getTrailById('classic'));
+    const cols = tr.colors || [PALETTE.cream];
+    const scale = tr.size || 1.1;
+    for (let i = 0; i < count; i++) {
+      const color = cols[Math.floor(Math.random() * cols.length)] || PALETTE.cream;
+      const angle = isJump
+        ? (-Math.PI * 0.92 + Math.random() * Math.PI * 0.84)
+        : (Math.random() * Math.PI * 2);
+      const spd = isJump
+        ? (45 + Math.random() * 145)
+        : (10 + Math.random() * 48);
+      const life = (isJump ? 0.34 : 0.28) + Math.random() * (isJump ? 0.32 : 0.24);
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * (isJump ? 18 : 12),
+        y: y + (Math.random() - 0.5) * (isJump ? 10 : 8),
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd + (isJump ? 25 : -10),
+        gravity: isJump ? 140 : 40,
+        size: ((isJump ? 6.5 : 5.2) + Math.random() * 4.5) * scale,
+        color,
+        shape: tr.shape || 'orb',
+        glow: tr.glow ?? 0.6,
+        life,
+        maxLife: life
+      });
+    }
+  }
+
+  triggerVictoryAnimation(victoryId = null) {
+    const v = victoryId
+      ? getVictoryById(victoryId)
+      : (this.cosmetics ? this.cosmetics.getEquippedVictory() : getVictoryById('classic'));
+    this.victoryFx = {
+      id: v.id,
+      colors: v.colors,
+      timer: 4.0,
+      duration: 4.0
+    };
+    this.spawnConfettiBurst(135, v.colors);
   }
 
   start(fromZero = false) {
@@ -642,7 +689,7 @@ export class NightHawkGame {
     };
     if (outcome === 'winner') {
       this.sfx.victory();
-      this.spawnConfettiBurst(120);
+      this.triggerVictoryAnimation();
     }
     this.state = 'gameover';
     this.onStateChange('gameover');
@@ -814,7 +861,7 @@ export class NightHawkGame {
         }
         this.elim.inDanger = false;
         this.elim.countdown = this.elim.maxCountdown;
-        this.elim.lastBeepSec = 11;
+        this.elim.lastBeepSec = 21;
         this.elim.targetMeters = nextUp.meters;
         this.elim.targetName = nextUp.name;
       }
@@ -845,7 +892,7 @@ export class NightHawkGame {
         }
         this.elim.inDanger = false;
         this.elim.countdown = this.elim.maxCountdown;
-        this.elim.lastBeepSec = 11;
+        this.elim.lastBeepSec = 21;
       }
     }
   }
@@ -901,8 +948,8 @@ export class NightHawkGame {
     }
   }
 
-  spawnConfettiBurst(count = 95) {
-    const colors = [
+  spawnConfettiBurst(count = 95, customColors = null) {
+    const colors = Array.isArray(customColors) && customColors.length > 0 ? customColors : [
       PALETTE.goldBright,
       PALETTE.heroGreen,
       PALETTE.roofRed,
@@ -998,6 +1045,9 @@ export class NightHawkGame {
         name: this.ranking.getPlayerName(),
         skin: this.cosmetics ? this.cosmetics.getEquippedSkin().id : 'classic',
         trail: this.cosmetics ? this.cosmetics.getEquippedTrail().id : 'classic',
+        hat: this.cosmetics ? this.cosmetics.getEquippedHat().id : 'none',
+        boots: this.cosmetics ? this.cosmetics.getEquippedBoots().id : 'classic',
+        icon: this.cosmetics ? this.cosmetics.getEquippedIcon().id : 'compass',
         x: p.x,
         y: p.y,
         vx: p.vx,
@@ -1023,6 +1073,10 @@ export class NightHawkGame {
       this.updateParticles(step);
       this.updateConfetti(step);
       this.updatePopups(step);
+      if (this.victoryFx) {
+        this.victoryFx.timer -= step;
+        if (this.victoryFx.timer <= 0) this.victoryFx = null;
+      }
       this.keys.jumpJustPressed = false;
       return;
     }
@@ -1146,6 +1200,19 @@ export class NightHawkGame {
     this.updateParticles(step);
     this.updateConfetti(step);
     this.updatePopups(step);
+    if (this.victoryFx) {
+      this.victoryFx.timer -= step;
+      if (this.victoryFx.timer <= 0) this.victoryFx = null;
+    }
+    // Estelas visibles en vivo para amigos multijugador mientras corren o saltan!
+    if (this.isInMultiplayerRoom()) {
+      for (const rp of this.multiplayer.remotePlayers.values()) {
+        if (rp.alive === false) continue;
+        if ((Math.abs(rp.vx || 0) > 85 || Math.abs(rp.vy || 0) > 120) && Math.random() < 0.48) {
+          this.spawnTrailEffect(rp.x + rp.w / 2, rp.y + rp.h - 6, 1, !rp.grounded, rp.trail || 'classic');
+        }
+      }
+    }
     if (this.milestoneBanner) {
       this.milestoneBanner.timer -= step;
       if (this.milestoneBanner.timer <= 0) {
@@ -1740,7 +1807,13 @@ export class NightHawkGame {
       p.vy += (dy * flySpeed - p.vy) * Math.min(1, dt * 14);
       if (dx !== 0) p.facing = dx;
 
-      p.x += p.vx * dt;
+      if (p.grounded && Math.abs(p.vx) > 65 && Math.random() < 0.52) {
+      this.spawnTrailEffect(p.x + p.w / 2 - p.facing * 8, p.y + p.h - 4, 1, false);
+    } else if (!p.grounded && (Math.abs(p.vy) > 95 || Math.abs(p.vx) > 95) && Math.random() < 0.72) {
+      this.spawnTrailEffect(p.x + p.w / 2, p.y + p.h - 8, 1, true);
+    }
+
+    p.x += p.vx * dt;
       p.y += p.vy * dt;
 
       const minX = WORLD.wallThickness;
@@ -1793,7 +1866,13 @@ export class NightHawkGame {
       p.onPlatform = null;
       p.vx = p.bubbleDir * 82 + ((this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0)) * 55;
       p.vy = -118 + Math.sin(this.time * 5.5) * 28;
-      p.x += p.vx * dt;
+      if (p.grounded && Math.abs(p.vx) > 65 && Math.random() < 0.52) {
+      this.spawnTrailEffect(p.x + p.w / 2 - p.facing * 8, p.y + p.h - 4, 1, false);
+    } else if (!p.grounded && (Math.abs(p.vy) > 95 || Math.abs(p.vx) > 95) && Math.random() < 0.72) {
+      this.spawnTrailEffect(p.x + p.w / 2, p.y + p.h - 8, 1, true);
+    }
+
+    p.x += p.vx * dt;
       p.y += p.vy * dt;
       const minX = WORLD.wallThickness;
       const maxX = WORLD.width - WORLD.wallThickness - p.w;
@@ -1999,15 +2078,7 @@ export class NightHawkGame {
         } else {
           p.vy = ph.jumpVelocity;
           this.sfx.jump();
-          this.spawnParticles(p.x + p.w / 2, p.y + p.h, 8, {
-            color: this.getTrailColor(),
-            speedMin: 30,
-            speedMax: 120,
-            angleMin: -Math.PI * 0.9,
-            angleMax: -Math.PI * 0.1,
-            lifeMin: 0.16,
-            lifeMax: 0.34
-          });
+          this.spawnTrailEffect(p.x + p.w / 2, p.y + p.h - 2, 12, true);
         }
         p.grounded = false;
         p.onPlatform = null;
@@ -2084,6 +2155,12 @@ export class NightHawkGame {
 
     if (p.grounded || p.vy <= 0) {
       p.fallPeakY = p.y;
+    }
+
+    if (p.grounded && Math.abs(p.vx) > 65 && Math.random() < 0.52) {
+      this.spawnTrailEffect(p.x + p.w / 2 - p.facing * 8, p.y + p.h - 4, 1, false);
+    } else if (!p.grounded && (Math.abs(p.vy) > 95 || Math.abs(p.vx) > 95) && Math.random() < 0.72) {
+      this.spawnTrailEffect(p.x + p.w / 2, p.y + p.h - 8, 1, true);
     }
 
     p.x += p.vx * dt;

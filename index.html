@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=35" />
+  <link rel="stylesheet" href="./style.css?v=36" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -263,7 +263,7 @@
           </div>
         </div>
 
-        <!-- Pantalla de Pausa (Estandarizada: sin Reiniciar 0M, solo en Ajustes!) -->
+        <!-- Pantalla de Pausa (Limpia + 100 Consejos Aleatorios!) -->
         <div id="overlay-pause" class="overlay hidden">
           <div class="panel panel-standard panel-pause">
             <div class="panel-ribbon online-ribbon-compact" data-i18n="pauseRibbon">✦ DESCANSO EN EL CAMINO ✦</div>
@@ -279,10 +279,14 @@
               </div>
               <button id="btn-goto-checkpoint" class="btn-pill pill-green btn-checkpoint-jump hidden" type="button">🚩 <span id="btn-checkpoint-label">IR AL CHECKPOINT (500m)</span></button>
               <button id="btn-leave-room-pause" class="btn-pill pill-terra btn-checkpoint-jump hidden" type="button">🚪 <span id="btn-leave-room-pause-label">SALIR DE SALA</span></button>
-              <div class="pause-grid-3">
-                <button id="btn-change-mode-pause" class="btn-pill pill-gold btn-compact" type="button">🏠 <span data-i18n="btnMainMenu">MENÚ / MODOS</span></button>
-                <button id="btn-open-friends-pause" class="btn-pill pill-teal btn-compact" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span></button>
-                <button id="btn-open-settings-pause" class="btn-pill pill-indigo btn-compact" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
+
+              <!-- Tarjeta de Consejo Aleatorio (100 consejos rotando en cada pausa!) -->
+              <div class="pause-tip-card">
+                <div class="pause-tip-head">
+                  <span>💡 <strong id="pause-tip-badge">CONSEJO #1</strong></span>
+                  <button id="btn-next-tip" class="btn-next-tip" type="button" title="Otro consejo">🎲</button>
+                </div>
+                <p id="pause-tip-text" class="pause-tip-text">Mantén pulsado el botón de salto para alcanzar la altura máxima.</p>
               </div>
             </div>
           </div>
@@ -329,6 +333,11 @@
                   <label for="input-player-name" data-i18n="yourName">TU NOMBRE:</label>
                   <input id="input-player-name" type="text" maxlength="14" placeholder="Tu nombre..." autocomplete="off" />
                   <button id="btn-save-name" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnUseName">USAR</button>
+                </div>
+                <!-- Selector de Ícono de Perfil (muestra SOLO los íconos comprados!) -->
+                <div class="profile-icon-picker-row">
+                  <span class="profile-icon-label" data-i18n="profileIconLabel">🖼️ ÍCONO:</span>
+                  <div id="profile-icon-picker" class="profile-icon-picker"></div>
                 </div>
               </div>
 
@@ -604,7 +613,7 @@
           </div>
         </div>
 
-        <!-- Modal Tienda de Estrellas (Estandarizado con cuadro azul y cierre X!) -->
+        <!-- Modal Tienda de Estrellas (6 Categorías, Rarezas, Filtro En Propiedad/Por Comprar y Páginas!) -->
         <div id="overlay-shop" class="overlay hidden">
           <div class="panel panel-wide panel-standard panel-shop">
             <button id="btn-close-shop" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
@@ -612,20 +621,31 @@
             <h1 class="embossed-title online-title-compact" data-i18n="shopTitle">TIENDA DE ESTRELLAS</h1>
 
             <div class="sky-modal-box">
-              <div class="shop-wallet-bar">
-                <span data-i18n="yourStars">TUS ESTRELLAS GUARDADAS:</span>
-                <strong id="shop-stars-bank">⭐ 20</strong>
+              <!-- Fila superior: Banco de Estrellas + Filtro En Propiedad / Por Comprar / Todo -->
+              <div class="shop-top-strip">
+                <div class="shop-wallet-pill">
+                  <strong id="shop-stars-bank">⭐ 20</strong>
+                </div>
+                <div id="shop-filter-bar" class="shop-filter-bar" role="tablist">
+                  <button type="button" class="shop-filter-btn active" data-shop-filter="all">✨ <span data-i18n="shopFilterAll">Todo</span></button>
+                  <button type="button" class="shop-filter-btn" data-shop-filter="owned">🎒 <span data-i18n="shopFilterOwned">En propiedad</span></button>
+                  <button type="button" class="shop-filter-btn" data-shop-filter="unowned">🛍️ <span data-i18n="shopFilterUnowned">Por comprar</span></button>
+                </div>
               </div>
+
+              <!-- Pestañas por Categoría (Skins, Estelas, Cascos, Botas, Íconos, Victorias) -->
+              <div id="shop-cat-tabs" class="shop-cat-tabs" role="tablist"></div>
+
               <div id="shop-feedback" class="ranking-feedback friends-feedback-compact" aria-live="polite"></div>
 
+              <!-- Rejilla Paginada de Artículos con Rareza -->
               <div class="lobby-section">
-                <div class="lobby-section-title" data-i18n="skinsSection">SKINS DE EXPLORADOR (VISIBLES EN ONLINE)</div>
-                <div id="shop-skins-grid" class="shop-grid"></div>
-              </div>
-
-              <div class="lobby-section">
-                <div class="lobby-section-title" data-i18n="trailsSection">ESTELAS DE SALTO Y CARRERA</div>
-                <div id="shop-trails-grid" class="shop-grid shop-grid-trails"></div>
+                <div id="shop-items-grid" class="shop-grid shop-grid-v2"></div>
+                <div id="shop-pager" class="shop-pager">
+                  <button id="btn-shop-prev" class="shop-page-btn" type="button" aria-label="Página anterior">◀</button>
+                  <span id="shop-page-info" class="shop-page-info">Pág. 1 / 1</span>
+                  <button id="btn-shop-next" class="shop-page-btn" type="button" aria-label="Página siguiente">▶</button>
+                </div>
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { PALETTE, WORLD, SECTORS, getSectorForMeters } from './palette.js';
-import { getSkinById } from './cosmetics.js';
+import { getSkinById, getHatById, getBootsById } from './cosmetics.js';
 
 export class NightHawkRenderer {
   constructor(canvas) {
@@ -473,13 +473,15 @@ export class NightHawkRenderer {
           stickyTimer: rp.sticky ? 1 : 0,
           bubbleTimer: rp.bubble ? 1 : 0,
           confuseTimer: rp.confuse ? 1 : 0
-        }, game.time, game.nightFactor || 0, rp.flyMode, rp.skin || 'classic', rp.name);
+        }, game.time, game.nightFactor || 0, rp.flyMode, rp.skin || 'classic', rp.name, rp.hat || 'none', rp.boots || 'classic');
       }
     }
 
     const localSkinId = game.cosmetics ? game.cosmetics.getEquippedSkin().id : 'classic';
+    const localHatId = game.cosmetics ? game.cosmetics.getEquippedHat().id : 'none';
+    const localBootsId = game.cosmetics ? game.cosmetics.getEquippedBoots().id : 'classic';
     if (!game.eliminated) {
-      this.drawHero(ctx, game.player, game.time, game.nightFactor || 0, game.flyMode, localSkinId, null);
+      this.drawHero(ctx, game.player, game.time, game.nightFactor || 0, game.flyMode, localSkinId, null, localHatId, localBootsId);
     }
 
     // Mini barra de vida flotante sobre el héroe al recibir daño o curarse en Supervivencia / Lava
@@ -536,7 +538,10 @@ export class NightHawkRenderer {
     }
     this.drawSpecialModeAlerts(ctx, game, W, H);
 
-    // 16. Confeti y Animación Central cada 100m / 500m
+    // 16. Animación de Victoria, Confeti y Anuncio Central cada 500m
+    if (game.victoryFx) {
+      this.drawVictoryFx(ctx, game.victoryFx, W, H, game.time);
+    }
     this.drawConfetti(ctx, game.confetti);
     if (game.milestoneBanner) {
       this.drawMilestoneBanner(ctx, game.milestoneBanner, W, H, game.time);
@@ -5497,8 +5502,9 @@ export class NightHawkRenderer {
     ctx.restore();
   }
 
-  drawHero(ctx, p, time, nightFactor = 0, flyMode = false, skinId = 'classic', remoteName = null) {
+  drawHero(ctx, p, time, nightFactor = 0, flyMode = false, skinId = 'classic', remoteName = null, hatId = 'none', bootsId = 'classic') {
     const skin = getSkinById(skinId);
+    const bootsObj = getBootsById(bootsId);
     ctx.save();
 
     if (remoteName) {
@@ -5587,18 +5593,69 @@ export class NightHawkRenderer {
     ctx.stroke();
     ctx.restore();
 
-    // Botitas (color según Skin equipada)
+    // Botitas (personalizadas por Botas equipadas o por Skin!)
     const stride = p.grounded ? Math.sin(p.runCycle || 0) * (6 - cb * 3.2) : (p.vy < 0 ? -4 : 4);
     const bootH = 10 - cb * 3;
     const bootSpread = cb * 3;
-    ctx.fillStyle = skin.boots;
-    this.roundRect(ctx, -10 - bootSpread - stride * 0.6, -bootH, 10 + cb * 1.5, bootH, 4);
+    const bootColor = (bootsObj && bootsObj.color) ? bootsObj.color : skin.boots;
+    const bx1 = -10 - bootSpread - stride * 0.6;
+    const bx2 = 1 + bootSpread * 0.6 + stride * 0.6;
+    const bw = 10 + cb * 1.5;
+
+    ctx.fillStyle = bootColor;
+    this.roundRect(ctx, bx1, -bootH, bw, bootH, 4);
     ctx.fill();
     ctx.stroke();
 
-    this.roundRect(ctx, 1 + bootSpread * 0.6 + stride * 0.6, -bootH, 10 + cb * 1.5, bootH, 4);
+    this.roundRect(ctx, bx2, -bootH, bw, bootH, 4);
     ctx.fill();
     ctx.stroke();
+
+    if (bootsObj && bootsObj.trim) {
+      ctx.fillStyle = bootsObj.trim;
+      ctx.fillRect(bx1 + 1.5, -bootH + 1.2, bw - 3, 2.8);
+      ctx.fillRect(bx2 + 1.5, -bootH + 1.2, bw - 3, 2.8);
+    }
+    if (bootsObj && bootsObj.fx) {
+      ctx.save();
+      if (bootsObj.fx === 'wings') {
+        const wFlap = Math.sin(time * 18) * 2.5;
+        ctx.fillStyle = '#FFFDF0';
+        ctx.strokeStyle = '#C98A12';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(bx1, -bootH + 4);
+        ctx.lineTo(bx1 - 8, -bootH - 2 + wFlap);
+        ctx.lineTo(bx1 - 5, -bootH + 6);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(bx2 + bw, -bootH + 4);
+        ctx.lineTo(bx2 + bw + 8, -bootH - 2 + wFlap);
+        ctx.lineTo(bx2 + bw + 5, -bootH + 6);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (bootsObj.fx === 'jet' && !p.grounded) {
+        const flameH = 6 + Math.sin(time * 36) * 3;
+        ctx.fillStyle = '#38E8FF';
+        ctx.beginPath();
+        ctx.moveTo(bx1 + 2, 0); ctx.lineTo(bx1 + bw / 2, flameH); ctx.lineTo(bx1 + bw - 2, 0);
+        ctx.moveTo(bx2 + 2, 0); ctx.lineTo(bx2 + bw / 2, flameH); ctx.lineTo(bx2 + bw - 2, 0);
+        ctx.fill();
+      } else if (bootsObj.fx === 'gold_buckle') {
+        ctx.fillStyle = '#FFD54F';
+        ctx.fillRect(bx1 + 3, -bootH + 4.5, 4, 3);
+        ctx.fillRect(bx2 + 3, -bootH + 4.5, 4, 3);
+      } else if (bootsObj.fx === 'spark' || bootsObj.fx === 'flame' || bootsObj.fx === 'prism' || bootsObj.fx === 'cosmic') {
+        ctx.fillStyle = bootsObj.trim || '#FFE047';
+        ctx.globalAlpha = 0.55 + Math.sin(time * 14) * 0.35;
+        ctx.beginPath();
+        ctx.arc(bx1 + bw / 2, -2, 3.2, 0, Math.PI * 2);
+        ctx.arc(bx2 + bw / 2, -2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Torso / Traje según Skin equipada
     const torsoW = 24 + cb * 8;
@@ -5785,6 +5842,9 @@ export class NightHawkRenderer {
       ctx.arc(0, -2, 4.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+    if (hatId && hatId !== 'none') {
+      this.drawHatAccessory(ctx, hatId, time, f);
     }
     ctx.restore();
 
@@ -6136,16 +6196,296 @@ export class NightHawkRenderer {
     }
   }
 
+  drawHatAccessory(ctx, hatId, time, f = 1) {
+    ctx.save();
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    if (hatId === 'santa_hat') {
+      // Gorro navideño rojo con pompón blanco 🎅
+      ctx.fillStyle = '#D92638';
+      ctx.beginPath();
+      ctx.moveTo(-13, 4);
+      ctx.quadraticCurveTo(-2, -16, 13 * f, -6);
+      ctx.lineTo(10 * f, 4);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      this.roundRect(ctx, -14, 1, 28, 6, 3);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(13 * f, -5, 4.5, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (hatId === 'reindeer_antlers') {
+      // Cuernos de reno navideños 🦌
+      ctx.strokeStyle = '#6E3C19';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 6, 2);
+        ctx.lineTo(s * 12, -11);
+        ctx.moveTo(s * 9, -5);
+        ctx.lineTo(s * 15, -6);
+        ctx.moveTo(s * 10, -8);
+        ctx.lineTo(s * 7, -13);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#FF384C';
+      ctx.beginPath(); ctx.arc(0, 1, 3.2, 0, Math.PI * 2); ctx.fill();
+    } else if (hatId === 'xmas_tree') {
+      // Mini árbol de Navidad con estrella 🎄
+      ctx.fillStyle = '#22A846';
+      ctx.beginPath();
+      ctx.moveTo(-11, 4); ctx.lineTo(0, -6); ctx.lineTo(11, 4); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-8, -3); ctx.lineTo(0, -14); ctx.lineTo(8, -3); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE047';
+      ctx.beginPath(); ctx.arc(0, -15, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FF4757';
+      ctx.beginPath(); ctx.arc(-4, 0, 1.8, 0, Math.PI * 2); ctx.arc(4, -5, 1.8, 0, Math.PI * 2); ctx.fill();
+    } else if (hatId === 'winter_tophat') {
+      // Chistera invernal con cinta roja 🎩
+      ctx.fillStyle = '#23293A';
+      this.roundRect(ctx, -14, 1, 28, 4.5, 2);
+      ctx.fill(); ctx.stroke();
+      this.roundRect(ctx, -9, -13, 18, 15, 3);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#D92638';
+      ctx.fillRect(-8.5, -2.5, 17, 3.5);
+    } else if (hatId === 'royal_crown') {
+      // Corona Real Dorada con rubí 👑
+      ctx.fillStyle = '#FFD54F';
+      ctx.beginPath();
+      ctx.moveTo(-11, 4);
+      ctx.lineTo(-12, -8);
+      ctx.lineTo(-5, -2);
+      ctx.lineTo(0, -11);
+      ctx.lineTo(5, -2);
+      ctx.lineTo(12, -8);
+      ctx.lineTo(11, 4);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FF385C';
+      ctx.beginPath(); ctx.arc(0, -1, 2.6, 0, Math.PI * 2); ctx.fill();
+    } else if (hatId === 'divine_halo') {
+      const floatY = Math.sin(time * 6) * 2;
+      ctx.strokeStyle = '#FFE866';
+      ctx.shadowColor = '#FFE866';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -11 + floatY, 13, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (hatId === 'planet_ring') {
+      const wobble = Math.sin(time * 4) * 0.14;
+      ctx.rotate(-0.22 + wobble);
+      ctx.strokeStyle = '#6EEBFF';
+      ctx.shadowColor = '#6EEBFF';
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, -8, 17, 4.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#FF5CE0';
+      ctx.beginPath();
+      ctx.arc(Math.cos(time * 4) * 16, -8 + Math.sin(time * 4) * 4.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (hatId === 'phoenix_horns') {
+      ctx.fillStyle = '#FF6B2B';
+      ctx.shadowColor = '#FF6B2B';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(-9, 3); ctx.quadraticCurveTo(-18, -8, -10, -14); ctx.lineTo(-4, 2);
+      ctx.moveTo(9, 3); ctx.quadraticCurveTo(18, -8, 10, -14); ctx.lineTo(4, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (hatId === 'wizard_hat') {
+      ctx.fillStyle = '#6B3CE0';
+      this.roundRect(ctx, -16, 1, 32, 4.5, 2.5);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-10, 2); ctx.lineTo(2 * f, -16); ctx.lineTo(10, 2); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath(); ctx.arc(0, -5, 2.4, 0, Math.PI * 2); ctx.fill();
+    } else if (hatId === 'viking_helm') {
+      ctx.fillStyle = '#8B9EB5';
+      ctx.beginPath(); ctx.arc(0, 3, 12, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFF7E0';
+      ctx.beginPath();
+      ctx.moveTo(-11, 0); ctx.quadraticCurveTo(-19, -5, -14, -12); ctx.lineTo(-9, -3);
+      ctx.moveTo(11, 0); ctx.quadraticCurveTo(19, -5, 14, -12); ctx.lineTo(9, -3);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (hatId === 'space_helmet') {
+      ctx.fillStyle = 'rgba(180, 238, 255, 0.34)';
+      ctx.strokeStyle = '#6EEBFF';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 8, 18, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (hatId === 'cap') {
+      ctx.fillStyle = '#2B8BE6';
+      ctx.beginPath(); ctx.arc(0, 4, 12, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      this.roundRect(ctx, f > 0 ? 0 : -18, 1, 18, 4.5, 2);
+      ctx.fill(); ctx.stroke();
+    } else if (hatId === 'explorer_hat') {
+      ctx.fillStyle = '#B87B3E';
+      this.roundRect(ctx, -17, 1, 34, 4.5, 2.5);
+      ctx.fill(); ctx.stroke();
+      this.roundRect(ctx, -9, -8, 18, 10, 4);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#EA5B50';
+      ctx.fillRect(-8.5, -1.5, 17, 2.5);
+    }
+    ctx.restore();
+  }
+
   drawParticles(ctx, particles) {
+    ctx.save();
     for (const pt of particles) {
       const alpha = Math.max(0, pt.life / pt.maxLife);
+      const r = Math.max(1.5, pt.size * 0.58 * (0.45 + alpha * 0.55));
       ctx.globalAlpha = alpha;
+      if (pt.glow && pt.glow > 0.45) {
+        ctx.fillStyle = pt.color;
+        ctx.globalAlpha = alpha * 0.28 * Math.min(1.2, pt.glow);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r * 2.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = alpha;
+      }
       ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.size * 0.6, 0, Math.PI * 2);
-      ctx.fill();
+      if (pt.shape === 'star') {
+        ctx.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const rad = k % 2 === 0 ? r * 1.45 : r * 0.55;
+          const a = (k * Math.PI) / 4;
+          const px = pt.x + Math.cos(a) * rad;
+          const py = pt.y + Math.sin(a) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else if (pt.shape === 'diamond') {
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y - r * 1.35);
+        ctx.lineTo(pt.x + r * 0.95, pt.y);
+        ctx.lineTo(pt.x, pt.y + r * 1.35);
+        ctx.lineTo(pt.x - r * 0.95, pt.y);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  drawVictoryFx(ctx, fx, W, H, time) {
+    const progress = 1 - Math.max(0, fx.timer / fx.duration);
+    const fade = Math.min(1, fx.timer / 0.8);
+    ctx.save();
+    ctx.globalAlpha = fade;
+
+    if (fx.id === 'aurora_wave') {
+      for (let i = 0; i < 4; i++) {
+        const yBase = H * (0.16 + i * 0.14);
+        ctx.strokeStyle = fx.colors[i % fx.colors.length];
+        ctx.lineWidth = 18;
+        ctx.globalAlpha = fade * 0.34;
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 28) {
+          const y = yBase + Math.sin(x * 0.015 + time * 4 + i * 1.4) * 28;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    } else if (fx.id === 'supernova_bang') {
+      const r = 40 + progress * Math.max(W, H) * 0.9;
+      ctx.strokeStyle = '#6EEBFF';
+      ctx.lineWidth = 10 * (1 - progress * 0.7);
+      ctx.globalAlpha = fade * 0.55;
+      ctx.beginPath();
+      ctx.arc(W / 2, H * 0.42, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#FF4CA8';
+      ctx.lineWidth = 6 * (1 - progress * 0.7);
+      ctx.beginPath();
+      ctx.arc(W / 2, H * 0.42, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fx.id === 'fireworks') {
+      for (let b = 0; b < 5; b++) {
+        const bx = W * (0.18 + b * 0.16);
+        const by = H * (0.2 + (b % 2) * 0.16);
+        const phase = (progress * 2.2 + b * 0.22) % 1;
+        const rad = phase * 95;
+        ctx.strokeStyle = fx.colors[b % fx.colors.length];
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = fade * (1 - phase);
+        for (let k = 0; k < 12; k++) {
+          const a = (k * Math.PI * 2) / 12;
+          ctx.beginPath();
+          ctx.moveTo(bx + Math.cos(a) * rad * 0.45, by + Math.sin(a) * rad * 0.45);
+          ctx.lineTo(bx + Math.cos(a) * rad, by + Math.sin(a) * rad);
+          ctx.stroke();
+        }
+      }
+    } else if (fx.id === 'thunderstorm') {
+      ctx.strokeStyle = '#FFF475';
+      ctx.lineWidth = 4;
+      ctx.globalAlpha = fade * (0.35 + Math.abs(Math.sin(time * 22)) * 0.55);
+      for (let b = 0; b < 3; b++) {
+        let lx = W * (0.22 + b * 0.28);
+        let ly = 0;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        for (let s = 0; s < 6; s++) {
+          lx += Math.sin(time * 18 + s * 2 + b) * 26;
+          ly += H * 0.12;
+          ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+      }
+    } else if (fx.id === 'xmas_snowstorm') {
+      ctx.fillStyle = '#FFFFFF';
+      for (let i = 0; i < 42; i++) {
+        const sx = ((i * 73 + time * 48) % (W + 40)) - 20;
+        const sy = ((i * 59 + time * 135) % (H + 40)) - 20;
+        ctx.globalAlpha = fade * 0.8;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.5 + (i % 4), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (fx.id === 'phoenix_rise') {
+      const grad = ctx.createLinearGradient(0, H, 0, H * 0.35);
+      grad.addColorStop(0, 'rgba(255, 72, 28, 0.45)');
+      grad.addColorStop(0.5, 'rgba(255, 196, 46, 0.22)');
+      grad.addColorStop(1, 'rgba(255, 196, 46, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, H * 0.35, W, H * 0.65);
+    } else if (fx.id === 'starfall') {
+      ctx.strokeStyle = '#FFF4A3';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const p = (progress * 1.8 + i * 0.15) % 1;
+        const sx = W * (0.1 + i * 0.11) + p * 90;
+        const sy = -20 + p * H * 0.9;
+        ctx.globalAlpha = fade * (1 - p);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - 28, sy - 38);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   drawConfetti(ctx, confetti) {

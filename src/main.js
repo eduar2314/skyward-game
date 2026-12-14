@@ -1,7 +1,14 @@
 import { NightHawkGame } from './game.js';
 import { NightHawkRenderer } from './renderer.js';
 import { RankingStore } from './ranking.js';
-import { CosmeticsStore, SKINS, TRAILS, getSkinById } from './cosmetics.js';
+import {
+  CosmeticsStore,
+  SHOP_CATEGORIES,
+  getSkinById,
+  getProfileIconById,
+  getRarityInfo
+} from './cosmetics.js';
+import { getRandomPauseTip } from './tips.js';
 import { MultiplayerClient } from './multiplayer.js';
 import { FriendsStore } from './friends.js';
 import { CloudAccount } from './cloud.js';
@@ -84,7 +91,7 @@ const I18N = {
     modeSurvDesc: '❤️ Barra de 100 HP · Monstruos dañan · Recoge corazones y revive en banderas.',
     modeHardDesc: '💀 1 solo golpe te regresa a tu última bandera checkpoint, sin curaciones.',
     modeLavaDesc: '🌋 La lava sube desde el suelo: si te toca brincas y pierdes vida. ¡Sube hasta el último sobreviviente!',
-    modeElimDesc: '⏳ El jugador más abajo tiene 10s para alcanzar al siguiente o queda eliminado (hasta 8 en sala).',
+    modeElimDesc: '⏳ El jugador más abajo tiene 20s para alcanzar al siguiente o queda eliminado (hasta 8 en sala).',
     goMaxHeight: '📏 TU ALTURA',
     goYourTime: '⏱️ TU TIEMPO',
     btnPlayAgain: 'JUGAR DE NUEVO',
@@ -141,6 +148,10 @@ const I18N = {
     btnJoin: 'UNIRSE',
     shopRibbon: '🛒 TIENDA COSMÉTICA · CERO PAY-TO-WIN 🛒',
     shopTitle: 'TIENDA DE ESTRELLAS',
+    shopFilterAll: 'Todo',
+    shopFilterOwned: 'En propiedad',
+    shopFilterUnowned: 'Por comprar',
+    profileIconLabel: '🖼️ ÍCONO:',
     yourStars: 'TUS ESTRELLAS GUARDADAS:',
     skinsSection: 'SKINS DE EXPLORADOR (VISIBLES EN ONLINE)',
     trailsSection: 'ESTELAS DE SALTO Y CARRERA',
@@ -222,7 +233,7 @@ const I18N = {
     modeSurvDesc: '❤️ 100 HP bar · Monsters deal damage · Collect hearts and respawn at flags.',
     modeHardDesc: '💀 One hit sends you back to your last checkpoint flag, with zero heals.',
     modeLavaDesc: '🌋 Molten lava rises from below: touching it launches you up and hurts HP. Last climber standing wins!',
-    modeElimDesc: '⏳ Lowest climber gets a 10s countdown to catch up or get eliminated (up to 8 players per room).',
+    modeElimDesc: '⏳ Lowest climber gets a 20s countdown to catch up or get eliminated (up to 8 players per room).',
     goMaxHeight: '📏 YOUR HEIGHT',
     goYourTime: '⏱️ YOUR TIME',
     btnPlayAgain: 'PLAY AGAIN',
@@ -279,6 +290,10 @@ const I18N = {
     btnJoin: 'JOIN',
     shopRibbon: '🛒 COSMETIC SHOP · ZERO PAY-TO-WIN 🛒',
     shopTitle: 'STAR SHOP',
+    shopFilterAll: 'All',
+    shopFilterOwned: 'Owned',
+    shopFilterUnowned: 'To buy',
+    profileIconLabel: '🖼️ ICON:',
     yourStars: 'YOUR SAVED STARS:',
     skinsSection: 'EXPLORER SKINS (VISIBLE ONLINE)',
     trailsSection: 'JUMP & RUN TRAILS',
@@ -421,13 +436,28 @@ const friendsListEl = document.getElementById('friends-list');
 
 let friendsPresence = {}; // nameLower -> { online, room, skin, meters }
 
-// Elementos Tienda
+// Elementos Tienda V2 (6 Categorías, Filtro de Propiedad y Paginación)
 const btnOpenShopTitle = document.getElementById('btn-open-shop-title');
 const btnCloseShop = document.getElementById('btn-close-shop');
 const shopStarsBank = document.getElementById('shop-stars-bank');
 const shopFeedback = document.getElementById('shop-feedback');
-const shopSkinsGrid = document.getElementById('shop-skins-grid');
-const shopTrailsGrid = document.getElementById('shop-trails-grid');
+const shopCatTabs = document.getElementById('shop-cat-tabs');
+const shopFilterBar = document.getElementById('shop-filter-bar');
+const shopItemsGrid = document.getElementById('shop-items-grid');
+const shopPager = document.getElementById('shop-pager');
+const btnShopPrev = document.getElementById('btn-shop-prev');
+const btnShopNext = document.getElementById('btn-shop-next');
+const shopPageInfo = document.getElementById('shop-page-info');
+let shopCategory = 'skins';
+let shopFilter = 'all'; // 'all' | 'owned' | 'unowned'
+let shopPage = 1;
+const SHOP_PAGE_SIZE = 8;
+
+// Elementos Pausa (100 Consejos Aleatorios) y Selector de Ícono de Perfil
+const pauseTipBadge = document.getElementById('pause-tip-badge');
+const pauseTipText = document.getElementById('pause-tip-text');
+const btnNextTip = document.getElementById('btn-next-tip');
+const profileIconPicker = document.getElementById('profile-icon-picker');
 
 // Elementos Cuenta en la Nube (Supabase)
 const btnAccount = document.getElementById('btn-account');
@@ -746,13 +776,36 @@ function updateAccountUi() {
   if (loggedIn && user) {
     if (accountNameDisplay) accountNameDisplay.textContent = ranking.getPlayerName();
     if (accountEmailDisplay) accountEmailDisplay.textContent = user.email || '';
+    const avatarBadge = document.querySelector('.cloud-avatar-badge');
+    if (avatarBadge) avatarBadge.textContent = cosmetics.getEquippedIcon().icon || '☁️';
     if (accountStatBest) accountStatBest.textContent = `${ranking.getPlayerBest()}m`;
     if (accountStatStars) accountStatStars.textContent = String(cosmetics.getStars());
-    if (accountStatSkins) accountStatSkins.textContent = String(cosmetics.exportState().owned_skins.length);
+    if (accountStatSkins) accountStatSkins.textContent = String(cosmetics.getTotalOwnedCount());
     if (accountStatFriends) accountStatFriends.textContent = String(friendsStore.getAll().length);
   } else {
     switchAuthMode(authMode);
   }
+  renderProfileIconPicker();
+}
+
+function renderProfileIconPicker() {
+  if (!profileIconPicker) return;
+  const ownedIcons = cosmetics.getOwnedProfileIcons();
+  const eqId = cosmetics.getEquippedIcon().id;
+  profileIconPicker.innerHTML = ownedIcons.map((ic) => `
+    <button type="button" class="profile-icon-btn ${ic.id === eqId ? 'active' : ''}" data-pick-icon="${ic.id}" title="${escapeHtml(ic.name)}">${ic.icon}</button>
+  `).join('');
+}
+
+function showRandomPauseTip() {
+  if (!pauseTipText) return;
+  const tip = getRandomPauseTip(currentLang);
+  if (pauseTipBadge) {
+    pauseTipBadge.textContent = currentLang === 'en'
+      ? `TIP #${tip.num} / ${tip.total}`
+      : `CONSEJO #${tip.num} / ${tip.total}`;
+  }
+  pauseTipText.textContent = tip.text;
 }
 
 const cloud = new CloudAccount({
@@ -910,7 +963,7 @@ const multiplayer = new MultiplayerClient({
         : (currentLang === 'en' ? '✅ READY' : '✅ LISTO');
       const waitLabel = currentLang === 'en' ? '⏳ Waiting' : '⏳ Esperando';
 
-      const mySkinIcon = cosmetics.getEquippedSkin().icon || '🧭';
+      const mySkinIcon = cosmetics.getEquippedIcon().icon || cosmetics.getEquippedSkin().icon || '🧭';
       const myReady = isHost ? true : Boolean(localReady);
       const allMembersHtml = [];
 
@@ -931,7 +984,9 @@ const multiplayer = new MultiplayerClient({
       for (const p of players) {
         const pReady = p.isHost ? true : Boolean(p.ready);
         if (pReady) readyCount += 1;
-        const pSkinIcon = (getSkinById(p.skin || 'classic') || {}).icon || '🧭';
+        const pSkinIcon = (p.icon && p.icon !== 'compass')
+          ? (getProfileIconById(p.icon).icon || '🧭')
+          : ((getSkinById(p.skin || 'classic') || {}).icon || '🧭');
         const already = friendsStore.has(p.name);
         const addBtn = already
           ? ''
@@ -1143,66 +1198,171 @@ const multiplayer = new MultiplayerClient({
 });
 
 // =============================================================================
-// TIENDA DE ESTRELLAS (8 SKINS + 5 ESTELAS)
+// TIENDA DE ESTRELLAS V2 (6 CATEGORÍAS, RAREZAS, FILTRO Y PAGINACIÓN)
 // =============================================================================
-function renderShop() {
-  shopStarsBank.textContent = `⭐ ${cosmetics.getStars()}`;
-  const eqSkin = cosmetics.getEquippedSkin().id;
-  const eqTrail = cosmetics.getEquippedTrail().id;
-
-  shopSkinsGrid.innerHTML = SKINS.map((s) => {
-    const owned = cosmetics.isSkinOwned(s.id);
-    const equipped = eqSkin === s.id;
-    const priceLabel = equipped ? t('equipped') : (owned ? t('useLabel') : `⭐ ${s.cost}`);
-    return `
-      <button type="button" class="shop-card ${owned ? 'owned' : ''} ${equipped ? 'equipped' : ''}" data-skin="${s.id}">
-        <div class="shop-swatch" style="background:linear-gradient(135deg, ${s.tunic} 55%, ${s.scarf} 55%);">${s.icon}</div>
-        <div class="shop-card-name">${escapeHtml(s.name)}</div>
-        <div class="shop-card-price">${priceLabel}</div>
-      </button>
-    `;
-  }).join('');
-
-  shopTrailsGrid.innerHTML = TRAILS.map((tr) => {
-    const owned = cosmetics.isTrailOwned(tr.id);
-    const equipped = eqTrail === tr.id;
-    const priceLabel = equipped ? t('equipped') : (owned ? t('useLabel') : `⭐ ${tr.cost}`);
-    const grad = tr.colors.length > 1
-      ? `linear-gradient(135deg, ${tr.colors.join(', ')})`
-      : tr.colors[0];
-    return `
-      <button type="button" class="shop-card ${owned ? 'owned' : ''} ${equipped ? 'equipped' : ''}" data-trail="${tr.id}">
-        <div class="shop-swatch" style="background:${grad};">${tr.icon}</div>
-        <div class="shop-card-name">${escapeHtml(tr.name)}</div>
-        <div class="shop-card-price">${priceLabel}</div>
-      </button>
-    `;
-  }).join('');
+function getShopItemSwatch(catId, item) {
+  if (catId === 'skins') {
+    return `background:linear-gradient(135deg, ${item.tunic} 55%, ${item.scarf} 55%);`;
+  }
+  if (catId === 'trails' || catId === 'victories') {
+    const cols = item.colors || ['#FFFDF4', '#FFE066'];
+    return `background:${cols.length > 1 ? `linear-gradient(135deg, ${cols.join(', ')})` : cols[0]};`;
+  }
+  if (catId === 'boots') {
+    const c1 = item.color || '#6E4226';
+    const c2 = item.trim || '#F5C23B';
+    return `background:linear-gradient(135deg, ${c1} 60%, ${c2} 60%);`;
+  }
+  if (catId === 'hats') {
+    return `background:${item.swatch || '#E8F4FF'};`;
+  }
+  return `background:${item.bg || '#FFF8E0'};`;
 }
 
-shopSkinsGrid.addEventListener('click', (e) => {
-  const card = e.target.closest('[data-skin]');
-  if (!card) return;
-  const res = cosmetics.buyOrEquipSkin(card.dataset.skin);
-  setShopFeedback(res.msg, !res.ok);
-  if (res.ok) {
-    game.sfx.pickup();
-    renderShop();
-    game.emitHud();
-  }
-});
+function renderShop() {
+  if (!shopItemsGrid) return;
+  shopStarsBank.textContent = `⭐ ${cosmetics.getStars()}`;
 
-shopTrailsGrid.addEventListener('click', (e) => {
-  const card = e.target.closest('[data-trail]');
-  if (!card) return;
-  const res = cosmetics.buyOrEquipTrail(card.dataset.trail);
-  setShopFeedback(res.msg, !res.ok);
-  if (res.ok) {
-    game.sfx.pickup();
-    renderShop();
-    game.emitHud();
+  if (shopCatTabs) {
+    shopCatTabs.innerHTML = SHOP_CATEGORIES.map((c) => {
+      const label = currentLang === 'en' ? c.labelEn : c.labelEs;
+      return `
+        <button type="button" class="shop-cat-btn ${c.id === shopCategory ? 'active' : ''}" data-shop-cat="${c.id}">
+          <span class="cat-ico">${c.icon}</span>
+          <span>${label}</span>
+        </button>
+      `;
+    }).join('');
   }
-});
+
+  if (shopFilterBar) {
+    shopFilterBar.querySelectorAll('[data-shop-filter]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.shopFilter === shopFilter);
+    });
+  }
+
+  const catObj = SHOP_CATEGORIES.find((c) => c.id === shopCategory) || SHOP_CATEGORIES[0];
+  const eqId = cosmetics.getEquippedId(shopCategory);
+  const filtered = catObj.items.filter((item) => {
+    const owned = cosmetics.isOwned(shopCategory, item.id);
+    if (shopFilter === 'owned') return owned;
+    if (shopFilter === 'unowned') return !owned;
+    return true;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / SHOP_PAGE_SIZE));
+  if (shopPage > totalPages) shopPage = totalPages;
+  if (shopPage < 1) shopPage = 1;
+  const start = (shopPage - 1) * SHOP_PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + SHOP_PAGE_SIZE);
+
+  if (pageItems.length === 0) {
+    shopItemsGrid.innerHTML = `<div class="shop-empty-msg">${
+      shopFilter === 'unowned'
+        ? (currentLang === 'en' ? '🎉 You own every item in this category!' : '🎉 ¡Ya tienes todos los artículos de esta categoría!')
+        : (currentLang === 'en' ? 'No owned items in this category yet.' : 'Aún no tienes artículos en esta categoría.')
+    }</div>`;
+  } else {
+    shopItemsGrid.innerHTML = pageItems.map((item) => {
+      const owned = cosmetics.isOwned(shopCategory, item.id);
+      const equipped = eqId === item.id;
+      const rar = getRarityInfo(item.rarity);
+      const rarLabel = currentLang === 'en' ? rar.labelEn : rar.labelEs;
+      const priceLabel = equipped ? t('equipped') : (owned ? t('useLabel') : `⭐ ${item.cost}`);
+      const swatchStyle = getShopItemSwatch(shopCategory, item);
+      const holidayBadge = item.holiday === 'xmas' ? '<span class="shop-holiday-badge" title="Navidad">🎄</span>' : '';
+      return `
+        <button type="button" class="shop-card shop-card-v2 rarity-${rar.id} ${owned ? 'owned' : ''} ${equipped ? 'equipped' : ''}" data-shop-item="${item.id}">
+          <span class="shop-rarity-pill" style="background:${rar.bg};color:${rar.color};border:1px solid ${rar.border};">${rarLabel}</span>
+          ${holidayBadge}
+          <div class="shop-swatch" style="${swatchStyle}">${item.icon}</div>
+          <div class="shop-card-name">${escapeHtml(item.name)}</div>
+          <div class="shop-card-price">${priceLabel}</div>
+        </button>
+      `;
+    }).join('');
+  }
+
+  if (shopPager && shopPageInfo) {
+    shopPager.classList.toggle('hidden', totalPages <= 1);
+    shopPageInfo.textContent = currentLang === 'en'
+      ? `Page ${shopPage} / ${totalPages}`
+      : `Pág. ${shopPage} / ${totalPages}`;
+    if (btnShopPrev) btnShopPrev.disabled = shopPage <= 1;
+    if (btnShopNext) btnShopNext.disabled = shopPage >= totalPages;
+  }
+}
+
+if (shopCatTabs) {
+  shopCatTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-shop-cat]');
+    if (!btn) return;
+    shopCategory = btn.dataset.shopCat;
+    shopPage = 1;
+    setShopFeedback('');
+    renderShop();
+  });
+}
+if (shopFilterBar) {
+  shopFilterBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-shop-filter]');
+    if (!btn) return;
+    shopFilter = btn.dataset.shopFilter;
+    shopPage = 1;
+    renderShop();
+  });
+}
+if (btnShopPrev) {
+  btnShopPrev.addEventListener('click', () => {
+    if (shopPage > 1) { shopPage -= 1; renderShop(); }
+  });
+}
+if (btnShopNext) {
+  btnShopNext.addEventListener('click', () => {
+    shopPage += 1;
+    renderShop();
+  });
+}
+if (shopItemsGrid) {
+  shopItemsGrid.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-shop-item]');
+    if (!card) return;
+    const res = cosmetics.buyOrEquip(shopCategory, card.dataset.shopItem);
+    setShopFeedback(res.msg, !res.ok);
+    if (res.ok) {
+      game.sfx.pickup();
+      if (shopCategory === 'victories') {
+        game.triggerVictoryAnimation(card.dataset.shopItem);
+      }
+      renderShop();
+      renderProfileIconPicker();
+      updateAccountUi();
+      game.emitHud();
+    }
+  });
+}
+if (profileIconPicker) {
+  profileIconPicker.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pick-icon]');
+    if (!btn) return;
+    const res = cosmetics.buyOrEquip('icons', btn.dataset.pickIcon);
+    if (res.ok) {
+      game.sfx.pickup();
+      renderProfileIconPicker();
+      updateAccountUi();
+      game.emitHud();
+      const msg = currentLang === 'en' ? `Profile icon set to ${res.item.icon}!` : `¡Ícono de perfil cambiado a ${res.item.icon}!`;
+      if (cloud.isLoggedIn()) setAccountInFeedback(msg);
+      else setAccountFeedback(msg);
+    }
+  });
+}
+if (btnNextTip) {
+  btnNextTip.addEventListener('click', () => {
+    btnNextTip.blur();
+    showRandomPauseTip();
+  });
+}
 
 // =============================================================================
 // RANKING CON PESTAÑAS: 🌍 GLOBAL (SOLO CUENTAS REGISTRADAS) + 👥 AMIGOS
@@ -1515,7 +1675,7 @@ function updateHud(data) {
   if (igGoalText) igGoalText.textContent = `${currentLang === 'en' ? 'Goal' : 'Meta'}: ${goalM}m`;
 
   // Tarjeta de jugador + avatar + barra de vida / modo
-  if (igAvatarIcon) igAvatarIcon.textContent = cosmetics.getEquippedSkin().icon || '🧭';
+  if (igAvatarIcon) igAvatarIcon.textContent = cosmetics.getEquippedIcon().icon || cosmetics.getEquippedSkin().icon || '🧭';
   if (igPlayerName) igPlayerName.textContent = data.playerName;
   if (igModeIcon) {
     const icons = { free: '🧗', survival: '❤️', hardcore: '💀', lava: '🌋', elimination: '⏳' };
@@ -1539,7 +1699,7 @@ function updateHud(data) {
       igHpText.textContent = alive ? '💀 1 / 1 ❤️' : '💔 0 / 1';
     } else if (data.gameMode === 'elimination') {
       if (data.elimInDanger) {
-        const frac = Math.max(0, Math.min(100, ((data.elimCountdown || 0) / 10) * 100));
+        const frac = Math.max(0, Math.min(100, ((data.elimCountdown || 0) / 20) * 100));
         igHpFill.style.width = `${frac}%`;
         igHpFill.classList.add('hp-low');
         igHpText.textContent = `⏳ ${(data.elimCountdown || 0).toFixed(1)}s`;
@@ -1903,6 +2063,7 @@ function handleStateChange(state) {
   }
   if (state === 'title' || state === 'paused') {
     updateModeSelectorUi(state === 'title');
+    if (state === 'paused') showRandomPauseTip();
   }
 }
 
@@ -2309,7 +2470,7 @@ if (btnRestartPause) {
 }
 
 btnSettings.addEventListener('click', () => { btnSettings.blur(); activeModal === 'settings' ? closeModal() : openModal('settings'); });
-btnOpenSettingsPause.addEventListener('click', () => openModal('settings'));
+if (btnOpenSettingsPause) btnOpenSettingsPause.addEventListener('click', () => openModal('settings'));
 btnCloseSettings.addEventListener('click', () => closeModal());
 
 btnMute.addEventListener('click', () => {

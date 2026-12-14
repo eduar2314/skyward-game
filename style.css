@@ -523,6 +523,321 @@ input {
   font-size: 14px;
 }
 
+/* =========================================================================
+   PAUSA: TARJETA DE 100 CONSEJOS ALEATORIOS
+   ========================================================================= */
+.pause-tip-card {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5px solid #a9d2f5;
+  border-radius: 13px;
+  padding: 9px 12px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pause-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #1f5c96;
+}
+
+.btn-next-tip {
+  border: 1.5px solid #b5d8f7;
+  background: #f0f8ff;
+  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 0.1s ease, background 0.14s ease;
+}
+
+.btn-next-tip:hover {
+  background: #dff0ff;
+}
+
+.btn-next-tip:active {
+  transform: scale(0.92);
+}
+
+.pause-tip-text {
+  margin: 0 !important;
+  font-size: 12px !important;
+  font-weight: 800;
+  color: #4a2f1d !important;
+  line-height: 1.4 !important;
+}
+
+/* =========================================================================
+   SELECTOR DE ÍCONO DE PERFIL (SOLO COMPRADOS EN MI CUENTA)
+   ========================================================================= */
+.profile-icon-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1.5px dashed #c2def5;
+}
+
+.profile-icon-label {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  color: #1f5c96;
+  white-space: nowrap;
+}
+
+.profile-icon-picker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.profile-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1.5px solid #c2def5;
+  background: #ffffff;
+  font-size: 15px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 0.08s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.profile-icon-btn:hover {
+  transform: translateY(-1px);
+  border-color: #2b8be6;
+}
+
+.profile-icon-btn.active {
+  background: linear-gradient(180deg, #fff5c4 0%, #ffd966 100%);
+  border: 2px solid #c98610;
+  box-shadow: 0 2px 0 rgba(168, 108, 12, 0.3);
+}
+
+/* =========================================================================
+   TIENDA V2: CATEGORÍAS, FILTRO PROPIEDAD, RAREZAS Y PAGINACIÓN
+   ========================================================================= */
+.shop-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shop-wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff8d6 0%, #ffe699 100%);
+  border: 1.5px solid #cf941d;
+  font-size: 13px;
+  font-weight: 900;
+  color: #6b3d05;
+  box-shadow: 0 2px 0 rgba(168, 114, 16, 0.22);
+}
+
+.shop-filter-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5px solid #a9d2f5;
+  border-radius: 999px;
+  padding: 2.5px;
+}
+
+.shop-filter-btn {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #356796;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 4px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.shop-filter-btn.active {
+  background: linear-gradient(180deg, #4db4ff 0%, #2478cc 100%);
+  color: #ffffff;
+  box-shadow: 0 1.5px 0 #144e8a;
+}
+
+.shop-cat-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid #a9d2f5;
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.shop-cat-btn {
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #2f5f8f;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 5px 2px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.shop-cat-btn .cat-ico {
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+.shop-cat-btn.active {
+  background: linear-gradient(180deg, #fffaf0 0%, #ffe699 100%);
+  color: #543107;
+  box-shadow: 0 2px 0 rgba(168, 114, 16, 0.28), inset 0 1px 0 #ffffff;
+}
+
+.shop-grid-v2 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-bottom: 0;
+}
+
+.shop-card-v2 {
+  position: relative;
+  padding: 18px 6px 8px;
+  border-radius: 13px;
+  border: 2px solid #c9d5e2;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.14s ease;
+}
+
+.shop-card-v2:hover {
+  transform: translateY(-2px);
+}
+
+.shop-card-v2.rarity-common { border-color: #c5cfd9; }
+.shop-card-v2.rarity-rare { border-color: #5ca9f8; background: linear-gradient(180deg, #ffffff 0%, #f0f8ff 100%); }
+.shop-card-v2.rarity-epic { border-color: #a76bf5; background: linear-gradient(180deg, #ffffff 0%, #f8f2ff 100%); }
+.shop-card-v2.rarity-legendary { border-color: #eaa61f; background: linear-gradient(180deg, #fffdf5 0%, #fff4cf 100%); box-shadow: 0 2px 8px rgba(234, 166, 31, 0.2); }
+.shop-card-v2.rarity-mythic {
+  border-color: #ff4ca8;
+  background: linear-gradient(160deg, #fff3fa 0%, #f0e8ff 55%, #e6fbff 100%);
+  box-shadow: 0 2px 10px rgba(255, 76, 168, 0.26);
+}
+
+.shop-card-v2.equipped {
+  outline: 2.5px solid #26a83c;
+  outline-offset: -1px;
+}
+
+.shop-rarity-pill {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.45px;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.shop-holiday-badge {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.shop-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1.5px dashed #c2def5;
+}
+
+.shop-page-btn {
+  width: 28px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1.5px solid #a9d2f5;
+  background: #ffffff;
+  color: #1f5c96;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-page-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.shop-page-info {
+  font-size: 11px;
+  font-weight: 900;
+  color: #26598a;
+}
+
+.shop-empty-msg {
+  grid-column: 1 / -1;
+  padding: 20px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #5b7896;
+  text-align: center;
+}
+
+@media (max-width: 580px) {
+  .shop-cat-tabs {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .shop-grid-v2 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .panel-ranking {
   position: relative;
   max-width: 530px;

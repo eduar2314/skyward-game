@@ -421,6 +421,9 @@ export class MultiplayerClient {
       existing.name = data.name || existing.name;
       existing.skin = data.skin || existing.skin;
       existing.trail = data.trail || existing.trail;
+      existing.hat = data.hat || existing.hat || 'none';
+      existing.boots = data.boots || existing.boots || 'classic';
+      existing.icon = data.icon || existing.icon || 'compass';
       if (typeof data.isHost === 'boolean') existing.isHost = data.isHost;
       if (typeof data.ready === 'boolean') existing.ready = data.ready;
       existing.targetX = st.x ?? existing.targetX;
@@ -452,6 +455,9 @@ export class MultiplayerClient {
         name: data.name || 'Amigo',
         skin: data.skin || 'classic',
         trail: data.trail || 'classic',
+        hat: data.hat || 'none',
+        boots: data.boots || 'classic',
+        icon: data.icon || 'compass',
         isHost: Boolean(data.isHost),
         ready: Boolean(data.ready),
         x: startX,

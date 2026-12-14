@@ -313,6 +313,9 @@ def build_room_roster(code):
             "name": c["name"],
             "skin": c["skin"],
             "trail": c["trail"],
+            "hat": c.get("hat", "none"),
+            "boots": c.get("boots", "classic"),
+            "icon": c.get("icon", "compass"),
             "isHost": is_host,
             "ready": True if is_host else bool(c.get("ready", False)),
             "alive": bool(c.get("alive", True)),
@@ -480,6 +483,9 @@ async def handle_ws_client(reader, writer, headers):
         "name": f"Jugador {NEXT_CLIENT_ID - 1}",
         "skin": "classic",
         "trail": "classic",
+        "hat": "none",
+        "boots": "classic",
+        "icon": "compass",
         "state": {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100},
     }
     CLIENTS[cid] = client
@@ -840,9 +846,15 @@ async def handle_ws_client(reader, writer, headers):
                 if "name" in msg:
                     client["name"] = str(msg["name"]).strip()[:14] or client["name"]
                 if "skin" in msg:
-                    client["skin"] = str(msg["skin"])[:20]
+                    client["skin"] = str(msg["skin"])[:24]
                 if "trail" in msg:
-                    client["trail"] = str(msg["trail"])[:20]
+                    client["trail"] = str(msg["trail"])[:24]
+                if "hat" in msg:
+                    client["hat"] = str(msg["hat"])[:24]
+                if "boots" in msg:
+                    client["boots"] = str(msg["boots"])[:24]
+                if "icon" in msg:
+                    client["icon"] = str(msg["icon"])[:24]
 
                 # Nunca revivir por un paquete 'state' rezagado si el servidor ya marcó al cliente como eliminado!
                 st_alive = bool(client.get("alive", True)) and bool(msg.get("alive", True))
@@ -882,6 +894,9 @@ async def handle_ws_client(reader, writer, headers):
                     "name": client["name"],
                     "skin": client["skin"],
                     "trail": client["trail"],
+                    "hat": client.get("hat", "none"),
+                    "boots": client.get("boots", "classic"),
+                    "icon": client.get("icon", "compass"),
                     "state": st,
                 }, exclude_id=cid)
 
