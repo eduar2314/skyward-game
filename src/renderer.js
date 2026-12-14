@@ -2945,11 +2945,16 @@ export class NightHawkRenderer {
   drawFriendFlags(ctx, game, camTop, H) {
     const entries = game.ranking.getTop(15);
     const rightWallX = WORLD.width - WORLD.wallThickness;
+    const drawnYs = [];
 
     entries.forEach((entry, idx) => {
       if (entry.meters < 15) return;
       const fy = -entry.meters * WORLD.pixelsPerMeter;
       if (fy < camTop - 50 || fy > camTop + H + 50) return;
+
+      // Evitar que dos banderines con alturas muy parecidas se encimen y se tapen entre sí!
+      if (drawnYs.some((prevY) => Math.abs(prevY - fy) < 30)) return;
+      drawnYs.push(fy);
 
       const rank = idx + 1;
       const isLeader = rank === 1;
@@ -6288,17 +6293,34 @@ export class NightHawkRenderer {
   }
 
   drawPopups(ctx, popups) {
+    if (!popups || popups.length === 0) return;
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.font = '900 14px "Trebuchet MS", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 13px "Trebuchet MS", system-ui, sans-serif';
+    const minLeft = WORLD.wallThickness + 12;
+    const maxRight = WORLD.width - WORLD.wallThickness - 12;
+    const maxW = Math.max(120, maxRight - minLeft - 16);
+
     for (const pop of popups) {
-      const alpha = Math.max(0, Math.min(1, pop.life / (pop.maxLife * 0.6)));
+      const alpha = Math.max(0, Math.min(1, pop.life / (pop.maxLife * 0.55)));
       ctx.globalAlpha = alpha;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = PALETTE.cream;
-      ctx.strokeText(pop.text, pop.x, pop.y);
+      const measured = Math.min(maxW, ctx.measureText(pop.text).width);
+      const pillW = measured + 18;
+      const pillH = 22;
+      const drawX = Math.max(minLeft + pillW / 2, Math.min(maxRight - pillW / 2, pop.x));
+      const drawY = pop.y;
+
+      // Etiqueta suave legible con borde nítido (nunca se pierde ni se corta en los muros!)
+      ctx.fillStyle = 'rgba(255, 252, 242, 0.92)';
+      ctx.strokeStyle = 'rgba(74, 47, 29, 0.55)';
+      ctx.lineWidth = 1.6;
+      this.roundRect(ctx, drawX - pillW / 2, drawY - pillH / 2, pillW, pillH, 11);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.fillText(pop.text, drawX, drawY + 0.5, maxW);
     }
     ctx.restore();
   }

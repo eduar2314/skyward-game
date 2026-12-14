@@ -271,6 +271,7 @@ export class NightHawkGame {
     this.currentSectorId = 1;
     this.nextMilestoneM = 500;
     this.passedFriends = new Set();
+    this.lastPassPopupAt = -10;
     this.usedFlyThisRun = this.flyMode;
     this.hadRoomOpponents = this.isInMultiplayerRoom() && this.multiplayer.remotePlayers.size > 0;
     this.initModeHealth();
@@ -944,13 +945,31 @@ export class NightHawkGame {
   }
 
   spawnPopup(x, y, text, color = PALETTE.neon) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+
+    // Evitar duplicados exactos en menos de 0.25s
+    const dup = this.popups.find((pop) => pop.text === cleanText && (pop.maxLife - pop.life) < 0.25);
+    if (dup) return;
+
+    // Separación vertical automática para que NUNCA se encimen dos anuncios en el mismo lugar!
+    let spawnY = y;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const collides = this.popups.some((pop) => Math.abs(pop.y - spawnY) < 26 && Math.abs(pop.x - x) < 260);
+      if (!collides) break;
+      spawnY -= 26;
+    }
+
+    if (this.popups.length >= 5) {
+      this.popups.shift();
+    }
     this.popups.push({
       x,
-      y,
-      text,
+      y: spawnY,
+      text: cleanText,
       color,
-      life: 1.35,
-      maxLife: 1.35
+      life: 1.45,
+      maxLife: 1.45
     });
   }
 
@@ -1167,21 +1186,31 @@ export class NightHawkGame {
         });
       }
 
-      // Aviso discreto cuando superas el banderín de un amigo
+      // Aviso limpio y agrupado cuando superas marcas de amigos (sin spam ni textos encimados!)
       const myName = this.ranking.getPlayerName().toLowerCase();
+      const newlyPassed = [];
       for (const entry of this.ranking.getTop(20)) {
         const key = entry.name.toLowerCase();
         if (key === myName) continue;
         if (meters > entry.meters && !this.passedFriends.has(key)) {
           this.passedFriends.add(key);
-          this.sfx.sectorUp();
-          this.spawnPopup(
-            this.player.x + this.player.w / 2,
-            this.player.y - 26,
-            `★ ¡SUPERASTE A ${entry.name.toUpperCase()} (${entry.meters}m)!`,
-            PALETTE.goldDeep
-          );
+          newlyPassed.push(entry);
         }
+      }
+      if (newlyPassed.length > 0 && (this.time - (this.lastPassPopupAt || -10)) >= 2.2) {
+        this.lastPassPopupAt = this.time;
+        newlyPassed.sort((a, b) => (b.meters || 0) - (a.meters || 0));
+        const top = newlyPassed[0];
+        this.sfx.sectorUp();
+        const label = newlyPassed.length > 1
+          ? `★ ¡Superaste a ${top.name} y +${newlyPassed.length - 1}!`
+          : `★ ¡Superaste a ${top.name} (${top.meters}m)!`;
+        this.spawnPopup(
+          this.player.x + this.player.w / 2,
+          this.player.y - 30,
+          label,
+          PALETTE.goldDeep
+        );
       }
     }
 
