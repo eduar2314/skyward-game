@@ -46,15 +46,32 @@ export class NightHawkGame {
     this.flyMode = false;
     this.usedFlyThisRun = false;
 
-    // Modos de juego: 'free' (Escalada Libre) | 'survival' (Supervivencia con Vida + Curas) | 'hardcore' (Extremo 1 Corazón)
+    // Modos de juego: 'free' | 'survival' | 'hardcore' | 'lava' | 'elimination'
+    const validModes = ['free', 'survival', 'hardcore', 'lava', 'elimination'];
     const savedMode = localStorage.getItem('skyward_game_mode_v1');
-    this.gameMode = (savedMode === 'survival' || savedMode === 'hardcore') ? savedMode : 'free';
+    this.gameMode = validModes.includes(savedMode) ? savedMode : 'free';
     this.maxHp = 0;
     this.hp = 0;
     this.displayHp = 0;
     this.damageFlash = 0;
     this.hpBarTimer = 0;
     this.respawnTimer = 0;
+    this.eliminated = false;
+    this.hadRoomOpponents = false;
+    this.matchResult = null;
+    this.lava = { active: false, y: 64, graceTimer: 3.2, speed: 48 };
+    this.elim = {
+      active: false,
+      graceTimer: 5.0,
+      countdown: 10.0,
+      maxCountdown: 10.0,
+      inDanger: false,
+      targetMeters: 0,
+      targetName: '',
+      dangerPlayerName: '',
+      paceY: 0,
+      lastBeepSec: 11
+    };
     this.checkpoint = { x: 255, y: -44, meters: 0 };
 
     this.resetWorld(true);
@@ -65,10 +82,15 @@ export class NightHawkGame {
   }
 
   hasHealthBar() {
-    return this.gameMode === 'survival' || this.gameMode === 'hardcore';
+    return this.gameMode === 'survival' || this.gameMode === 'hardcore' || this.gameMode === 'lava';
+  }
+
+  hasCheckpoints() {
+    return this.gameMode === 'free' || this.gameMode === 'survival' || this.gameMode === 'hardcore';
   }
 
   getSavedSoloCheckpoint(mode = this.gameMode) {
+    if (mode === 'lava' || mode === 'elimination') return 0;
     try {
       const raw = localStorage.getItem(`skyward_checkpoint_${mode}_v1`);
       const m = parseInt(raw || '0', 10);
@@ -79,6 +101,7 @@ export class NightHawkGame {
   }
 
   saveSoloCheckpoint(meters, mode = this.gameMode) {
+    if (mode === 'lava' || mode === 'elimination') return;
     try {
       if (meters > 0) {
         localStorage.setItem(`skyward_checkpoint_${mode}_v1`, String(meters));
@@ -89,7 +112,8 @@ export class NightHawkGame {
   }
 
   setGameMode(mode) {
-    const valid = (mode === 'survival' || mode === 'hardcore') ? mode : 'free';
+    const validModes = ['free', 'survival', 'hardcore', 'lava', 'elimination'];
+    const valid = validModes.includes(mode) ? mode : 'free';
     this.gameMode = valid;
     try { localStorage.setItem('skyward_game_mode_v1', valid); } catch {}
     this.initModeHealth();
@@ -98,7 +122,7 @@ export class NightHawkGame {
   }
 
   initModeHealth() {
-    if (this.gameMode === 'survival') {
+    if (this.gameMode === 'survival' || this.gameMode === 'lava') {
       this.maxHp = 100;
       this.hp = 100;
       this.displayHp = 100;
@@ -114,6 +138,26 @@ export class NightHawkGame {
     this.damageFlash = 0;
     this.hpBarTimer = 0;
     this.respawnTimer = 0;
+    this.eliminated = false;
+    this.matchResult = null;
+    this.lava = {
+      active: this.gameMode === 'lava',
+      y: 64,
+      graceTimer: 3.2,
+      speed: 48
+    };
+    this.elim = {
+      active: this.gameMode === 'elimination',
+      graceTimer: 5.0,
+      countdown: 10.0,
+      maxCountdown: 10.0,
+      inDanger: false,
+      targetMeters: 0,
+      targetName: '',
+      dangerPlayerName: '',
+      paceY: 0,
+      lastBeepSec: 11
+    };
   }
 
   /**
@@ -172,6 +216,7 @@ export class NightHawkGame {
     this.nextMilestoneM = 500;
     this.passedFriends = new Set();
     this.usedFlyThisRun = this.flyMode;
+    this.hadRoomOpponents = this.isInMultiplayerRoom() && this.multiplayer.remotePlayers.size > 0;
     this.initModeHealth();
     this.checkpoint = { x: this.level.spawn.x, y: this.level.spawn.y, meters: 0 };
 
@@ -304,8 +349,8 @@ export class NightHawkGame {
 
   start(fromZero = false) {
     this.sfx.ensureContext();
-    if (this.state === 'title') {
-      const useCp = !fromZero && !this.isInMultiplayerRoom() && this.getSavedSoloCheckpoint() > 0;
+    if (this.state === 'title' || this.state === 'gameover') {
+      const useCp = !fromZero && this.hasCheckpoints() && !this.isInMultiplayerRoom() && this.getSavedSoloCheckpoint() > 0;
       this.resetWorld(false, {
         useSoloCheckpoint: useCp,
         clearSoloCheckpoint: fromZero && !this.isInMultiplayerRoom()
@@ -374,9 +419,6 @@ export class NightHawkGame {
 
     if (this.hp <= 0) {
       this.falls += 1;
-      this.respawnTimer = 0.65;
-      this.player.stunTimer = 0.65;
-      this.player.invulnTimer = 1.6;
       this.sfx.ko();
       this.triggerShake(14);
       this.spawnParticles(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, 28, {
@@ -385,6 +427,16 @@ export class NightHawkGame {
         speedMax: 290,
         gravity: 240
       });
+
+      // En EL SUELO ES LAVA no hay respawn: mueres (o quedas espectando hasta el último vivo en sala!)
+      if (this.gameMode === 'lava') {
+        this.eliminateLocalPlayer('🌋 ¡TE CONSUMIÓ LA LAVA!');
+        return true;
+      }
+
+      this.respawnTimer = 0.65;
+      this.player.stunTimer = 0.65;
+      this.player.invulnTimer = 1.6;
       const targetText = this.checkpoint.meters > 0
         ? `💔 ¡SIN VIDA! → 🚩 ${this.checkpoint.meters}m`
         : '💔 ¡SIN VIDA! → 0m';
@@ -394,6 +446,246 @@ export class NightHawkGame {
     }
     this.emitHud();
     return false;
+  }
+
+  eliminateLocalPlayer(reasonText) {
+    if (this.eliminated) return;
+    this.eliminated = true;
+    this.commitCurrentScore();
+    this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 28, reasonText, '#FF3B5C');
+
+    // Si juegas Solo (sin rivales vivos en sala), termina la partida directo con pantalla de resultados!
+    const aliveRemotes = this.getAliveRemotePlayers();
+    if (!this.isInMultiplayerRoom() || aliveRemotes.length === 0) {
+      this.finishMatch({
+        outcome: 'gameover',
+        reason: reasonText,
+        winnerName: null
+      });
+    } else {
+      // En sala multijugador: entras en Modo Espectador hasta que quede 1 ganador!
+      this.checkBattleRoyaleEnd();
+    }
+    this.emitHud();
+  }
+
+  getAliveRemotePlayers() {
+    if (!this.isInMultiplayerRoom()) return [];
+    const list = [];
+    for (const rp of this.multiplayer.remotePlayers.values()) {
+      if (rp.alive !== false) list.push(rp);
+    }
+    return list;
+  }
+
+  finishMatch({ outcome, reason, winnerName }) {
+    this.commitCurrentScore();
+    this.matchResult = {
+      outcome, // 'gameover' | 'winner' | 'spectator_end'
+      mode: this.gameMode,
+      reason: reason || '',
+      winnerName: winnerName || null,
+      meters: this.maxMeters,
+      time: this.runTime,
+      stars: this.coresCollected
+    };
+    if (outcome === 'winner') {
+      this.sfx.victory();
+      this.spawnConfettiBurst(120);
+    }
+    this.state = 'gameover';
+    this.onStateChange('gameover');
+    this.emitHud();
+  }
+
+  checkBattleRoyaleEnd() {
+    if (this.gameMode !== 'lava' && this.gameMode !== 'elimination') return;
+    if (!this.isInMultiplayerRoom()) return;
+    const remotesCount = this.multiplayer.remotePlayers.size;
+    if (remotesCount > 0) this.hadRoomOpponents = true;
+    if (!this.hadRoomOpponents) return;
+
+    const aliveRemotes = this.getAliveRemotePlayers();
+    const totalAlive = aliveRemotes.length + (this.eliminated ? 0 : 1);
+
+    if (totalAlive <= 1) {
+      if (!this.eliminated) {
+        this.finishMatch({
+          outcome: 'winner',
+          reason: this.gameMode === 'lava' ? '🌋 ¡ÚLTIMO SOBREVIVIENTE!' : '⏳ ¡CAMPEÓN DE ELIMINACIÓN!',
+          winnerName: this.ranking.getPlayerName()
+        });
+      } else if (aliveRemotes.length === 1) {
+        this.finishMatch({
+          outcome: 'spectator_end',
+          reason: `🏆 ¡GANADOR: ${aliveRemotes[0].name}!`,
+          winnerName: aliveRemotes[0].name
+        });
+      } else {
+        this.finishMatch({
+          outcome: 'gameover',
+          reason: '💥 ¡TODOS ELIMINADOS!',
+          winnerName: null
+        });
+      }
+    }
+  }
+
+  updateRisingLava(dt) {
+    if (!this.lava.active) return;
+
+    if (this.lava.graceTimer > 0) {
+      const prevSec = Math.ceil(this.lava.graceTimer);
+      this.lava.graceTimer = Math.max(0, this.lava.graceTimer - dt);
+      const curSec = Math.ceil(this.lava.graceTimer);
+      if (curSec > 0 && curSec < prevSec) {
+        this.sfx.countdownTick(curSec <= 1);
+      }
+      if (this.lava.graceTimer <= 0) {
+        this.sfx.fireball();
+        this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌋 ¡LA LAVA ESTÁ SUBIENDO!', '#FF6B2B');
+      }
+      return;
+    }
+
+    // La lava sube cada vez más rápido y acelera suavemente si queda muy abajo para mantener la tensión!
+    const baseSpeed = 46 + Math.min(54, this.runTime * 0.55);
+    const gap = this.lava.y - (this.player.y + this.player.h);
+    const catchUp = (!this.eliminated && gap > 340) ? 1.65 : 1.0;
+    this.lava.speed = baseSpeed * catchUp;
+    this.lava.y -= this.lava.speed * dt;
+
+    // Si la lava toca al jugador: ¡pega un brinco ardiente hacia arriba y le baja 25 HP!
+    if (!this.eliminated && !this.flyMode) {
+      const p = this.player;
+      if (p.y + p.h >= this.lava.y + 4) {
+        p.y = this.lava.y - p.h + 2;
+        p.vy = -820;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.springBoost = true;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.78;
+        p.scaleY = 1.32;
+
+        if (p.invulnTimer <= 0) {
+          p.invulnTimer = 0.95;
+          this.sfx.lavaBurn();
+          this.triggerShake(10);
+          this.spawnParticles(p.x + p.w / 2, this.lava.y, 24, {
+            color: '#FF6B2B',
+            speedMin: 80,
+            speedMax: 280,
+            angleMin: -Math.PI,
+            angleMax: 0,
+            gravity: 340
+          });
+          this.spawnParticles(p.x + p.w / 2, this.lava.y, 12, {
+            color: '#FFE066',
+            speedMin: 60,
+            speedMax: 210,
+            angleMin: -Math.PI,
+            angleMax: 0,
+            gravity: 260
+          });
+          const died = this.takeDamage(25, '🔥 ¡QUEMADURA!');
+          if (!died) {
+            this.spawnPopup(p.x + p.w / 2, p.y - 16, '🔥 ¡QUEMADURA! -25 ❤️', '#FF5722');
+          }
+        }
+      }
+    }
+  }
+
+  updateEliminationMode(dt) {
+    if (!this.elim.active) return;
+
+    if (this.elim.graceTimer > 0) {
+      this.elim.graceTimer = Math.max(0, this.elim.graceTimer - dt);
+      this.elim.inDanger = false;
+      return;
+    }
+
+    const aliveRemotes = this.getAliveRemotePlayers();
+
+    if (this.isInMultiplayerRoom() && aliveRemotes.length > 0) {
+      // MODO MULTIJUGADOR (2 a 8 jugadores): el que vaya más abajo recibe cuenta regresiva de 10s para alcanzar al siguiente!
+      this.hadRoomOpponents = true;
+      const aliveAll = [];
+      if (!this.eliminated) {
+        aliveAll.push({ id: 'me', name: this.ranking.getPlayerName(), meters: this.currentMeters, isMe: true });
+      }
+      for (const rp of aliveRemotes) {
+        aliveAll.push({ id: rp.id, name: rp.name, meters: rp.meters || 0, isMe: false });
+      }
+
+      if (aliveAll.length <= 1) {
+        this.checkBattleRoyaleEnd();
+        return;
+      }
+
+      // Ordenar de menor a mayor altura (índice 0 = último lugar en peligro!)
+      aliveAll.sort((a, b) => a.meters - b.meters);
+      const lowest = aliveAll[0];
+      const nextUp = aliveAll[1];
+      this.elim.dangerPlayerName = lowest.name;
+
+      // Estás en peligro si vas en último lugar (y hay alguien más arriba que tú)
+      const meInDanger = !this.eliminated && lowest.isMe && (this.currentMeters < nextUp.meters || nextUp.meters > 0);
+      if (meInDanger) {
+        this.elim.inDanger = true;
+        this.elim.targetMeters = Math.max(nextUp.meters, this.currentMeters + 1);
+        this.elim.targetName = nextUp.name;
+        this.elim.countdown = Math.max(0, this.elim.countdown - dt);
+        const sec = Math.ceil(this.elim.countdown);
+        if (sec > 0 && sec <= 5 && sec < this.elim.lastBeepSec) {
+          this.elim.lastBeepSec = sec;
+          this.sfx.countdownTick(sec <= 3);
+        }
+        if (this.elim.countdown <= 0) {
+          this.sfx.ko();
+          this.eliminateLocalPlayer('⏳ ¡ELIMINADO POR ÚLTIMO LUGAR!');
+        }
+      } else {
+        if (this.elim.inDanger && !this.eliminated) {
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 24, '✅ ¡A SALVO!', '#27AD3D');
+        }
+        this.elim.inDanger = false;
+        this.elim.countdown = this.elim.maxCountdown;
+        this.elim.lastBeepSec = 11;
+        this.elim.targetMeters = nextUp.meters;
+        this.elim.targetName = nextUp.name;
+      }
+    } else if (!this.eliminated) {
+      // MODO SOLITARIO (práctica / sin rivales en sala): línea de ritmo ascendente que activa la cuenta regresiva si te quedas abajo!
+      const paceSpeed = 30 + Math.min(34, this.runTime * 0.35);
+      this.elim.paceY -= paceSpeed * dt;
+      const paceMeters = Math.max(1, Math.round(-this.elim.paceY / WORLD.pixelsPerMeter));
+      this.elim.targetMeters = paceMeters;
+      this.elim.targetName = 'RITMO';
+      this.elim.dangerPlayerName = this.ranking.getPlayerName();
+
+      if (this.currentMeters < paceMeters) {
+        this.elim.inDanger = true;
+        this.elim.countdown = Math.max(0, this.elim.countdown - dt);
+        const sec = Math.ceil(this.elim.countdown);
+        if (sec > 0 && sec <= 5 && sec < this.elim.lastBeepSec) {
+          this.elim.lastBeepSec = sec;
+          this.sfx.countdownTick(sec <= 3);
+        }
+        if (this.elim.countdown <= 0) {
+          this.sfx.ko();
+          this.eliminateLocalPlayer(`⏳ ¡ELIMINADO! (Meta: ${paceMeters}m)`);
+        }
+      } else {
+        if (this.elim.inDanger) {
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 24, '✅ ¡A SALVO!', '#27AD3D');
+        }
+        this.elim.inDanger = false;
+        this.elim.countdown = this.elim.maxCountdown;
+        this.elim.lastBeepSec = 11;
+      }
+    }
   }
 
   togglePause() {
@@ -540,7 +832,9 @@ export class NightHawkGame {
         bubble: p.bubbleTimer > 0,
         confuse: p.confuseTimer > 0,
         meters: this.currentMeters,
-        maxMeters: this.maxMeters
+        maxMeters: this.maxMeters,
+        alive: !this.eliminated,
+        hp: this.hp
       } : null);
     }
 
@@ -590,7 +884,9 @@ export class NightHawkGame {
       this.respawnTimer -= step;
       this.updateParticles(step);
       this.updatePopups(step);
+      if (!this.eliminated) {
       this.updateCamera(step);
+    }
       if (this.respawnTimer <= 0) {
         this.respawnAtCheckpoint(false);
       }
@@ -599,13 +895,30 @@ export class NightHawkGame {
       return;
     }
 
-    // 3. Actualizar jugador
-    this.updatePlayer(step);
+    // 3. Actualizar jugador (o cámara espectador si fuiste eliminado en sala online)
+    if (!this.eliminated) {
+      this.updatePlayer(step);
+      this.checkCores(step);
+      this.checkHeals(step);
+      if (this.hasCheckpoints()) {
+        this.checkFlagCheckpoints();
+      }
+    } else {
+      // Modo Espectador: seguir suavemente al sobreviviente más alto de la sala!
+      const aliveRemotes = this.getAliveRemotePlayers();
+      if (aliveRemotes.length > 0) {
+        aliveRemotes.sort((a, b) => (b.meters || 0) - (a.meters || 0));
+        const leader = aliveRemotes[0];
+        this.camera.y += (Math.min(-215, leader.y - 60) - this.camera.y) * Math.min(1, step * 5);
+        this.level.ensureGeneratedUpTo(leader.y - 2400);
+      }
+      this.checkBattleRoyaleEnd();
+    }
 
-    // 4. Coleccionables, Curaciones y Checkpoints de Bandera
-    this.checkCores(step);
-    this.checkHeals(step);
-    this.checkFlagCheckpoints();
+    // 4B. Actualizar Lava Ascendente y Modo Eliminación!
+    this.updateRisingLava(step);
+    this.updateEliminationMode(step);
+    this.checkBattleRoyaleEnd();
 
     // 5. Efectos visuales y cámara
     this.updateParticles(step);
@@ -617,7 +930,9 @@ export class NightHawkGame {
         this.milestoneBanner = null;
       }
     }
-    this.updateCamera(step);
+    if (!this.eliminated) {
+      this.updateCamera(step);
+    }
 
     // 6. Altitud (pies = 0m exactos), anuncio central SOLO cada 500 metros + ranking
     const feetY = this.player.y + this.player.h;
@@ -1669,8 +1984,8 @@ export class NightHawkGame {
               ? `¡HASTA EL NÚCLEO! -${dropM}m`
               : `¡UPS! -${dropM}m`;
             this.spawnPopup(p.x + p.w / 2, p.y - 12, msg, PALETTE.roofRed);
-            // Daño leve por caída muy grande (45m+) en Modo Supervivencia
-            if (this.gameMode === 'survival' && fallPixels >= 360 && p.invulnTimer <= 0) {
+            // Daño leve por caída muy grande (45m+) en Modo Supervivencia o Lava
+            if ((this.gameMode === 'survival' || this.gameMode === 'lava') && fallPixels >= 360 && p.invulnTimer <= 0) {
               this.takeDamage(15, '💥 CAÍDA');
               if (this.hp > 0) {
                 this.spawnPopup(p.x + p.w / 2, p.y - 34, '-15 ❤️', '#FF4B5C');
@@ -2583,7 +2898,7 @@ export class NightHawkGame {
   }
 
   checkHeals(dt) {
-    if (this.gameMode !== 'survival') return;
+    if (this.gameMode !== 'survival' && this.gameMode !== 'lava') return;
     const p = this.player;
     const px = p.x + p.w / 2;
     const py = p.y + p.h / 2;
@@ -2773,6 +3088,18 @@ export class NightHawkGame {
       gameMode: this.gameMode,
       hp: this.hp,
       maxHp: this.maxHp,
+      eliminated: this.eliminated,
+      lavaActive: this.lava.active,
+      lavaMeters: Math.max(0, Math.round(-this.lava.y / WORLD.pixelsPerMeter)),
+      lavaGrace: this.lava.graceTimer,
+      elimActive: this.elim.active,
+      elimInDanger: this.elim.inDanger,
+      elimCountdown: this.elim.countdown,
+      elimTargetMeters: this.elim.targetMeters,
+      elimTargetName: this.elim.targetName,
+      elimGrace: this.elim.graceTimer,
+      aliveCount: this.isInMultiplayerRoom() ? (this.getAliveRemotePlayers().length + (this.eliminated ? 0 : 1)) : (this.eliminated ? 0 : 1),
+      matchResult: this.matchResult,
       checkpointMeters: this.checkpoint ? this.checkpoint.meters : 0,
       savedSoloCheckpoint: this.getSavedSoloCheckpoint(),
       state: this.state

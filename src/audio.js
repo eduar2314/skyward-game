@@ -247,4 +247,21 @@ export class SoundFX {
       this.playTone({ type: 'sawtooth', freqStart: f, freqEnd: f * 0.88, duration: 0.14, gain: 0.12, delay: idx * 0.08 });
     });
   }
+
+  lavaBurn() {
+    // Chisporroteo + brinco ardiente al tocar la lava ascendente!
+    this.playNoise({ duration: 0.18, gain: 0.16, filterFreq: 1600 });
+    this.playTone({ type: 'sawtooth', freqStart: 240, freqEnd: 760, duration: 0.16, gain: 0.14 });
+    this.playTone({ type: 'triangle', freqStart: 420, freqEnd: 920, duration: 0.14, gain: 0.1, delay: 0.04 });
+  }
+
+  countdownTick(urgent = false) {
+    this.playTone({
+      type: urgent ? 'square' : 'triangle',
+      freqStart: urgent ? 880 : 620,
+      freqEnd: urgent ? 840 : 600,
+      duration: 0.09,
+      gain: urgent ? 0.12 : 0.08
+    });
+  }
 }

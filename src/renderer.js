@@ -362,7 +362,7 @@ export class NightHawkRenderer {
       if (core.y < camTop - 50 || core.y > camTop + H + 50) continue;
       this.drawStarCollectible(ctx, core, i);
     }
-    if (game.gameMode === 'survival' && game.level.heals) {
+    if ((game.gameMode === 'survival' || game.gameMode === 'lava') && game.level.heals) {
       for (const heal of game.level.heals) {
         if (heal.collected) continue;
         if (heal.y < camTop - 55 || heal.y > camTop + H + 55) continue;
@@ -460,6 +460,7 @@ export class NightHawkRenderer {
     // 10. Amigos en vivo del Multijugador Online + Explorador local (con Skin equipada y Emotes!)
     if (game.multiplayer && game.multiplayer.roomCode) {
       for (const rp of game.multiplayer.remotePlayers.values()) {
+        if (rp.alive === false) continue;
         if (rp.y < camTop - 90 || rp.y > camTop + H + 90) continue;
         this.drawHero(ctx, {
           ...rp,
@@ -477,11 +478,23 @@ export class NightHawkRenderer {
     }
 
     const localSkinId = game.cosmetics ? game.cosmetics.getEquippedSkin().id : 'classic';
-    this.drawHero(ctx, game.player, game.time, game.nightFactor || 0, game.flyMode, localSkinId, null);
+    if (!game.eliminated) {
+      this.drawHero(ctx, game.player, game.time, game.nightFactor || 0, game.flyMode, localSkinId, null);
+    }
 
-    // Mini barra de vida flotante sobre el héroe al recibir daño o curarse en Modo Supervivencia
-    if (game.gameMode === 'survival' && game.hpBarTimer > 0 && game.maxHp > 0) {
+    // Mini barra de vida flotante sobre el héroe al recibir daño o curarse en Supervivencia / Lava
+    if (!game.eliminated && (game.gameMode === 'survival' || game.gameMode === 'lava') && game.hpBarTimer > 0 && game.maxHp > 0) {
       this.drawHeroMiniHp(ctx, game.player, game.hp, game.maxHp, game.hpBarTimer);
+    }
+
+    // 10B. MODO EL SUELO ES LAVA: Mar de lava ardiente subiendo en tiempo real!
+    if (game.lava && game.lava.active) {
+      this.drawRisingLava(ctx, game.lava, camTop, H, game.time);
+    }
+
+    // 10C. MODO ELIMINACIÓN (solo): Línea brillante de ritmo ascendente!
+    if (game.elim && game.elim.active && (!game.isInMultiplayerRoom() || game.getAliveRemotePlayers().length === 0) && game.elim.graceTimer <= 0) {
+      this.drawEliminationPaceLine(ctx, game.elim, camTop, H, game.time);
     }
 
     // 11. Partículas en mundo
@@ -517,10 +530,11 @@ export class NightHawkRenderer {
       this.drawDamageFlash(ctx, W, H, game.damageFlash);
     }
 
-    // 15. HUD Multijugador en vivo (el progreso de altitud ahora vive en la tarjeta flotante superior #ingame-hud)
+    // 15. HUD Multijugador en vivo + Banners de Lava / Cuenta Regresiva de Eliminación / Espectador
     if (game.multiplayer && game.multiplayer.roomCode) {
       this.drawMultiplayerHUD(ctx, game, W, H, camLeft, camTop);
     }
+    this.drawSpecialModeAlerts(ctx, game, W, H);
 
     // 16. Confeti y Animación Central cada 100m / 500m
     this.drawConfetti(ctx, game.confetti);
@@ -5285,6 +5299,171 @@ export class NightHawkRenderer {
     ctx.restore();
   }
 
+  drawRisingLava(ctx, lava, camTop, H, time) {
+    const surfaceY = lava.y;
+    const botY = camTop + H + 120;
+    if (surfaceY > botY) return;
+
+    const L = WORLD.wallThickness;
+    const R = WORLD.width - WORLD.wallThickness;
+
+    ctx.save();
+    // Resplandor de calor encima de la superficie de la lava
+    const heatGrad = ctx.createLinearGradient(0, surfaceY - 88, 0, surfaceY + 12);
+    heatGrad.addColorStop(0, 'rgba(255, 100, 30, 0)');
+    heatGrad.addColorStop(0.65, 'rgba(255, 92, 24, 0.28)');
+    heatGrad.addColorStop(1, 'rgba(255, 180, 50, 0.65)');
+    ctx.fillStyle = heatGrad;
+    ctx.fillRect(L, surfaceY - 88, R - L, 100);
+
+    // Cuerpo de lava ondulante
+    ctx.beginPath();
+    ctx.moveTo(L, botY);
+    ctx.lineTo(L, surfaceY);
+    const segs = 28;
+    for (let i = 0; i <= segs; i++) {
+      const px = L + ((R - L) * i) / segs;
+      const wave = Math.sin(time * 4.5 + i * 0.65) * 6 + Math.cos(time * 7.2 - i * 1.1) * 3;
+      ctx.lineTo(px, surfaceY + wave);
+    }
+    ctx.lineTo(R, botY);
+    ctx.closePath();
+
+    const bodyGrad = ctx.createLinearGradient(0, surfaceY, 0, surfaceY + 260);
+    bodyGrad.addColorStop(0, '#FFAE2B');
+    bodyGrad.addColorStop(0.12, '#FF5C1E');
+    bodyGrad.addColorStop(0.45, '#D9261C');
+    bodyGrad.addColorStop(1, '#7A0E12');
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+
+    // Cresta brillante amarilla incandescente
+    ctx.strokeStyle = '#FFF08A';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const px = L + ((R - L) * i) / segs;
+      const wave = Math.sin(time * 4.5 + i * 0.65) * 6 + Math.cos(time * 7.2 - i * 1.1) * 3;
+      if (i === 0) ctx.moveTo(px, surfaceY + wave);
+      else ctx.lineTo(px, surfaceY + wave);
+    }
+    ctx.stroke();
+
+    // Burbujas brillantes hirviendo dentro de la lava
+    for (let b = 0; b < 9; b++) {
+      const bx = L + 40 + ((b * 97 + Math.sin(time + b) * 28) % (R - L - 80));
+      const cycle = (time * 0.9 + b * 0.37) % 1;
+      const by = surfaceY + 18 + (1 - cycle) * 85;
+      const br = 4 + Math.sin(cycle * Math.PI) * 7;
+      ctx.fillStyle = `rgba(255, 232, 118, ${0.75 * (1 - cycle * 0.6)})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawEliminationPaceLine(ctx, elim, camTop, H, time) {
+    const py = elim.paceY;
+    if (py < camTop - 40 || py > camTop + H + 40) return;
+    const L = WORLD.wallThickness;
+    const R = WORLD.width - WORLD.wallThickness;
+    const pulse = 0.72 + Math.sin(time * 7) * 0.25;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 59, 92, ${pulse})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.moveTo(L, py);
+    ctx.lineTo(R, py);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const label = `⏳ ZONA DE ELIMINACIÓN · ${elim.targetMeters}m`;
+    ctx.font = '900 10.5px "Trebuchet MS", sans-serif';
+    const tw = ctx.measureText(label).width + 20;
+    ctx.fillStyle = '#FF3B5C';
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, R - tw - 12, py - 24, tw, 20, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, R - tw / 2 - 12, py - 14);
+    ctx.restore();
+  }
+
+  drawSpecialModeAlerts(ctx, game, W, H) {
+    if (game.state !== 'playing') return;
+
+    // 1. Aviso de cuenta regresiva inicial de la Lava (3..2..1)
+    if (game.lava && game.lava.active && game.lava.graceTimer > 0) {
+      const sec = Math.ceil(game.lava.graceTimer);
+      this.drawCenterAlertPill(ctx, W, 86, `🌋 ¡LA LAVA SUBE EN ${sec}... ¡SUBE YA!`, '#FF5722', '#FFF3D6');
+      return;
+    }
+
+    // 2. Modo Espectador si fuiste eliminado en una sala multijugador!
+    if (game.eliminated) {
+      const alive = game.getAliveRemotePlayers().length;
+      this.drawCenterAlertPill(
+        ctx,
+        W,
+        86,
+        `👻 ELIMINADO · MODO ESPECTADOR (${alive} ${alive === 1 ? 'VIVO' : 'VIVOS'})`,
+        '#2B1F38',
+        '#FFE4F0'
+      );
+      return;
+    }
+
+    // 3. Cuenta regresiva dramática en Modo ELIMINACIÓN cuando vas en último lugar!
+    if (game.elim && game.elim.active) {
+      if (game.elim.graceTimer > 0) {
+        const sec = Math.ceil(game.elim.graceTimer);
+        this.drawCenterAlertPill(ctx, W, 86, `⏳ ELIMINACIÓN ACTIVA EN ${sec}s · ¡TOMA VENTAJA!`, '#2B5EA8', '#EAF4FF');
+      } else if (game.elim.inDanger) {
+        const cd = game.elim.countdown.toFixed(1);
+        const urgent = game.elim.countdown <= 3.5;
+        const pulse = urgent ? (1 + Math.sin(game.time * 18) * 0.05) : 1;
+        const msg = game.elim.targetName === 'RITMO'
+          ? `⏳ ¡ALCANZA ${game.elim.targetMeters}m EN ${cd}s O SERÁS ELIMINADO!`
+          : `⏳ ¡ÚLTIMO LUGAR! ALCANZA A ${game.elim.targetName.toUpperCase()} (${game.elim.targetMeters}m) EN ${cd}s`;
+        ctx.save();
+        ctx.translate(W / 2, 92);
+        ctx.scale(pulse, pulse);
+        ctx.translate(-W / 2, -92);
+        this.drawCenterAlertPill(ctx, W, 92, msg, urgent ? '#D91438' : '#E64522', '#FFFFFF');
+        ctx.restore();
+      }
+    }
+  }
+
+  drawCenterAlertPill(ctx, W, y, text, bg, fg) {
+    ctx.save();
+    ctx.font = '900 12.5px "Trebuchet MS", sans-serif';
+    const padX = 20;
+    const pillW = Math.min(W - 120, ctx.measureText(text).width + padX * 2);
+    const pillH = 32;
+    const x = (W - pillW) / 2;
+
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.5;
+    this.roundRect(ctx, x, y, pillW, pillH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, W / 2, y + pillH / 2 + 0.5, pillW - 16);
+    ctx.restore();
+  }
+
   drawHero(ctx, p, time, nightFactor = 0, flyMode = false, skinId = 'classic', remoteName = null) {
     const skin = getSkinById(skinId);
     ctx.save();
@@ -6165,7 +6344,7 @@ export class NightHawkRenderer {
       if (sy < -60 || sy > H + 60) continue;
       punchGlow(sx, sy, 6, 56, 0.72);
     }
-    if (game.gameMode === 'survival' && game.level.heals) {
+    if ((game.gameMode === 'survival' || game.gameMode === 'lava') && game.level.heals) {
       for (const h of game.level.heals) {
         if (h.collected) continue;
         const sx = h.x - camLeft;

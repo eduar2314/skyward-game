@@ -75,9 +75,17 @@ const I18N = {
     modeSurvTag: 'Vida + Curas',
     modeHardTitle: 'EXTREMO',
     modeHardTag: '1 solo golpe',
-    modeFreeDesc: '🧗 Escalada clásica sin barra de vida. Cada bandera guarda tu checkpoint (se reinicia al entrar a una sala).',
-    modeSurvDesc: '❤️ Barra de 100 HP: monstruos y trampas quitan vida, recoge corazones/botiquines y revive en tu última bandera.',
-    modeHardDesc: '💀 Un solo golpe te devuelve a tu última bandera checkpoint, sin curaciones. ¡Reto para expertos!',
+    modeLavaTitle: 'SUELO ES LAVA',
+    modeLavaTag: '¡Sube o quémate!',
+    modeElimTitle: 'ELIMINACIÓN',
+    modeElimTag: '¡No quedes último!',
+    modeFreeDesc: '🧗 Escalada clásica sin barra de vida · Checkpoints en cada bandera.',
+    modeSurvDesc: '❤️ Barra de 100 HP · Monstruos dañan · Recoge corazones y revive en banderas.',
+    modeHardDesc: '💀 1 solo golpe te regresa a tu última bandera checkpoint, sin curaciones.',
+    modeLavaDesc: '🌋 La lava sube desde el suelo: si te toca brincas y pierdes vida. ¡Sube hasta el último sobreviviente!',
+    modeElimDesc: '⏳ El jugador más abajo tiene 10s para alcanzar al siguiente o queda eliminado (hasta 8 en sala).',
+    goMaxHeight: '📏 ALTURA MÁX',
+    btnPlayAgain: 'JUGAR DE NUEVO',
     btnBack: 'VOLVER AL JUEGO',
     titleRibbon: '✦ DEL NÚCLEO DE LA TIERRA AL ESPACIO ✦',
     titleDesc: 'Empieza en el <strong>Núcleo de la Tierra (0m)</strong> y sube por Cavernas, Pradera, Ciudad, Órbita, Constelaciones y el Espacio Profundo. ¡Domina trampas, cañones y compite en vivo con amigos!',
@@ -198,9 +206,17 @@ const I18N = {
     modeSurvTag: 'HP + Heals',
     modeHardTitle: 'HARDCORE',
     modeHardTag: '1-hit challenge',
-    modeFreeDesc: '🧗 Classic climb with no health bar. Every flag saves your checkpoint (resets when joining a room).',
-    modeSurvDesc: '❤️ 100 HP bar: monsters & traps deal damage, collect hearts/medkits and respawn at your last flag.',
-    modeHardDesc: '💀 One hit sends you back to your last checkpoint flag, with zero heals. Pure challenge!',
+    modeLavaTitle: 'FLOOR IS LAVA',
+    modeLavaTag: 'Climb or burn!',
+    modeElimTitle: 'ELIMINATION',
+    modeElimTag: 'Don’t be last!',
+    modeFreeDesc: '🧗 Classic endless climb with no HP bar · Checkpoints at every flag.',
+    modeSurvDesc: '❤️ 100 HP bar · Monsters deal damage · Collect hearts and respawn at flags.',
+    modeHardDesc: '💀 One hit sends you back to your last checkpoint flag, with zero heals.',
+    modeLavaDesc: '🌋 Molten lava rises from below: touching it launches you up and hurts HP. Last climber standing wins!',
+    modeElimDesc: '⏳ Lowest climber gets a 10s countdown to catch up or get eliminated (up to 8 players per room).',
+    goMaxHeight: '📏 MAX HEIGHT',
+    btnPlayAgain: 'PLAY AGAIN',
     btnBack: 'BACK TO GAME',
     titleRibbon: '✦ FROM EARTH’S CORE TO DEEP SPACE ✦',
     titleDesc: 'Start at <strong>Earth’s Core (0m)</strong> and climb through Caverns, Meadow, City, Orbit, Constellations, and Deep Space. Master traps, cannons, and race live with friends!',
@@ -302,6 +318,16 @@ const igStarsVal = document.getElementById('ig-stars-val');
 const btnIgPause = document.getElementById('btn-ig-pause');
 
 const overlayTitle = document.getElementById('overlay-title');
+const overlayGameover = document.getElementById('overlay-gameover');
+const gameoverRibbon = document.getElementById('gameover-ribbon');
+const gameoverTitle = document.getElementById('gameover-title');
+const gameoverSub = document.getElementById('gameover-sub');
+const goStatMeters = document.getElementById('go-stat-meters');
+const goStatTime = document.getElementById('go-stat-time');
+const goStatStars = document.getElementById('go-stat-stars');
+const btnGameoverRetry = document.getElementById('btn-gameover-retry');
+const btnGameoverMenu = document.getElementById('btn-gameover-menu');
+const btnGameoverRanking = document.getElementById('btn-gameover-ranking');
 const overlayPause = document.getElementById('overlay-pause');
 const overlayFriends = document.getElementById('overlay-friends');
 const overlayRanking = document.getElementById('overlay-ranking');
@@ -321,6 +347,7 @@ const rankingFeedback = document.getElementById('ranking-feedback');
 const onlineStatusText = document.getElementById('online-status-text');
 const onlineRoomActive = document.getElementById('online-room-active');
 const onlineRoomCode = document.getElementById('online-room-code');
+const onlineRoomCapacity = document.getElementById('online-room-capacity');
 const onlineRoomPlayers = document.getElementById('online-room-players');
 const onlineFeedback = document.getElementById('online-feedback');
 const inputRoomCode = document.getElementById('input-room-code');
@@ -400,7 +427,11 @@ const btnPlay = document.getElementById('btn-play');
 const btnPlayLabel = document.getElementById('btn-play-label');
 const btnPlayZero = document.getElementById('btn-play-zero');
 const modeSelector = document.getElementById('mode-selector');
+const modeDotsEl = document.getElementById('mode-dots');
+const btnModePrev = document.getElementById('btn-mode-prev');
+const btnModeNext = document.getElementById('btn-mode-next');
 const modeDescEl = document.getElementById('mode-desc');
+const MODE_ORDER = ['free', 'survival', 'hardcore', 'lava', 'elimination'];
 const btnResume = document.getElementById('btn-resume');
 const btnGotoCheckpoint = document.getElementById('btn-goto-checkpoint');
 const btnCheckpointLabel = document.getElementById('btn-checkpoint-label');
@@ -694,8 +725,13 @@ function updateOnlineButton() {
     igRoomPill.classList.toggle('hidden', !inRoom);
     if (inRoom) {
       const count = 1 + (multiplayer.remotePlayers ? multiplayer.remotePlayers.size : 0);
-      igRoomText.textContent = `${t('roomPrefix')} ${multiplayer.roomCode} (${count})`;
+      const maxP = multiplayer.maxPlayers || 8;
+      igRoomText.textContent = `${t('roomPrefix')} ${multiplayer.roomCode} (${count}/${maxP})`;
     }
+  }
+  if (onlineRoomCapacity && inRoom) {
+    const count = 1 + (multiplayer.remotePlayers ? multiplayer.remotePlayers.size : 0);
+    onlineRoomCapacity.textContent = `${count} / ${multiplayer.maxPlayers || 8}`;
   }
 }
 
@@ -723,13 +759,16 @@ const multiplayer = new MultiplayerClient({
     }
     updateOnlineButton();
   },
-  onRoomChange: ({ roomCode, players }) => {
+  onRoomChange: ({ roomCode, roomMode, maxPlayers, players }) => {
     const enteredNewRoom = Boolean(roomCode) && roomCode !== lastConnectedRoomCode;
     lastConnectedRoomCode = roomCode || null;
 
     if (roomCode) {
       onlineRoomActive.classList.remove('hidden');
       onlineRoomCode.textContent = roomCode;
+      if (onlineRoomCapacity) {
+        onlineRoomCapacity.textContent = `${1 + players.length} / ${maxPlayers || 8}`;
+      }
       const youTag = currentLang === 'en' ? 'YOU' : 'TÚ';
       const myChip = `<span class="room-player-chip">🧭 ${escapeHtml(ranking.getPlayerName())} (${youTag})</span>`;
       const otherChips = players.map((p) => {
@@ -737,12 +776,16 @@ const multiplayer = new MultiplayerClient({
         const addBtn = already
           ? ''
           : `<button type="button" class="btn-chip-add" data-quick-add-friend="${escapeHtml(p.name)}">+ ${currentLang === 'en' ? 'Friend' : 'Amigo'}</button>`;
-        return `<span class="room-player-chip">✨ ${escapeHtml(p.name)} · ${p.meters || 0}m ${addBtn}</span>`;
+        const statusDot = p.alive === false ? '👻' : '✨';
+        return `<span class="room-player-chip">${statusDot} ${escapeHtml(p.name)} · ${p.meters || 0}m ${addBtn}</span>`;
       }).join('');
       onlineRoomPlayers.innerHTML = myChip + otherChips;
 
-      // Al crear o unirse a una sala nueva, SIEMPRE reiniciamos los checkpoints a 0m!
+      // Al crear o unirse a una sala nueva: sincronizar modo de la sala y reiniciar checkpoints a 0m!
       if (enteredNewRoom && typeof game !== 'undefined' && game) {
+        if (roomMode && MODE_ORDER.includes(roomMode)) {
+          game.setGameMode(roomMode);
+        }
         game.enterMultiplayerRoomReset();
       }
     } else {
@@ -754,6 +797,9 @@ const multiplayer = new MultiplayerClient({
     if (typeof updateModeSelectorUi === 'function' && typeof game !== 'undefined' && game) {
       updateModeSelectorUi();
     }
+  },
+  onRoomError: (errMsg) => {
+    setOnlineFeedback(errMsg, true);
   },
   onFriendsPresence: (presence) => {
     friendsPresence = presence || {};
@@ -886,6 +932,7 @@ function openModal(name) {
   }
   activeModal = name;
   overlayTitle.classList.add('hidden');
+  if (overlayGameover) overlayGameover.classList.add('hidden');
   overlayPause.classList.add('hidden');
   overlayFriends.classList.toggle('hidden', name !== 'friends');
   overlayRanking.classList.toggle('hidden', name !== 'ranking');
@@ -973,23 +1020,38 @@ function updateHud(data) {
   if (igAvatarIcon) igAvatarIcon.textContent = cosmetics.getEquippedSkin().icon || '🧭';
   if (igPlayerName) igPlayerName.textContent = data.playerName;
   if (igModeIcon) {
-    igModeIcon.textContent = data.gameMode === 'survival' ? '❤️' : (data.gameMode === 'hardcore' ? '💀' : '🧗');
+    const icons = { free: '🧗', survival: '❤️', hardcore: '💀', lava: '🌋', elimination: '⏳' };
+    igModeIcon.textContent = icons[data.gameMode] || '🧗';
   }
   if (igHpFill && igHpText) {
-    igHpFill.classList.remove('mode-free', 'hp-warn', 'hp-low', 'mode-hard');
-    if (data.gameMode === 'survival') {
+    igHpFill.classList.remove('mode-free', 'hp-warn', 'hp-low', 'mode-hard', 'mode-lava', 'mode-elim');
+    if (data.gameMode === 'survival' || data.gameMode === 'lava') {
       const hp = Math.ceil(data.hp ?? 100);
       const maxHp = Math.max(1, data.maxHp || 100);
       const frac = Math.max(0, Math.min(100, (hp / maxHp) * 100));
       igHpFill.style.width = `${frac}%`;
       if (frac <= 25) igHpFill.classList.add('hp-low');
       else if (frac <= 55) igHpFill.classList.add('hp-warn');
+      else if (data.gameMode === 'lava') igHpFill.classList.add('mode-lava');
       igHpText.textContent = `${hp} / ${maxHp} HP`;
     } else if (data.gameMode === 'hardcore') {
       const alive = (data.hp ?? 1) > 0;
       igHpFill.style.width = alive ? '100%' : '0%';
       igHpFill.classList.add('mode-hard');
       igHpText.textContent = alive ? '💀 1 / 1 ❤️' : '💔 0 / 1';
+    } else if (data.gameMode === 'elimination') {
+      if (data.elimInDanger) {
+        const frac = Math.max(0, Math.min(100, ((data.elimCountdown || 0) / 10) * 100));
+        igHpFill.style.width = `${frac}%`;
+        igHpFill.classList.add('hp-low');
+        igHpText.textContent = `⏳ ${(data.elimCountdown || 0).toFixed(1)}s`;
+      } else {
+        igHpFill.style.width = '100%';
+        igHpFill.classList.add('mode-elim');
+        igHpText.textContent = data.eliminated
+          ? (currentLang === 'en' ? '👻 SPECTATOR' : '👻 ESPECTADOR')
+          : (currentLang === 'en' ? '✅ SAFE' : '✅ A SALVO');
+      }
     } else {
       igHpFill.style.width = '100%';
       igHpFill.classList.add('mode-free');
@@ -997,22 +1059,50 @@ function updateHud(data) {
     }
   }
 
-  // Pill de Checkpoint
-  const cpM = data.checkpointMeters || 0;
-  if (igCpMeters) igCpMeters.textContent = `${cpM}m`;
-  if (igCheckpointPill) igCheckpointPill.classList.toggle('saved', cpM > 0);
+  // Pill inferior izquierda: Checkpoint (modos con bandera) o Estado de Lava / Vivos!
+  if (igCheckpointPill && igCpMeters) {
+    if (data.gameMode === 'lava') {
+      igCheckpointPill.classList.toggle('saved', false);
+      igCheckpointPill.innerHTML = `🌋 LAVA: <strong>${data.lavaMeters || 0}m</strong>${game.isInMultiplayerRoom() ? ` · 👥 ${data.aliveCount}` : ''}`;
+    } else if (data.gameMode === 'elimination') {
+      igCheckpointPill.classList.toggle('saved', !data.elimInDanger && !data.eliminated);
+      igCheckpointPill.innerHTML = data.eliminated
+        ? `👻 ${currentLang === 'en' ? 'ELIMINATED' : 'ELIMINADO'}`
+        : `⏳ ${currentLang === 'en' ? 'TARGET' : 'META'}: <strong>${data.elimTargetMeters || 0}m</strong>${game.isInMultiplayerRoom() ? ` · 👥 ${data.aliveCount}` : ''}`;
+    } else {
+      const cpM = data.checkpointMeters || 0;
+      igCheckpointPill.classList.toggle('saved', cpM > 0);
+      igCheckpointPill.innerHTML = `🚩 ${t('cpLabel')}: <strong>${cpM}m</strong>`;
+    }
+  }
 }
 
-function updateModeSelectorUi() {
+function updateModeSelectorUi(scrollCard = false) {
   if (!modeSelector || !game) return;
   const mode = game.gameMode;
+  let activeCard = null;
   modeSelector.querySelectorAll('.mode-card').forEach((card) => {
-    card.classList.toggle('active', card.dataset.mode === mode);
+    const isAct = card.dataset.mode === mode;
+    card.classList.toggle('active', isAct);
+    if (isAct) activeCard = card;
   });
+  if (modeDotsEl) {
+    modeDotsEl.querySelectorAll('.mode-dot').forEach((dot) => {
+      dot.classList.toggle('active', dot.dataset.dot === mode);
+    });
+  }
+  if (scrollCard && activeCard) {
+    activeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }
   if (modeDescEl) {
-    modeDescEl.textContent = mode === 'survival'
-      ? t('modeSurvDesc')
-      : (mode === 'hardcore' ? t('modeHardDesc') : t('modeFreeDesc'));
+    const descMap = {
+      free: 'modeFreeDesc',
+      survival: 'modeSurvDesc',
+      hardcore: 'modeHardDesc',
+      lava: 'modeLavaDesc',
+      elimination: 'modeElimDesc'
+    };
+    modeDescEl.textContent = t(descMap[mode] || 'modeFreeDesc');
   }
 
   // Mostrar "CONTINUAR (Xm)" si hay checkpoint guardado en Solo (y NO estamos en sala online)
@@ -1031,7 +1121,7 @@ function updateModeSelectorUi() {
   }
 
   // Botón Ir al Checkpoint y Botón Salir de Sala en Pausa
-  const activeCp = game.checkpoint ? game.checkpoint.meters : 0;
+  const activeCp = game.hasCheckpoints() && game.checkpoint ? game.checkpoint.meters : 0;
   if (btnGotoCheckpoint && btnCheckpointLabel) {
     btnGotoCheckpoint.classList.toggle('hidden', activeCp <= 0);
     btnCheckpointLabel.textContent = currentLang === 'en'
@@ -1048,14 +1138,35 @@ function updateModeSelectorUi() {
     }
   }
   if (pauseModeInfo) {
-    const modeName = mode === 'survival'
-      ? (currentLang === 'en' ? '❤️ Survival' : '❤️ Supervivencia')
-      : (mode === 'hardcore'
-        ? (currentLang === 'en' ? '💀 Hardcore' : '💀 Extremo')
-        : (currentLang === 'en' ? '🧗 Free Climb' : '🧗 Escalada Libre'));
+    const namesEs = { free: '🧗 Escalada Libre', survival: '❤️ Supervivencia', hardcore: '💀 Extremo', lava: '🌋 El Suelo es Lava', elimination: '⏳ Eliminación' };
+    const namesEn = { free: '🧗 Free Climb', survival: '❤️ Survival', hardcore: '💀 Hardcore', lava: '🌋 Floor is Lava', elimination: '⏳ Elimination' };
+    const modeName = (currentLang === 'en' ? namesEn : namesEs)[mode] || '🧗 Escalada Libre';
     const cpTag = activeCp > 0 ? ` · 🚩 Checkpoint ${activeCp}m` : '';
     pauseModeInfo.textContent = `${modeName}${cpTag} — ${t('pauseDesc')}`;
   }
+}
+
+function renderGameOverOverlay() {
+  if (!overlayGameover || !game.matchResult) return;
+  const r = game.matchResult;
+  if (r.outcome === 'winner') {
+    gameoverRibbon.textContent = currentLang === 'en' ? '🏆 VICTORY · LAST SURVIVOR 🏆' : '🏆 ¡VICTORIA · ÚLTIMO SOBREVIVIENTE! 🏆';
+    gameoverTitle.textContent = currentLang === 'en' ? 'YOU WON!' : '¡GANASTE!';
+    gameoverSub.textContent = r.reason || (currentLang === 'en' ? 'You outclimbed everyone in the room!' : '¡Sobreviviste más alto que todos en la sala!');
+  } else if (r.outcome === 'spectator_end') {
+    gameoverRibbon.textContent = currentLang === 'en' ? '🏁 MATCH FINISHED 🏁' : '🏁 PARTIDA FINALIZADA 🏁';
+    gameoverTitle.textContent = r.winnerName ? `🏆 ${r.winnerName}` : (currentLang === 'en' ? 'MATCH OVER' : 'FIN DE PARTIDA');
+    gameoverSub.textContent = r.reason || '';
+  } else {
+    gameoverRibbon.textContent = r.mode === 'lava'
+      ? (currentLang === 'en' ? '🌋 THE FLOOR IS LAVA 🌋' : '🌋 EL SUELO ES LAVA 🌋')
+      : (currentLang === 'en' ? '⏳ ELIMINATION MODE ⏳' : '⏳ MODO ELIMINACIÓN ⏳');
+    gameoverTitle.textContent = currentLang === 'en' ? 'ELIMINATED!' : '¡ELIMINADO!';
+    gameoverSub.textContent = r.reason || (currentLang === 'en' ? 'Climb higher next round!' : '¡Vuelve a subir para romper tu marca!');
+  }
+  if (goStatMeters) goStatMeters.textContent = `${r.meters || 0}m`;
+  if (goStatTime) goStatTime.textContent = formatTime(r.time || 0);
+  if (goStatStars) goStatStars.textContent = String(r.stars || 0);
 }
 
 function goToMainMenu() {
@@ -1076,8 +1187,12 @@ function handleStateChange(state) {
   if (activeModal) return;
   overlayTitle.classList.toggle('hidden', state !== 'title');
   overlayPause.classList.toggle('hidden', state !== 'paused');
+  if (overlayGameover) {
+    overlayGameover.classList.toggle('hidden', state !== 'gameover');
+    if (state === 'gameover') renderGameOverOverlay();
+  }
   if (state === 'title' || state === 'paused') {
-    updateModeSelectorUi();
+    updateModeSelectorUi(state === 'title');
   }
 }
 
@@ -1305,7 +1420,48 @@ if (modeSelector) {
     const card = e.target.closest('[data-mode]');
     if (!card) return;
     game.setGameMode(card.dataset.mode);
-    updateModeSelectorUi();
+    updateModeSelectorUi(true);
+  });
+}
+if (btnModePrev) {
+  btnModePrev.addEventListener('click', () => {
+    const idx = MODE_ORDER.indexOf(game.gameMode);
+    const prev = MODE_ORDER[(idx - 1 + MODE_ORDER.length) % MODE_ORDER.length];
+    game.setGameMode(prev);
+    updateModeSelectorUi(true);
+  });
+}
+if (btnModeNext) {
+  btnModeNext.addEventListener('click', () => {
+    const idx = MODE_ORDER.indexOf(game.gameMode);
+    const next = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
+    game.setGameMode(next);
+    updateModeSelectorUi(true);
+  });
+}
+if (modeDotsEl) {
+  modeDotsEl.addEventListener('click', (e) => {
+    const dot = e.target.closest('[data-dot]');
+    if (!dot) return;
+    game.setGameMode(dot.dataset.dot);
+    updateModeSelectorUi(true);
+  });
+}
+if (btnGameoverRetry) {
+  btnGameoverRetry.addEventListener('click', () => {
+    btnGameoverRetry.blur();
+    game.start(true);
+  });
+}
+if (btnGameoverMenu) {
+  btnGameoverMenu.addEventListener('click', () => {
+    btnGameoverMenu.blur();
+    goToMainMenu();
+  });
+}
+if (btnGameoverRanking) {
+  btnGameoverRanking.addEventListener('click', () => {
+    openModal('ranking');
   });
 }
 btnResume.addEventListener('click', () => { btnResume.blur(); game.togglePause(); });
@@ -1564,14 +1720,14 @@ onlineRoomPlayers.addEventListener('click', (e) => {
   }
 });
 
-// Acciones de Salas Online
+// Acciones de Salas Online (máximo 8 jugadores por sala, sincroniza el modo elegido!)
 btnCreateRoom.addEventListener('click', () => {
   applyStartPlayerName();
-  multiplayer.createRoom(ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id);
+  multiplayer.createRoom(ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id, game.gameMode);
 });
 btnJoinGlobal.addEventListener('click', () => {
   applyStartPlayerName();
-  multiplayer.joinRoom('GLOBAL', ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id);
+  multiplayer.joinRoom('GLOBAL', ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id, game.gameMode);
 });
 btnJoinRoom.addEventListener('click', () => {
   applyStartPlayerName();
@@ -1580,7 +1736,7 @@ btnJoinRoom.addEventListener('click', () => {
     setOnlineFeedback(currentLang === 'en' ? 'Enter a room code (e.g. SKY1) or join GLOBAL.' : 'Escribe un código de sala (ej. SKY1) o entra a GLOBAL.', true);
     return;
   }
-  multiplayer.joinRoom(code, ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id);
+  multiplayer.joinRoom(code, ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id, game.gameMode);
   inputRoomCode.value = '';
 });
 btnLeaveRoom.addEventListener('click', () => {

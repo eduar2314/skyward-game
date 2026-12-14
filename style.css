@@ -1672,6 +1672,133 @@ input {
   color: #ffb8c6;
 }
 
+.mode-card.active[data-mode="lava"] {
+  background: linear-gradient(180deg, #fff3e0 0%, #ffd09b 100%);
+  border-color: #f05a1a;
+  box-shadow: 0 3px 0 #a83208;
+}
+
+.mode-card.active[data-mode="lava"] small {
+  color: #9e380a;
+}
+
+.mode-card.active[data-mode="elimination"] {
+  background: linear-gradient(180deg, #eef4ff 0%, #cde0ff 100%);
+  border-color: #3b6ce6;
+  box-shadow: 0 3px 0 #1f44a8;
+}
+
+.mode-card.active[data-mode="elimination"] small {
+  color: #21459c;
+}
+
+/* Carrusel interactivo de 5 Modos de Juego */
+.mode-carousel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.carousel-arrow {
+  width: 30px;
+  height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf6 0%, #f0e1be 100%);
+  border: 2px solid #c9a366;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 rgba(122, 85, 44, 0.28);
+  transition: transform 0.08s ease, filter 0.14s ease;
+}
+
+.carousel-arrow:hover {
+  filter: brightness(1.04);
+}
+
+.carousel-arrow:active {
+  transform: translateY(1.5px);
+}
+
+.mode-track {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 10px 4px 6px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+.mode-track::-webkit-scrollbar {
+  display: none;
+}
+
+.mode-track .mode-card {
+  flex: 0 0 calc((100% - 16px) / 3);
+  min-width: 112px;
+  scroll-snap-align: center;
+}
+
+.mode-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mode-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: none;
+  background: #d9c398;
+  cursor: pointer;
+  padding: 0;
+  transition: width 0.16s ease, background 0.16s ease;
+}
+
+.mode-dot.active {
+  width: 22px;
+  background: #e69d1a;
+}
+
+.gameover-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.room-cap-pill {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e8fff0;
+  border: 1.5px solid #36b554;
+  color: #156629;
+}
+
+.ig-hp-fill.mode-lava {
+  background: linear-gradient(180deg, #ff9f38 0%, #e03a14 100%);
+}
+
+.ig-hp-fill.mode-elim {
+  background: linear-gradient(180deg, #68a4ff 0%, #2a5bd6 100%);
+}
+
 .mode-desc {
   margin-top: 6px;
   font-size: 11px;

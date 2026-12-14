@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=20" />
+  <link rel="stylesheet" href="./style.css?v=21" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -149,33 +149,59 @@
               <span class="orn-line"></span><span class="orn-star">★</span><span class="orn-line"></span>
             </div>
 
-            <!-- Selector de Modos de Juego -->
+            <!-- Carrusel de 5 Modos de Juego -->
             <div class="mode-selector-wrap">
               <div class="mode-heading-row">
                 <span class="orn-line short"></span>
                 <span class="mode-selector-label">✦ <span data-i18n="selectModeLabel">ELIGE TU MODO DE JUEGO</span> ✦</span>
                 <span class="orn-line short"></span>
               </div>
-              <div id="mode-selector" class="mode-grid" role="radiogroup">
-                <button type="button" class="mode-card active" data-mode="free">
-                  <span class="mode-badge-star" aria-hidden="true">★</span>
-                  <span class="mode-icon">🧗</span>
-                  <strong data-i18n="modeFreeTitle">LIBRE</strong>
-                  <small data-i18n="modeFreeTag">Clásico infinito</small>
-                </button>
-                <button type="button" class="mode-card" data-mode="survival">
-                  <span class="mode-badge-star" aria-hidden="true">★</span>
-                  <span class="mode-icon">❤️</span>
-                  <strong data-i18n="modeSurvTitle">SUPERVIVENCIA</strong>
-                  <small data-i18n="modeSurvTag">Vida + Curas</small>
-                </button>
-                <button type="button" class="mode-card" data-mode="hardcore">
-                  <span class="mode-badge-star" aria-hidden="true">★</span>
-                  <span class="mode-icon">💀</span>
-                  <strong data-i18n="modeHardTitle">EXTREMO</strong>
-                  <small data-i18n="modeHardTag">1 solo golpe</small>
-                </button>
+
+              <div class="mode-carousel">
+                <button id="btn-mode-prev" class="carousel-arrow" type="button" aria-label="Modo anterior">◀</button>
+                <div id="mode-selector" class="mode-track" role="radiogroup">
+                  <button type="button" class="mode-card active" data-mode="free">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">🧗</span>
+                    <strong data-i18n="modeFreeTitle">LIBRE</strong>
+                    <small data-i18n="modeFreeTag">Clásico infinito</small>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="survival">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">❤️</span>
+                    <strong data-i18n="modeSurvTitle">SUPERVIVENCIA</strong>
+                    <small data-i18n="modeSurvTag">Vida + Curas</small>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="hardcore">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">💀</span>
+                    <strong data-i18n="modeHardTitle">EXTREMO</strong>
+                    <small data-i18n="modeHardTag">1 solo golpe</small>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="lava">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">🌋</span>
+                    <strong data-i18n="modeLavaTitle">SUELO ES LAVA</strong>
+                    <small data-i18n="modeLavaTag">¡Sube o quémate!</small>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="elimination">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">⏳</span>
+                    <strong data-i18n="modeElimTitle">ELIMINACIÓN</strong>
+                    <small data-i18n="modeElimTag">¡No quedes último!</small>
+                  </button>
+                </div>
+                <button id="btn-mode-next" class="carousel-arrow" type="button" aria-label="Siguiente modo">▶</button>
               </div>
+
+              <div id="mode-dots" class="mode-dots" aria-hidden="true">
+                <button type="button" class="mode-dot active" data-dot="free"></button>
+                <button type="button" class="mode-dot" data-dot="survival"></button>
+                <button type="button" class="mode-dot" data-dot="hardcore"></button>
+                <button type="button" class="mode-dot" data-dot="lava"></button>
+                <button type="button" class="mode-dot" data-dot="elimination"></button>
+              </div>
+
               <div id="mode-desc" class="mode-desc">🧗 Escalada clásica sin barra de vida · Checkpoints en cada bandera</div>
             </div>
 
@@ -206,6 +232,36 @@
                 <span class="ctrl-dot">·</span>
                 <span><kbd>S</kbd>/<kbd>↓</kbd>/<kbd>CTRL</kbd> <span data-i18n="ctrlCrouch">Agacharse</span></span>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pantalla de Fin de Partida / Ganador (Lava y Eliminación) -->
+        <div id="overlay-gameover" class="overlay hidden">
+          <div class="panel">
+            <div id="gameover-ribbon" class="panel-ribbon">🌋 FIN DE PARTIDA 🌋</div>
+            <h1 id="gameover-title" class="embossed-title">¡ELIMINADO!</h1>
+            <p id="gameover-sub" class="ranking-sub">¡Buen intento! Vuelve a escalar para superar tu marca.</p>
+
+            <div class="gameover-stats">
+              <div class="cloud-stat-box">
+                <span data-i18n="goMaxHeight">📏 ALTURA MÁX</span>
+                <strong id="go-stat-meters">0m</strong>
+              </div>
+              <div class="cloud-stat-box">
+                <span data-i18n="hudTimeUpper">⏱️ TIEMPO</span>
+                <strong id="go-stat-time">00:00.0</strong>
+              </div>
+              <div class="cloud-stat-box">
+                <span data-i18n="starsUpper">⭐ ESTRELLAS</span>
+                <strong id="go-stat-stars">0</strong>
+              </div>
+            </div>
+
+            <button id="btn-gameover-retry" class="btn-primary" type="button">▶ <span data-i18n="btnPlayAgain">JUGAR DE NUEVO</span></button>
+            <div class="pause-grid-actions">
+              <button id="btn-gameover-menu" class="btn-pill pill-gold" type="button">🏠 <span data-i18n="btnMainMenu">MENÚ / MODOS</span></button>
+              <button id="btn-gameover-ranking" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
             </div>
           </div>
         </div>
@@ -432,6 +488,7 @@
               <div class="room-code-wrap">
                 <span data-i18n="roomCodeLabel">CÓDIGO DE SALA:</span>
                 <strong id="online-room-code">----</strong>
+                <span id="online-room-capacity" class="room-cap-pill">1 / 8</span>
               </div>
               <div class="friends-actions">
                 <button id="btn-copy-invite" class="btn-pill pill-gold btn-compact" type="button">🔗 <span data-i18n="btnCopyLink">COPIAR ENLACE</span></button>
@@ -504,6 +561,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=19"></script>
+  <script type="module" src="./src/main.js?v=21"></script>
 </body>
 </html>

@@ -15,9 +15,11 @@ LEADERBOARD_FILE = ROOT / "leaderboard.json"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+MAX_PLAYERS_PER_ROOM = 8
+VALID_MODES = ("free", "survival", "hardcore", "lava", "elimination")
 
 # Estado en memoria del servidor multijugador
-ROOMS = {}       # code -> { "clients": { client_id: client_dict }, "created": ts }
+ROOMS = {}       # code -> { "clients": { client_id: client_dict }, "created": ts, "mode": str }
 CLIENTS = {}     # client_id -> client_dict
 NEXT_CLIENT_ID = 1
 
@@ -212,7 +214,7 @@ async def handle_ws_client(reader, writer, headers):
         "name": f"Jugador {NEXT_CLIENT_ID - 1}",
         "skin": "classic",
         "trail": "classic",
-        "state": {"x": 255, "y": -44, "meters": 0, "maxMeters": 0},
+        "state": {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100},
     }
     CLIENTS[cid] = client
 
@@ -243,13 +245,9 @@ async def handle_ws_client(reader, writer, headers):
             mtype = msg.get("type")
 
             if mtype in ("create_room", "join_room"):
-                old_room = leave_current_room(client)
-                if old_room:
-                    await broadcast_room(old_room, {"type": "player_left", "id": cid})
-
-                client["name"] = str(msg.get("name", client["name"])).strip()[:14] or client["name"]
-                client["skin"] = str(msg.get("skin", "classic"))[:20]
-                client["trail"] = str(msg.get("trail", "classic"))[:20]
+                req_mode = str(msg.get("mode", "free")).lower()
+                if req_mode not in VALID_MODES:
+                    req_mode = "free"
 
                 if mtype == "create_room":
                     code = gen_room_code()
@@ -257,14 +255,34 @@ async def handle_ws_client(reader, writer, headers):
                     raw = "".join(ch for ch in str(msg.get("code", "GLOBAL")).upper() if ch.isalnum())[:6]
                     code = raw or "GLOBAL"
 
+                # Verificar límite máximo de 8 jugadores por sala ANTES de sacar de la sala anterior
+                existing_room = ROOMS.get(code)
+                if existing_room and cid not in existing_room["clients"] and len(existing_room["clients"]) >= MAX_PLAYERS_PER_ROOM:
+                    await send_ws_json(client, {
+                        "type": "room_error",
+                        "error": f"La sala {code} está llena (máximo {MAX_PLAYERS_PER_ROOM} jugadores).",
+                    })
+                    continue
+
+                old_room = leave_current_room(client)
+                if old_room:
+                    await broadcast_room(old_room, {"type": "player_left", "id": cid})
+
+                client["name"] = str(msg.get("name", client["name"])).strip()[:14] or client["name"]
+                client["skin"] = str(msg.get("skin", "classic"))[:20]
+                client["trail"] = str(msg.get("trail", "classic"))[:20]
+                client["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
+
                 if code not in ROOMS:
-                    ROOMS[code] = {"clients": {}, "created": time.time()}
+                    ROOMS[code] = {"clients": {}, "created": time.time(), "mode": req_mode}
                 ROOMS[code]["clients"][cid] = client
                 client["room"] = code
 
                 await send_ws_json(client, {
                     "type": "room_joined",
                     "code": code,
+                    "mode": ROOMS[code].get("mode", "free"),
+                    "maxPlayers": MAX_PLAYERS_PER_ROOM,
                     "players": build_room_roster(code),
                     "leaderboard": ONLINE_LEADERBOARD[:20],
                 })
@@ -314,6 +332,8 @@ async def handle_ws_client(reader, writer, headers):
                     "confuse": bool(msg.get("confuse", False)),
                     "meters": int(msg.get("meters", 0) or 0),
                     "maxMeters": int(msg.get("maxMeters", 0) or 0),
+                    "alive": bool(msg.get("alive", True)),
+                    "hp": int(msg.get("hp", 100) or 0),
                 }
                 client["state"] = st
                 await broadcast_room(code, {

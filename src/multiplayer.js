@@ -12,12 +12,15 @@ export class MultiplayerClient {
     this.onRoomChange = callbacks.onRoomChange || (() => {});
     this.onLeaderboard = callbacks.onLeaderboard || (() => {});
     this.onFriendsPresence = callbacks.onFriendsPresence || (() => {});
+    this.onRoomError = callbacks.onRoomError || (() => {});
     this.onEvent = callbacks.onEvent || (() => {});
 
     this.ws = null;
     this.connected = false;
     this.clientId = null;
     this.roomCode = null;
+    this.roomMode = null;
+    this.maxPlayers = 8;
     this.onlineCount = 1;
     this.pendingAction = null;
     this.reconnectTimer = null;
@@ -82,17 +85,17 @@ export class MultiplayerClient {
     return false;
   }
 
-  createRoom(name, skin, trail) {
-    const msg = { type: 'create_room', name, skin, trail };
+  createRoom(name, skin, trail, mode = 'free') {
+    const msg = { type: 'create_room', name, skin, trail, mode };
     if (!this.sendRaw(msg)) {
       this.pendingAction = msg;
       this.connect();
     }
   }
 
-  joinRoom(code, name, skin, trail) {
+  joinRoom(code, name, skin, trail, mode = 'free') {
     const clean = String(code || 'GLOBAL').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'GLOBAL';
-    const msg = { type: 'join_room', code: clean, name, skin, trail };
+    const msg = { type: 'join_room', code: clean, name, skin, trail, mode };
     if (!this.sendRaw(msg)) {
       this.pendingAction = msg;
       this.connect();
@@ -102,8 +105,9 @@ export class MultiplayerClient {
   leaveRoom() {
     this.sendRaw({ type: 'leave_room' });
     this.roomCode = null;
+    this.roomMode = null;
     this.remotePlayers.clear();
-    this.onRoomChange({ roomCode: null, players: [] });
+    this.onRoomChange({ roomCode: null, roomMode: null, maxPlayers: this.maxPlayers, players: [] });
     this.onStatusChange({ connected: this.connected, roomCode: null, onlineCount: this.onlineCount });
   }
 
@@ -136,6 +140,8 @@ export class MultiplayerClient {
       this.onStatusChange({ connected: true, roomCode: this.roomCode, onlineCount: this.onlineCount });
     } else if (t === 'room_joined') {
       this.roomCode = msg.code;
+      this.roomMode = msg.mode || null;
+      this.maxPlayers = msg.maxPlayers || 8;
       this.remotePlayers.clear();
       for (const p of (msg.players || [])) {
         if (p.id === this.clientId) continue;
@@ -144,24 +150,27 @@ export class MultiplayerClient {
       if (Array.isArray(msg.leaderboard)) {
         this.onLeaderboard(msg.leaderboard);
       }
-      this.onRoomChange({ roomCode: this.roomCode, players: this.getRemoteList() });
+      this.onRoomChange({ roomCode: this.roomCode, roomMode: this.roomMode, maxPlayers: this.maxPlayers, players: this.getRemoteList() });
       this.onStatusChange({ connected: true, roomCode: this.roomCode, onlineCount: this.onlineCount });
       this.onEvent(`🌐 Conectado a la sala ${this.roomCode}`);
+    } else if (t === 'room_error') {
+      this.onRoomError(msg.error || 'No se pudo entrar a la sala.');
     } else if (t === 'room_left') {
       this.roomCode = null;
+      this.roomMode = null;
       this.remotePlayers.clear();
-      this.onRoomChange({ roomCode: null, players: [] });
+      this.onRoomChange({ roomCode: null, roomMode: null, maxPlayers: this.maxPlayers, players: [] });
     } else if (t === 'player_joined') {
       if (msg.player && msg.player.id !== this.clientId) {
         this.upsertRemote(msg.player);
-        this.onRoomChange({ roomCode: this.roomCode, players: this.getRemoteList() });
+        this.onRoomChange({ roomCode: this.roomCode, roomMode: this.roomMode, maxPlayers: this.maxPlayers, players: this.getRemoteList() });
         this.onEvent(`👋 ${msg.player.name} entró a la sala`);
       }
     } else if (t === 'player_left') {
       const prev = this.remotePlayers.get(msg.id);
       if (prev) {
         this.remotePlayers.delete(msg.id);
-        this.onRoomChange({ roomCode: this.roomCode, players: this.getRemoteList() });
+        this.onRoomChange({ roomCode: this.roomCode, roomMode: this.roomMode, maxPlayers: this.maxPlayers, players: this.getRemoteList() });
         this.onEvent(`${prev.name} salió de la sala`);
       }
     } else if (t === 'player_state') {
@@ -207,6 +216,8 @@ export class MultiplayerClient {
       existing.confuse = Boolean(st.confuse);
       existing.meters = st.meters ?? existing.meters;
       existing.maxMeters = st.maxMeters ?? existing.maxMeters;
+      existing.alive = st.alive !== false;
+      existing.hp = st.hp ?? existing.hp;
     } else {
       const startX = st.x ?? 255;
       const startY = st.y ?? -44;
@@ -234,6 +245,8 @@ export class MultiplayerClient {
         confuse: Boolean(st.confuse),
         meters: st.meters ?? 0,
         maxMeters: st.maxMeters ?? 0,
+        alive: st.alive !== false,
+        hp: st.hp ?? 100,
         runCycle: 0,
         emote: null,
         emoteTimer: 0
