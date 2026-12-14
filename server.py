@@ -152,7 +152,13 @@ def leave_current_room(client):
         room["clients"].pop(client["id"], None)
         if not room["clients"]:
             ROOMS.pop(code, None)
+        elif room.get("host_id") == client["id"]:
+            # Transferir liderazgo automáticamente al siguiente jugador en la sala!
+            next_host = next(iter(room["clients"].keys()))
+            room["host_id"] = next_host
+            room["clients"][next_host]["ready"] = True
     client["room"] = None
+    client["ready"] = False
     return code
 
 
@@ -177,18 +183,36 @@ def build_room_roster(code):
     room = ROOMS.get(code)
     if not room:
         return []
+    host_id = room.get("host_id")
     roster = []
     for c in room["clients"].values():
+        is_host = (c["id"] == host_id)
         roster.append({
             "id": c["id"],
             "name": c["name"],
             "skin": c["skin"],
             "trail": c["trail"],
+            "isHost": is_host,
+            "ready": True if is_host else bool(c.get("ready", False)),
             "meters": c["state"].get("meters", 0),
             "maxMeters": c["state"].get("maxMeters", 0),
             "state": c["state"],
         })
     return roster
+
+
+def build_room_snapshot(code):
+    room = ROOMS.get(code)
+    if not room:
+        return None
+    return {
+        "code": code,
+        "hostId": room.get("host_id"),
+        "mode": room.get("mode", "free"),
+        "status": room.get("status", "lobby"),
+        "maxPlayers": MAX_PLAYERS_PER_ROOM,
+        "players": build_room_roster(code),
+    }
 
 
 async def handle_ws_client(reader, writer, headers):
@@ -211,6 +235,7 @@ async def handle_ws_client(reader, writer, headers):
         "id": cid,
         "writer": writer,
         "room": None,
+        "ready": False,
         "name": f"Jugador {NEXT_CLIENT_ID - 1}",
         "skin": "classic",
         "trail": "classic",
@@ -267,23 +292,44 @@ async def handle_ws_client(reader, writer, headers):
                 old_room = leave_current_room(client)
                 if old_room:
                     await broadcast_room(old_room, {"type": "player_left", "id": cid})
+                    old_snap = build_room_snapshot(old_room)
+                    if old_snap:
+                        await broadcast_room(old_room, {"type": "room_update", **old_snap})
 
                 client["name"] = str(msg.get("name", client["name"])).strip()[:14] or client["name"]
                 client["skin"] = str(msg.get("skin", "classic"))[:20]
                 client["trail"] = str(msg.get("trail", "classic"))[:20]
-                client["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
 
-                if code not in ROOMS:
-                    ROOMS[code] = {"clients": {}, "created": time.time(), "mode": req_mode}
-                ROOMS[code]["clients"][cid] = client
+                is_new_room = code not in ROOMS
+                if is_new_room:
+                    ROOMS[code] = {
+                        "clients": {},
+                        "created": time.time(),
+                        "mode": req_mode,
+                        "host_id": cid,
+                        "status": "lobby",
+                    }
+
+                room = ROOMS[code]
+                is_host = (room.get("host_id") == cid)
+                client["ready"] = True if is_host else False
+                # Si la sala ya está en partida de Lava o Eliminación, el que llega tarde entra como espectador hasta la siguiente ronda
+                late_spectator = (room.get("status") == "playing" and room.get("mode") in ("lava", "elimination"))
+                client["state"] = {
+                    "x": 255,
+                    "y": -44,
+                    "meters": 0,
+                    "maxMeters": 0,
+                    "alive": not late_spectator,
+                    "hp": 0 if late_spectator else 100,
+                }
+                room["clients"][cid] = client
                 client["room"] = code
 
+                snap = build_room_snapshot(code)
                 await send_ws_json(client, {
                     "type": "room_joined",
-                    "code": code,
-                    "mode": ROOMS[code].get("mode", "free"),
-                    "maxPlayers": MAX_PLAYERS_PER_ROOM,
-                    "players": build_room_roster(code),
+                    **snap,
                     "leaderboard": ONLINE_LEADERBOARD[:20],
                 })
                 await broadcast_room(code, {
@@ -293,16 +339,96 @@ async def handle_ws_client(reader, writer, headers):
                         "name": client["name"],
                         "skin": client["skin"],
                         "trail": client["trail"],
+                        "isHost": is_host,
+                        "ready": client["ready"],
                         "meters": 0,
                         "maxMeters": 0,
                         "state": client["state"],
                     },
+                    "hostId": room.get("host_id"),
+                    "mode": room.get("mode"),
+                    "status": room.get("status"),
                 }, exclude_id=cid)
+
+            elif mtype == "set_ready":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room:
+                    continue
+                is_host = (room.get("host_id") == cid)
+                client["ready"] = True if is_host else bool(msg.get("ready", False))
+                snap = build_room_snapshot(code)
+                if snap:
+                    await broadcast_room(code, {"type": "room_update", **snap})
+
+            elif mtype == "set_room_mode":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room or room.get("host_id") != cid:
+                    continue
+                new_mode = str(msg.get("mode", "free")).lower()
+                if new_mode in VALID_MODES:
+                    room["mode"] = new_mode
+                    snap = build_room_snapshot(code)
+                    if snap:
+                        await broadcast_room(code, {"type": "room_update", **snap})
+
+            elif mtype == "start_match":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room:
+                    continue
+                if room.get("host_id") != cid:
+                    await send_ws_json(client, {
+                        "type": "room_error",
+                        "error": "Solo el líder de la sala puede iniciar la partida.",
+                    })
+                    continue
+
+                # Verificar que todos los miembros estén LISTOS antes de arrancar!
+                members = list(room["clients"].values())
+                not_ready = [c["name"] for c in members if c["id"] != cid and not c.get("ready", False)]
+                if not_ready:
+                    ready_count = len(members) - len(not_ready)
+                    await send_ws_json(client, {
+                        "type": "room_error",
+                        "error": f"Esperando a que todos pulsen LISTO ({ready_count}/{len(members)}). Falta: {', '.join(not_ready[:3])}.",
+                    })
+                    continue
+
+                room["status"] = "playing"
+                for c in members:
+                    c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
+
+                snap = build_room_snapshot(code)
+                await broadcast_room(code, {
+                    "type": "match_start",
+                    "code": code,
+                    "mode": room.get("mode", "free"),
+                    "countdown": 3,
+                    **(snap or {}),
+                })
+
+            elif mtype == "return_to_lobby":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room or room.get("host_id") != cid:
+                    continue
+                room["status"] = "lobby"
+                for c in room["clients"].values():
+                    c["ready"] = (c["id"] == room.get("host_id"))
+                    c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
+                snap = build_room_snapshot(code)
+                if snap:
+                    await broadcast_room(code, {"type": "return_lobby", **snap})
 
             elif mtype == "leave_room":
                 old_room = leave_current_room(client)
                 if old_room:
                     await broadcast_room(old_room, {"type": "player_left", "id": cid})
+                    old_snap = build_room_snapshot(old_room)
+                    if old_snap:
+                        await broadcast_room(old_room, {"type": "room_update", **old_snap})
                 await send_ws_json(client, {"type": "room_left"})
 
             elif mtype == "state":
@@ -418,6 +544,9 @@ async def handle_ws_client(reader, writer, headers):
         CLIENTS.pop(cid, None)
         if old_room:
             await broadcast_room(old_room, {"type": "player_left", "id": cid})
+            old_snap = build_room_snapshot(old_room)
+            if old_snap:
+                await broadcast_room(old_room, {"type": "room_update", **old_snap})
         try:
             writer.close()
         except Exception:

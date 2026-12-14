@@ -58,6 +58,8 @@ export class NightHawkGame {
     this.respawnTimer = 0;
     this.eliminated = false;
     this.spectateTargetId = null;
+    this.startCountdown = 0;
+    this.startGoFlash = 0;
     this.hadRoomOpponents = false;
     this.matchResult = null;
     this.lava = { active: false, y: 64, graceTimer: 3.2, speed: 48 };
@@ -141,6 +143,8 @@ export class NightHawkGame {
     this.respawnTimer = 0;
     this.eliminated = false;
     this.spectateTargetId = null;
+    this.startCountdown = 0;
+    this.startGoFlash = 0;
     this.matchResult = null;
     this.lava = {
       active: this.gameMode === 'lava',
@@ -172,6 +176,35 @@ export class NightHawkGame {
     if (keepPlaying) {
       this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 24, '🌐 ¡SALA NUEVA · DESDE 0M!', '#38B6FF');
     }
+  }
+
+  /**
+   * Arranque sincronizado lanzado por el 👑 Líder de la Lobby:
+   * todos salen exactamente en 0m tras un conteo 3... 2... 1... ¡YA!
+   */
+  startSynchronizedMatch(mode, countdownSec = 3) {
+    this.sfx.ensureContext();
+    this.setGameMode(mode);
+    this.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: false });
+    this.startCountdown = Math.max(0, Number(countdownSec) || 0);
+    this.startGoFlash = 0;
+    if (this.startCountdown > 0) {
+      this.sfx.countdownTick(false);
+    }
+    this.emitHud();
+  }
+
+  /**
+   * Si alguien entra tarde a una sala que ya está en partida de Lava o Eliminación,
+   * entra directo a Modo Espectador viendo a sus amigos sin aparecer sobre la lava!
+   */
+  enterLateSpectator(mode) {
+    this.setGameMode(mode);
+    this.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: false });
+    this.eliminated = true;
+    this.hp = 0;
+    this.displayHp = 0;
+    this.emitHud();
   }
 
   toggleFlyMode() {
@@ -870,6 +903,27 @@ export class NightHawkGame {
       this.updateConfetti(step);
       this.updatePopups(step);
       this.keys.jumpJustPressed = false;
+      return;
+    }
+
+    // Conteo inicial sincronizado 3... 2... 1... ¡YA! cuando el Líder inicia la partida en Lobby
+    if (this.startGoFlash > 0) {
+      this.startGoFlash = Math.max(0, this.startGoFlash - step);
+    }
+    if (this.startCountdown > 0) {
+      const prevSec = Math.ceil(this.startCountdown);
+      this.startCountdown = Math.max(0, this.startCountdown - step);
+      const curSec = Math.ceil(this.startCountdown);
+      if (curSec > 0 && curSec < prevSec) {
+        this.sfx.countdownTick(curSec <= 1);
+      } else if (this.startCountdown <= 0) {
+        this.startGoFlash = 0.95;
+        this.sfx.sectorUp();
+      }
+      this.updateParticles(step);
+      this.updatePopups(step);
+      this.keys.jumpJustPressed = false;
+      this.emitHud();
       return;
     }
 

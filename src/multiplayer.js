@@ -13,6 +13,8 @@ export class MultiplayerClient {
     this.onLeaderboard = callbacks.onLeaderboard || (() => {});
     this.onFriendsPresence = callbacks.onFriendsPresence || (() => {});
     this.onRoomError = callbacks.onRoomError || (() => {});
+    this.onMatchStart = callbacks.onMatchStart || (() => {});
+    this.onReturnLobby = callbacks.onReturnLobby || (() => {});
     this.onEvent = callbacks.onEvent || (() => {});
 
     this.ws = null;
@@ -20,6 +22,9 @@ export class MultiplayerClient {
     this.clientId = null;
     this.roomCode = null;
     this.roomMode = null;
+    this.roomStatus = 'lobby'; // 'lobby' | 'playing'
+    this.hostId = null;
+    this.localReady = false;
     this.maxPlayers = 8;
     this.onlineCount = 1;
     this.pendingAction = null;
@@ -102,13 +107,54 @@ export class MultiplayerClient {
     }
   }
 
+  isHost() {
+    return Boolean(this.roomCode && this.hostId && this.clientId && this.hostId === this.clientId);
+  }
+
   leaveRoom() {
     this.sendRaw({ type: 'leave_room' });
     this.roomCode = null;
     this.roomMode = null;
+    this.roomStatus = 'lobby';
+    this.hostId = null;
+    this.localReady = false;
     this.remotePlayers.clear();
-    this.onRoomChange({ roomCode: null, roomMode: null, maxPlayers: this.maxPlayers, players: [] });
+    this.emitRoomChange();
     this.onStatusChange({ connected: this.connected, roomCode: null, onlineCount: this.onlineCount });
+  }
+
+  setReady(ready) {
+    if (!this.roomCode) return;
+    this.localReady = this.isHost() ? true : Boolean(ready);
+    this.sendRaw({ type: 'set_ready', ready: this.localReady });
+  }
+
+  setRoomMode(mode) {
+    if (!this.roomCode || !this.isHost()) return;
+    this.sendRaw({ type: 'set_room_mode', mode });
+  }
+
+  startMatch() {
+    if (!this.roomCode || !this.isHost()) return;
+    this.sendRaw({ type: 'start_match' });
+  }
+
+  returnToLobby() {
+    if (!this.roomCode || !this.isHost()) return;
+    this.sendRaw({ type: 'return_to_lobby' });
+  }
+
+  emitRoomChange() {
+    this.onRoomChange({
+      roomCode: this.roomCode,
+      roomMode: this.roomMode,
+      roomStatus: this.roomStatus,
+      hostId: this.hostId,
+      isHost: this.isHost(),
+      localReady: this.localReady,
+      maxPlayers: this.maxPlayers,
+      players: this.getRemoteList()
+    });
   }
 
   sendEmote(emote) {
@@ -138,39 +184,75 @@ export class MultiplayerClient {
         this.onLeaderboard(msg.leaderboard);
       }
       this.onStatusChange({ connected: true, roomCode: this.roomCode, onlineCount: this.onlineCount });
-    } else if (t === 'room_joined') {
-      this.roomCode = msg.code;
-      this.roomMode = msg.mode || null;
-      this.maxPlayers = msg.maxPlayers || 8;
-      this.remotePlayers.clear();
-      for (const p of (msg.players || [])) {
-        if (p.id === this.clientId) continue;
-        this.upsertRemote(p);
+    } else if (t === 'room_joined' || t === 'room_update' || t === 'match_start' || t === 'return_lobby') {
+      if (msg.code) this.roomCode = msg.code;
+      if (msg.mode) this.roomMode = msg.mode;
+      if (msg.status) this.roomStatus = msg.status;
+      if (msg.hostId) this.hostId = msg.hostId;
+      if (msg.maxPlayers) this.maxPlayers = msg.maxPlayers;
+
+      if (Array.isArray(msg.players)) {
+        const presentIds = new Set();
+        for (const p of msg.players) {
+          if (p.id === this.clientId) {
+            this.localReady = Boolean(p.ready);
+            continue;
+          }
+          presentIds.add(p.id);
+          this.upsertRemote(p);
+        }
+        // Limpiar jugadores que ya no están en el roster
+        for (const id of Array.from(this.remotePlayers.keys())) {
+          if (!presentIds.has(id)) this.remotePlayers.delete(id);
+        }
       }
       if (Array.isArray(msg.leaderboard)) {
         this.onLeaderboard(msg.leaderboard);
       }
-      this.onRoomChange({ roomCode: this.roomCode, roomMode: this.roomMode, maxPlayers: this.maxPlayers, players: this.getRemoteList() });
+
+      this.emitRoomChange();
       this.onStatusChange({ connected: true, roomCode: this.roomCode, onlineCount: this.onlineCount });
-      this.onEvent(`🌐 Conectado a la sala ${this.roomCode}`);
+
+      if (t === 'room_joined') {
+        this.onEvent(`🌐 Conectado a la sala ${this.roomCode}`);
+      } else if (t === 'match_start') {
+        this.roomStatus = 'playing';
+        this.onMatchStart({
+          code: this.roomCode,
+          mode: this.roomMode || 'free',
+          countdown: msg.countdown || 3
+        });
+      } else if (t === 'return_lobby') {
+        this.roomStatus = 'lobby';
+        this.onReturnLobby({
+          code: this.roomCode,
+          mode: this.roomMode || 'free'
+        });
+      }
     } else if (t === 'room_error') {
-      this.onRoomError(msg.error || 'No se pudo entrar a la sala.');
+      this.onRoomError(msg.error || 'No se pudo completar la acción en la sala.');
     } else if (t === 'room_left') {
       this.roomCode = null;
       this.roomMode = null;
+      this.roomStatus = 'lobby';
+      this.hostId = null;
+      this.localReady = false;
       this.remotePlayers.clear();
-      this.onRoomChange({ roomCode: null, roomMode: null, maxPlayers: this.maxPlayers, players: [] });
+      this.emitRoomChange();
     } else if (t === 'player_joined') {
+      if (msg.hostId) this.hostId = msg.hostId;
+      if (msg.mode) this.roomMode = msg.mode;
+      if (msg.status) this.roomStatus = msg.status;
       if (msg.player && msg.player.id !== this.clientId) {
         this.upsertRemote(msg.player);
-        this.onRoomChange({ roomCode: this.roomCode, roomMode: this.roomMode, maxPlayers: this.maxPlayers, players: this.getRemoteList() });
+        this.emitRoomChange();
         this.onEvent(`👋 ${msg.player.name} entró a la sala`);
       }
     } else if (t === 'player_left') {
       const prev = this.remotePlayers.get(msg.id);
       if (prev) {
         this.remotePlayers.delete(msg.id);
-        this.onRoomChange({ roomCode: this.roomCode, roomMode: this.roomMode, maxPlayers: this.maxPlayers, players: this.getRemoteList() });
+        this.emitRoomChange();
         this.onEvent(`${prev.name} salió de la sala`);
       }
     } else if (t === 'player_state') {
@@ -201,6 +283,8 @@ export class MultiplayerClient {
       existing.name = data.name || existing.name;
       existing.skin = data.skin || existing.skin;
       existing.trail = data.trail || existing.trail;
+      if (typeof data.isHost === 'boolean') existing.isHost = data.isHost;
+      if (typeof data.ready === 'boolean') existing.ready = data.ready;
       existing.targetX = st.x ?? existing.targetX;
       existing.targetY = st.y ?? existing.targetY;
       existing.vx = st.vx ?? 0;
@@ -226,6 +310,8 @@ export class MultiplayerClient {
         name: data.name || 'Amigo',
         skin: data.skin || 'classic',
         trail: data.trail || 'classic',
+        isHost: Boolean(data.isHost),
+        ready: Boolean(data.ready),
         x: startX,
         y: startY,
         targetX: startX,

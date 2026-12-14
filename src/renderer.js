@@ -5399,6 +5399,43 @@ export class NightHawkRenderer {
   drawSpecialModeAlerts(ctx, game, W, H) {
     if (game.state !== 'playing') return;
 
+    // 0. Conteo gigante sincronizado de salida: 3... 2... 1... ¡YA!
+    if (game.startCountdown > 0 || game.startGoFlash > 0) {
+      const isGo = game.startCountdown <= 0;
+      const sec = Math.ceil(game.startCountdown);
+      const frac = isGo ? game.startGoFlash : (game.startCountdown % 1);
+      const scale = isGo ? (1 + (1 - frac) * 0.25) : (0.9 + frac * 0.35);
+      const text = isGo ? '¡YA! 🚀' : String(sec);
+
+      ctx.save();
+      ctx.translate(W / 2, H * 0.44);
+      ctx.scale(scale, scale);
+
+      // Disco brillante estilo Nintendo-Mario Kart
+      ctx.fillStyle = isGo ? '#2DC94F' : '#F5C23B';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, isGo ? 76 : 64, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `900 ${isGo ? 44 : 62}px "Trebuchet MS", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#5C3416';
+      ctx.lineWidth = 6;
+      ctx.strokeText(text, 0, 2);
+      ctx.fillText(text, 0, 2);
+      ctx.restore();
+
+      if (!isGo) {
+        this.drawCenterAlertPill(ctx, W, 86, '🏁 ¡PREPARADOS EN LA LÍNEA DE SALIDA! 🏁', '#2B5EA8', '#FFFFFF');
+      }
+      return;
+    }
+
     // 1. Aviso de cuenta regresiva inicial de la Lava (3..2..1)
     if (game.lava && game.lava.active && game.lava.graceTimer > 0) {
       const sec = Math.ceil(game.lava.graceTimer);

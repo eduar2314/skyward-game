@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=22" />
+  <link rel="stylesheet" href="./style.css?v=24" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -477,16 +477,17 @@
           </div>
         </div>
 
-        <!-- Modal Multijugador Online (Salas Privadas y Pública Global!) -->
+        <!-- Modal Multijugador Online + Lobby de Sala (Líder, Listo y Salida 3-2-1!) -->
         <div id="overlay-online" class="overlay hidden">
           <div class="panel panel-wide">
             <div class="panel-ribbon" data-i18n="onlineRibbon">🌐 MULTIJUGADOR EN TIEMPO REAL 🌐</div>
-            <h1 class="embossed-title" data-i18n="onlineTitle">SALAS ONLINE</h1>
+            <h1 id="online-modal-title" class="embossed-title" data-i18n="onlineTitle">SALAS ONLINE</h1>
             <p id="online-status-text" class="ranking-sub">Conectando al servidor en vivo...</p>
 
+            <!-- Vista LOBBY activa cuando estás dentro de una sala -->
             <div id="online-room-active" class="online-room-banner hidden">
               <div class="room-code-wrap">
-                <span data-i18n="roomCodeLabel">CÓDIGO DE SALA:</span>
+                <span data-i18n="roomCodeLabel">SALA:</span>
                 <strong id="online-room-code">----</strong>
                 <span id="online-room-capacity" class="room-cap-pill">1 / 8</span>
               </div>
@@ -494,19 +495,44 @@
                 <button id="btn-copy-invite" class="btn-pill pill-gold btn-compact" type="button">🔗 <span data-i18n="btnCopyLink">COPIAR ENLACE</span></button>
                 <button id="btn-leave-room" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLeaveRoom">SALIR DE SALA</span></button>
               </div>
-              <div class="room-roster-bar">
-                <div id="online-room-players" class="room-players-list"></div>
-                <div class="emote-bar">
-                  <span data-i18n="emotesLabel">EMOTES (1-4):</span>
-                  <button class="emote-btn" data-emote="👋" type="button">👋</button>
-                  <button class="emote-btn" data-emote="😂" type="button">😂</button>
-                  <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
-                  <button class="emote-btn" data-emote="🏆" type="button">🏆</button>
+
+              <!-- Modo de la sala (el 👑 Líder puede cambiarlo aquí!) -->
+              <div class="lobby-section">
+                <div id="lobby-mode-caption" class="lobby-section-title">🎮 MODO DE LA SALA (👑 EL LÍDER ELIGE):</div>
+                <div id="lobby-mode-pills" class="lobby-mode-pills">
+                  <button type="button" class="lobby-mode-pill" data-lobby-mode="free">🧗 Libre</button>
+                  <button type="button" class="lobby-mode-pill" data-lobby-mode="survival">❤️ Superv.</button>
+                  <button type="button" class="lobby-mode-pill" data-lobby-mode="hardcore">💀 Extremo</button>
+                  <button type="button" class="lobby-mode-pill" data-lobby-mode="lava">🌋 Lava</button>
+                  <button type="button" class="lobby-mode-pill" data-lobby-mode="elimination">⏳ Elim.</button>
                 </div>
+              </div>
+
+              <!-- Lista detallada de miembros de la Lobby (hasta 8 jugadores) -->
+              <div class="lobby-section">
+                <div id="lobby-members-caption" class="lobby-section-title">👥 MIEMBROS EN LA LOBBY:</div>
+                <div id="online-room-players" class="lobby-members-list"></div>
+              </div>
+
+              <!-- Botón principal de la Lobby (Líder: INICIAR TODOS · Invitados: ¡ESTOY LISTO!) -->
+              <div class="lobby-controls">
+                <button id="btn-lobby-start" class="btn-primary lobby-cta hidden" type="button">🚀 INICIAR PARTIDA PARA TODOS</button>
+                <button id="btn-lobby-ready" class="btn-primary lobby-cta hidden" type="button">✅ ¡ESTOY LISTO!</button>
+                <button id="btn-lobby-return" class="btn-pill pill-gold btn-compact hidden" type="button">🔄 VOLVER TODOS A LA LOBBY</button>
+                <div id="lobby-wait-hint" class="lobby-wait-hint"></div>
+              </div>
+
+              <div class="emote-bar">
+                <span data-i18n="emotesLabel">EMOTES (1-4):</span>
+                <button class="emote-btn" data-emote="👋" type="button">👋</button>
+                <button class="emote-btn" data-emote="😂" type="button">😂</button>
+                <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
+                <button class="emote-btn" data-emote="🏆" type="button">🏆</button>
               </div>
             </div>
 
-            <div class="friends-box">
+            <!-- Caja para Crear o Unirse a una sala (visible cuando NO estás en sala) -->
+            <div id="online-join-box" class="friends-box">
               <div class="friends-actions">
                 <button id="btn-create-room" class="btn-pill pill-green btn-compact" type="button">✨ <span data-i18n="btnCreateRoom">CREAR SALA PRIVADA</span></button>
                 <button id="btn-join-global" class="btn-pill pill-blue btn-compact" type="button">🌍 <span data-i18n="btnPublicRoom">SALA PÚBLICA (GLOBAL)</span></button>
@@ -515,8 +541,8 @@
                 <input id="input-room-code" type="text" maxlength="6" placeholder="Código de sala (ej. SKY1)..." autocomplete="off" />
                 <button id="btn-join-room" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnJoin">UNIRSE</button>
               </div>
-              <div id="online-feedback" class="ranking-feedback" aria-live="polite"></div>
             </div>
+            <div id="online-feedback" class="ranking-feedback" aria-live="polite"></div>
 
             <div class="modal-footer-row">
               <button id="btn-online-to-friends" class="btn-pill pill-teal btn-compact" type="button">👥 <span data-i18n="btnOpenFriends">MIS AMIGOS</span></button>
@@ -574,6 +600,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=23"></script>
+  <script type="module" src="./src/main.js?v=24"></script>
 </body>
 </html>
