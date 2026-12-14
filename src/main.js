@@ -3,11 +3,13 @@ import { NightHawkRenderer } from './renderer.js';
 import { RankingStore } from './ranking.js';
 import { CosmeticsStore, SKINS, TRAILS } from './cosmetics.js';
 import { MultiplayerClient } from './multiplayer.js';
+import { FriendsStore } from './friends.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new NightHawkRenderer(canvas);
 const ranking = new RankingStore();
 const cosmetics = new CosmeticsStore();
+const friendsStore = new FriendsStore();
 
 // =============================================================================
 // INTERNACIONALIZACIÓN (🇪🇸 ESPAÑOL / 🇺🇸 ENGLISH)
@@ -65,6 +67,9 @@ const I18N = {
     btnClearBots: 'LIMPIAR BOTS',
     onlineRibbon: '🌐 MULTIJUGADOR EN TIEMPO REAL 🌐',
     onlineTitle: 'SALAS ONLINE',
+    tabRooms: 'SALAS',
+    tabFriends: 'AMIGOS',
+    btnAddFriend: '+ AGREGAR',
     roomCodeLabel: 'CÓDIGO DE SALA:',
     btnCopyLink: 'COPIAR ENLACE',
     btnLeaveRoom: 'SALIR DE SALA',
@@ -139,6 +144,9 @@ const I18N = {
     btnClearBots: 'CLEAR BOTS',
     onlineRibbon: '🌐 REAL-TIME MULTIPLAYER 🌐',
     onlineTitle: 'ONLINE ROOMS',
+    tabRooms: 'ROOMS',
+    tabFriends: 'FRIENDS',
+    btnAddFriend: '+ ADD',
     roomCodeLabel: 'ROOM CODE:',
     btnCopyLink: 'COPY LINK',
     btnLeaveRoom: 'LEAVE ROOM',
@@ -207,6 +215,18 @@ const btnJoinRoom = document.getElementById('btn-join-room');
 const btnCopyInvite = document.getElementById('btn-copy-invite');
 const btnLeaveRoom = document.getElementById('btn-leave-room');
 const btnCloseOnline = document.getElementById('btn-close-online');
+const tabRooms = document.getElementById('tab-rooms');
+const tabFriends = document.getElementById('tab-friends');
+const paneRooms = document.getElementById('pane-rooms');
+const paneFriends = document.getElementById('pane-friends');
+const friendsCountEl = document.getElementById('friends-count');
+const inputAddFriend = document.getElementById('input-add-friend');
+const btnAddFriend = document.getElementById('btn-add-friend');
+const friendsFeedback = document.getElementById('friends-feedback');
+const friendsListEl = document.getElementById('friends-list');
+
+let friendsPresence = {}; // nameLower -> { online, room, skin, meters }
+let onlineSubTab = 'rooms'; // 'rooms' | 'friends'
 
 // Elementos Tienda
 const btnShop = document.getElementById('btn-shop');
@@ -280,6 +300,82 @@ function setShopFeedback(text, isError = false) {
   shopFeedback.classList.toggle('error', isError);
 }
 
+function setFriendsFeedback(text, isError = false) {
+  if (!friendsFeedback) return;
+  friendsFeedback.textContent = text;
+  friendsFeedback.classList.toggle('error', isError);
+}
+
+function switchOnlineTab(tab) {
+  onlineSubTab = tab === 'friends' ? 'friends' : 'rooms';
+  tabRooms.classList.toggle('active', onlineSubTab === 'rooms');
+  tabFriends.classList.toggle('active', onlineSubTab === 'friends');
+  paneRooms.classList.toggle('hidden', onlineSubTab !== 'rooms');
+  paneFriends.classList.toggle('hidden', onlineSubTab !== 'friends');
+  if (onlineSubTab === 'friends') {
+    refreshFriendsPresence();
+    renderFriendsList();
+  }
+}
+
+function refreshFriendsPresence() {
+  const names = friendsStore.getAll().map((f) => f.name);
+  if (friendsCountEl) friendsCountEl.textContent = String(names.length);
+  if (names.length > 0 && multiplayer.connected) {
+    multiplayer.checkFriends(names);
+  }
+}
+
+function renderFriendsList() {
+  const list = friendsStore.getAll();
+  if (friendsCountEl) friendsCountEl.textContent = String(list.length);
+  if (!friendsListEl) return;
+
+  if (list.length === 0) {
+    friendsListEl.innerHTML = `<div class="friends-empty">${
+      currentLang === 'en'
+        ? 'No friends yet. Add a friend by name above or tap "+ Friend" inside any Online Room!'
+        : 'Aún no tienes amigos agregados. Escribe su nombre arriba o pulsa "+ Amigo" dentro de una Sala Online.'
+    }</div>`;
+    return;
+  }
+
+  friendsListEl.innerHTML = list.map((f) => {
+    const key = f.name.toLowerCase();
+    const pres = friendsPresence[key];
+    const best = ranking.getPlayerBest(f.name);
+    const isOnline = Boolean(pres && pres.online);
+    const inRoom = isOnline && pres.room;
+    const statusText = inRoom
+      ? (currentLang === 'en' ? `🟢 Online · Room ${pres.room} (${pres.meters || 0}m)` : `🟢 En línea · Sala ${pres.room} (${pres.meters || 0}m)`)
+      : (isOnline
+        ? (currentLang === 'en' ? '🟢 Online in menu' : '🟢 En línea en el menú')
+        : (best > 0
+          ? (currentLang === 'en' ? `⚪ Offline · Best ${best}m` : `⚪ Desconectado · Récord ${best}m`)
+          : (currentLang === 'en' ? '⚪ Offline' : '⚪ Desconectado')));
+
+    const joinBtn = inRoom
+      ? `<button type="button" class="btn-pill pill-green btn-compact" data-join-friend-room="${escapeHtml(pres.room)}">▶ ${currentLang === 'en' ? 'JOIN' : 'UNIRME'}</button>`
+      : '';
+
+    return `
+      <div class="friend-card ${isOnline ? 'is-online' : ''}">
+        <div class="friend-meta">
+          <div class="friend-name-line">
+            <span>${isOnline ? '🟢' : '👤'}</span>
+            <span>${escapeHtml(f.name)}</span>
+          </div>
+          <div class="friend-status ${isOnline ? 'online' : ''}">${statusText}</div>
+        </div>
+        <div class="friend-card-actions">
+          ${joinBtn}
+          <button type="button" class="btn-delete-friend" data-remove-friend="${escapeHtml(f.name)}" title="${currentLang === 'en' ? 'Remove friend' : 'Eliminar amigo'}">🗑️ ${currentLang === 'en' ? 'Remove' : 'Eliminar'}</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function applyLanguage() {
   document.documentElement.lang = currentLang;
   document.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -297,6 +393,7 @@ function applyLanguage() {
   updateOnlineButton();
   if (activeModal === 'shop') renderShop();
   if (activeModal === 'ranking') renderRankingTable();
+  if (activeModal === 'online' && onlineSubTab === 'friends') renderFriendsList();
   game.emitHud();
 }
 
@@ -319,6 +416,8 @@ function updateOnlineButton() {
 const multiplayer = new MultiplayerClient({
   onStatusChange: ({ connected, roomCode, onlineCount }) => {
     if (connected) {
+      multiplayer.identify(ranking.getPlayerName(), cosmetics.getEquippedSkin().id);
+      refreshFriendsPresence();
       onlineStatusText.textContent = roomCode
         ? (currentLang === 'en'
           ? `🟢 Connected to room ${roomCode} · Climb live with friends!`
@@ -339,9 +438,13 @@ const multiplayer = new MultiplayerClient({
       onlineRoomCode.textContent = roomCode;
       const youTag = currentLang === 'en' ? 'YOU' : 'TÚ';
       const myChip = `<span class="room-player-chip">🧭 ${escapeHtml(ranking.getPlayerName())} (${youTag})</span>`;
-      const otherChips = players.map(
-        (p) => `<span class="room-player-chip">✨ ${escapeHtml(p.name)} · ${p.meters || 0}m</span>`
-      ).join('');
+      const otherChips = players.map((p) => {
+        const already = friendsStore.has(p.name);
+        const addBtn = already
+          ? ''
+          : `<button type="button" class="btn-chip-add" data-quick-add-friend="${escapeHtml(p.name)}">+ ${currentLang === 'en' ? 'Friend' : 'Amigo'}</button>`;
+        return `<span class="room-player-chip">✨ ${escapeHtml(p.name)} · ${p.meters || 0}m ${addBtn}</span>`;
+      }).join('');
       onlineRoomPlayers.innerHTML = myChip + otherChips;
     } else {
       onlineRoomActive.classList.add('hidden');
@@ -349,6 +452,12 @@ const multiplayer = new MultiplayerClient({
       onlineRoomPlayers.innerHTML = '';
     }
     updateOnlineButton();
+  },
+  onFriendsPresence: (presence) => {
+    friendsPresence = presence || {};
+    if (activeModal === 'online' && onlineSubTab === 'friends') {
+      renderFriendsList();
+    }
   },
   onLeaderboard: (list) => {
     ranking.mergeOnlineLeaderboard(list);
@@ -491,7 +600,10 @@ function openModal(name) {
     renderShop();
   } else if (name === 'online') {
     setOnlineFeedback('');
+    setFriendsFeedback('');
     multiplayer.connect();
+    refreshFriendsPresence();
+    renderFriendsList();
   }
 }
 
@@ -609,6 +721,8 @@ window.addEventListener('keydown', (e) => {
       game.start();
     } else if (e.code === 'Enter' && document.activeElement === inputRoomCode) {
       btnJoinRoom.click();
+    } else if (e.code === 'Enter' && document.activeElement === inputAddFriend) {
+      btnAddFriend.click();
     }
     return;
   }
@@ -663,6 +777,7 @@ function applyStartPlayerName() {
   const name = ranking.setPlayerName(inputPlayerName.value);
   inputPlayerName.value = name;
   inputSwitchPlayer.value = name;
+  multiplayer.identify(name, cosmetics.getEquippedSkin().id);
   game.emitHud();
 }
 
@@ -761,6 +876,52 @@ btnShop.addEventListener('click', () => { btnShop.blur(); activeModal === 'shop'
 btnOpenShopTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('shop'); });
 btnCloseShop.addEventListener('click', () => closeModal());
 
+// Pestañas y Lista de Amigos (Agregar, Ver estado en vivo, Unirse a su sala y Eliminar!)
+tabRooms.addEventListener('click', () => switchOnlineTab('rooms'));
+tabFriends.addEventListener('click', () => switchOnlineTab('friends'));
+
+btnAddFriend.addEventListener('click', () => {
+  const res = friendsStore.add(inputAddFriend.value, ranking.getPlayerName());
+  if (!res.ok) {
+    setFriendsFeedback(res.error, true);
+    return;
+  }
+  inputAddFriend.value = '';
+  setFriendsFeedback(currentLang === 'en' ? `Added "${res.friend.name}" to your friends!` : `¡Agregaste a "${res.friend.name}" a tus amigos!`);
+  refreshFriendsPresence();
+  renderFriendsList();
+});
+
+friendsListEl.addEventListener('click', (e) => {
+  const removeBtn = e.target.closest('[data-remove-friend]');
+  if (removeBtn) {
+    const targetName = removeBtn.dataset.removeFriend;
+    friendsStore.remove(targetName);
+    setFriendsFeedback(currentLang === 'en' ? `Removed "${targetName}" from friends.` : `Eliminaste a "${targetName}" de tu lista de amigos.`);
+    renderFriendsList();
+    return;
+  }
+  const joinBtn = e.target.closest('[data-join-friend-room]');
+  if (joinBtn) {
+    const code = joinBtn.dataset.joinFriendRoom;
+    applyStartPlayerName();
+    multiplayer.joinRoom(code, ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id);
+    switchOnlineTab('rooms');
+  }
+});
+
+onlineRoomPlayers.addEventListener('click', (e) => {
+  const addBtn = e.target.closest('[data-quick-add-friend]');
+  if (!addBtn) return;
+  const targetName = addBtn.dataset.quickAddFriend;
+  const res = friendsStore.add(targetName, ranking.getPlayerName());
+  if (res.ok) {
+    addBtn.remove();
+    setOnlineFeedback(currentLang === 'en' ? `Added ${targetName} as a friend!` : `¡Agregaste a ${targetName} a tus amigos!`);
+    refreshFriendsPresence();
+  }
+});
+
 // Acciones de Salas Online
 btnCreateRoom.addEventListener('click', () => {
   applyStartPlayerName();
@@ -819,9 +980,12 @@ btnImportCode.addEventListener('click', () => {
     setFeedback(res.error, true);
     return;
   }
+  // También guardarlo automáticamente en tu lista de Amigos!
+  friendsStore.add(res.name, ranking.getPlayerName());
+  if (friendsCountEl) friendsCountEl.textContent = String(friendsStore.getAll().length);
   inputFriendCode.value = '';
   renderRankingTable();
-  setFeedback(`¡Agregado ${res.name} (${res.meters}m) #${res.rank}!`);
+  setFeedback(`¡Agregado ${res.name} (${res.meters}m) #${res.rank} y guardado en Amigos!`);
 });
 
 btnCopyCode.addEventListener('click', async () => {

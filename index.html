@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=14" />
+  <link rel="stylesheet" href="./style.css?v=15" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -224,44 +224,65 @@
           </div>
         </div>
 
-        <!-- Modal Multijugador Online (Estilo exactamente como la referencia!) -->
+        <!-- Modal Multijugador Online (Pestañas: Salas Online + Amigos!) -->
         <div id="overlay-online" class="overlay hidden">
           <div class="panel panel-wide">
             <div class="panel-ribbon" data-i18n="onlineRibbon">🌐 MULTIJUGADOR EN TIEMPO REAL 🌐</div>
             <h1 class="embossed-title" data-i18n="onlineTitle">SALAS ONLINE</h1>
             <p id="online-status-text" class="ranking-sub">Conectando al servidor en vivo...</p>
 
-            <div id="online-room-active" class="online-room-banner hidden">
-              <div class="room-code-wrap">
-                <span data-i18n="roomCodeLabel">CÓDIGO DE SALA:</span>
-                <strong id="online-room-code">----</strong>
-              </div>
-              <div class="friends-actions">
-                <button id="btn-copy-invite" class="btn-pill pill-gold btn-compact" type="button">🔗 <span data-i18n="btnCopyLink">COPIAR ENLACE</span></button>
-                <button id="btn-leave-room" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLeaveRoom">SALIR DE SALA</span></button>
-              </div>
-              <div class="room-roster-bar">
-                <div id="online-room-players" class="room-players-list"></div>
-                <div class="emote-bar">
-                  <span data-i18n="emotesLabel">EMOTES (1-4):</span>
-                  <button class="emote-btn" data-emote="👋" type="button">👋</button>
-                  <button class="emote-btn" data-emote="😂" type="button">😂</button>
-                  <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
-                  <button class="emote-btn" data-emote="🏆" type="button">🏆</button>
+            <!-- Selector de pestañas: SALAS | AMIGOS -->
+            <div class="online-tabs" role="tablist">
+              <button id="tab-rooms" class="online-tab active" type="button" role="tab">🌐 <span data-i18n="tabRooms">SALAS</span></button>
+              <button id="tab-friends" class="online-tab" type="button" role="tab">👥 <span data-i18n="tabFriends">AMIGOS</span> (<span id="friends-count">0</span>)</button>
+            </div>
+
+            <!-- Pestaña 1: SALAS -->
+            <div id="pane-rooms">
+              <div id="online-room-active" class="online-room-banner hidden">
+                <div class="room-code-wrap">
+                  <span data-i18n="roomCodeLabel">CÓDIGO DE SALA:</span>
+                  <strong id="online-room-code">----</strong>
                 </div>
+                <div class="friends-actions">
+                  <button id="btn-copy-invite" class="btn-pill pill-gold btn-compact" type="button">🔗 <span data-i18n="btnCopyLink">COPIAR ENLACE</span></button>
+                  <button id="btn-leave-room" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLeaveRoom">SALIR DE SALA</span></button>
+                </div>
+                <div class="room-roster-bar">
+                  <div id="online-room-players" class="room-players-list"></div>
+                  <div class="emote-bar">
+                    <span data-i18n="emotesLabel">EMOTES (1-4):</span>
+                    <button class="emote-btn" data-emote="👋" type="button">👋</button>
+                    <button class="emote-btn" data-emote="😂" type="button">😂</button>
+                    <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
+                    <button class="emote-btn" data-emote="🏆" type="button">🏆</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="friends-box">
+                <div class="friends-actions">
+                  <button id="btn-create-room" class="btn-pill pill-green btn-compact" type="button">✨ <span data-i18n="btnCreateRoom">CREAR SALA PRIVADA</span></button>
+                  <button id="btn-join-global" class="btn-pill pill-blue btn-compact" type="button">🌍 <span data-i18n="btnPublicRoom">SALA PÚBLICA (GLOBAL)</span></button>
+                </div>
+                <div class="friends-row">
+                  <input id="input-room-code" type="text" maxlength="6" placeholder="Código de sala (ej. SKY1)..." autocomplete="off" />
+                  <button id="btn-join-room" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnJoin">UNIRSE</button>
+                </div>
+                <div id="online-feedback" class="ranking-feedback" aria-live="polite"></div>
               </div>
             </div>
 
-            <div class="friends-box">
-              <div class="friends-actions">
-                <button id="btn-create-room" class="btn-pill pill-green btn-compact" type="button">✨ <span data-i18n="btnCreateRoom">CREAR SALA PRIVADA</span></button>
-                <button id="btn-join-global" class="btn-pill pill-blue btn-compact" type="button">🌍 <span data-i18n="btnPublicRoom">SALA PÚBLICA (GLOBAL)</span></button>
+            <!-- Pestaña 2: MIS AMIGOS (Ver, Agregar, Unirse a su sala y Eliminar!) -->
+            <div id="pane-friends" class="hidden">
+              <div class="friends-box">
+                <div class="friends-row">
+                  <input id="input-add-friend" type="text" maxlength="14" placeholder="Nombre de tu amigo..." autocomplete="off" />
+                  <button id="btn-add-friend" class="btn-pill pill-green btn-compact" type="button" data-i18n="btnAddFriend">+ AGREGAR</button>
+                </div>
+                <div id="friends-feedback" class="ranking-feedback" aria-live="polite"></div>
+                <div id="friends-list" class="friends-list-wrap"></div>
               </div>
-              <div class="friends-row">
-                <input id="input-room-code" type="text" maxlength="6" placeholder="Código de sala (ej. SKY1)..." autocomplete="off" />
-                <button id="btn-join-room" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnJoin">UNIRSE</button>
-              </div>
-              <div id="online-feedback" class="ranking-feedback" aria-live="polite"></div>
             </div>
 
             <button id="btn-close-online" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
@@ -304,6 +325,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=14"></script>
+  <script type="module" src="./src/main.js?v=15"></script>
 </body>
 </html>

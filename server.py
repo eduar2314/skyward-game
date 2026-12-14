@@ -356,6 +356,41 @@ async def handle_ws_client(reader, writer, headers):
                     "onlineCount": len(CLIENTS),
                 })
 
+            elif mtype == "identify":
+                new_name = str(msg.get("name", "")).strip()[:14]
+                if new_name:
+                    client["name"] = new_name
+                if "skin" in msg:
+                    client["skin"] = str(msg["skin"])[:20]
+
+            elif mtype == "check_friends":
+                raw_names = msg.get("names", [])
+                if isinstance(raw_names, list):
+                    presence = {}
+                    # Indexar clientes conectados por nombre en minúsculas
+                    by_name = {}
+                    for c in list(CLIENTS.values()):
+                        if c["id"] == cid:
+                            continue
+                        nkey = str(c.get("name", "")).strip().lower()
+                        if nkey:
+                            by_name[nkey] = c
+                    for n in raw_names[:40]:
+                        nkey = str(n).strip().lower()
+                        found = by_name.get(nkey)
+                        if found:
+                            presence[nkey] = {
+                                "online": True,
+                                "room": found.get("room"),
+                                "skin": found.get("skin", "classic"),
+                                "meters": found.get("state", {}).get("meters", 0),
+                            }
+                    await send_ws_json(client, {
+                        "type": "friends_presence",
+                        "presence": presence,
+                        "onlineCount": len(CLIENTS),
+                    })
+
     except (asyncio.IncompleteReadError, ConnectionError, OSError, ValueError):
         pass
     finally:

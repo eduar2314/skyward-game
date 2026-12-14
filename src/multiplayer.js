@@ -11,6 +11,7 @@ export class MultiplayerClient {
     this.onStatusChange = callbacks.onStatusChange || (() => {});
     this.onRoomChange = callbacks.onRoomChange || (() => {});
     this.onLeaderboard = callbacks.onLeaderboard || (() => {});
+    this.onFriendsPresence = callbacks.onFriendsPresence || (() => {});
     this.onEvent = callbacks.onEvent || (() => {});
 
     this.ws = null;
@@ -115,6 +116,15 @@ export class MultiplayerClient {
     this.sendRaw({ type: 'submit_score', ...score });
   }
 
+  identify(name, skin) {
+    this.sendRaw({ type: 'identify', name, skin });
+  }
+
+  checkFriends(names) {
+    if (!Array.isArray(names) || names.length === 0) return;
+    this.sendRaw({ type: 'check_friends', names });
+  }
+
   handleMessage(msg) {
     const t = msg.type;
     if (t === 'welcome') {
@@ -169,6 +179,9 @@ export class MultiplayerClient {
       if (Array.isArray(msg.leaderboard)) {
         this.onLeaderboard(msg.leaderboard);
       }
+    } else if (t === 'friends_presence') {
+      if (typeof msg.onlineCount === 'number') this.onlineCount = msg.onlineCount;
+      this.onFriendsPresence(msg.presence || {});
     }
   }
 
