@@ -1340,11 +1340,199 @@ input {
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.65);
 }
 
+.hidden {
+  display: none !important;
+}
+
 .loading-percent {
   margin-top: 8px;
   font-size: 13px;
   font-weight: 900;
   color: #23943b;
+}
+
+/* =========================================================================
+   CUENTA EN LA NUBE (SUPABASE)
+   ========================================================================= */
+.cloud-title-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #eff8ff 0%, #dbeeff 100%);
+  border: 2px solid #7ab8eb;
+  border-radius: 14px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1c538a;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(59, 134, 196, 0.25);
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+.cloud-title-banner:hover {
+  filter: brightness(1.03);
+}
+
+.cloud-title-banner:active {
+  transform: translateY(1px);
+}
+
+.cloud-title-banner.connected {
+  background: linear-gradient(180deg, #ebffef 0%, #d4f8dc 100%);
+  border-color: #55bd69;
+  color: #196b29;
+  box-shadow: 0 3px 0 rgba(35, 148, 59, 0.22);
+}
+
+.auth-form {
+  text-align: left;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auth-field.hidden {
+  display: none;
+}
+
+.auth-field label {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  color: #7a5228;
+  padding-left: 2px;
+}
+
+.auth-field input {
+  width: 100%;
+  background: #ffffff;
+  border: 2px solid var(--wood-border);
+  border-radius: 11px;
+  padding: 9px 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  outline: none;
+  box-shadow: inset 0 2px 3px rgba(74, 47, 29, 0.08);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.auth-field input:focus {
+  border-color: #2b8be6;
+  box-shadow: 0 0 0 3px rgba(43, 139, 230, 0.18);
+}
+
+.btn-auth-cta {
+  margin-top: 4px;
+  padding: 12px 18px;
+  font-size: 14px;
+}
+
+.btn-auth-cta:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.cloud-profile-card {
+  background: linear-gradient(180deg, #f3fbff 0%, #e4f3ff 100%);
+  border: 2.5px solid #6eb2e8;
+  border-radius: 18px;
+  padding: 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cloud-profile-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  flex-wrap: wrap;
+}
+
+.cloud-avatar-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #4ec660 0%, #23943b 100%);
+  border: 2.5px solid #166627;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 3px 0 #166627;
+  flex-shrink: 0;
+}
+
+.cloud-profile-meta {
+  flex: 1;
+  min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cloud-profile-meta strong {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.cloud-profile-meta span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #36648f;
+  word-break: break-all;
+}
+
+.cloud-sync-pill {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  border: 1.5px solid #4ade80;
+  white-space: nowrap;
+}
+
+.cloud-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.cloud-stat-box {
+  background: #ffffff;
+  border: 2px solid #b5d8f5;
+  border-radius: 12px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.cloud-stat-box span {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #5b7896;
+}
+
+.cloud-stat-box strong {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--ink);
 }
 
 /* =========================================================================
@@ -1392,16 +1580,22 @@ input {
     font-size: 11.5px;
   }
   .hud-actions {
-    gap: 5px;
+    gap: 4px;
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
   .hud-actions .btn-pill {
-    padding: 5px 4px;
-    font-size: 10px;
+    padding: 5px 2px;
+    font-size: 9.2px;
     border-radius: 10px;
-    gap: 3px;
+    gap: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cloud-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
   .stage-wrap {
     padding: 4px;

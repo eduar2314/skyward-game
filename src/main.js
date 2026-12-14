@@ -4,6 +4,7 @@ import { RankingStore } from './ranking.js';
 import { CosmeticsStore, SKINS, TRAILS } from './cosmetics.js';
 import { MultiplayerClient } from './multiplayer.js';
 import { FriendsStore } from './friends.js';
+import { CloudAccount } from './cloud.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new NightHawkRenderer(canvas);
@@ -26,7 +27,25 @@ const I18N = {
     recordPrefix: 'Récord',
     btnShop: 'TIENDA',
     btnRanking: 'RANKING',
+    btnAccount: 'CUENTA',
     btnSettings: 'AJUSTES',
+    cloudBannerGuest: 'Inicia sesión para guardar tu progreso en la nube',
+    accountRibbon: '☁️ PROGRESO EN LA NUBE · SKYWARD ☁️',
+    accountTitle: 'MI CUENTA',
+    accountSub: 'Guarda tu récord, estrellas, skins y amigos para jugar desde cualquier celular o PC.',
+    tabLogin: 'INICIAR SESIÓN',
+    tabSignup: 'CREAR CUENTA',
+    authNameLabel: 'NOMBRE DE JUGADOR',
+    authEmailLabel: 'CORREO ELECTRÓNICO',
+    authPassLabel: 'CONTRASEÑA (MÍN. 6 CARACTERES)',
+    btnLoginSubmit: 'ENTRAR A MI CUENTA',
+    btnSignupSubmit: 'CREAR CUENTA Y GUARDAR',
+    statBest: '🏆 RÉCORD',
+    statStars: '⭐ ESTRELLAS',
+    statSkins: '🎨 SKINS',
+    statFriends: '👥 AMIGOS',
+    btnSyncNow: 'SINCRONIZAR AHORA',
+    btnLogout: 'CERRAR SESIÓN',
     btnMultiplayer: 'MULTIJUGADOR',
     btnStart: 'COMENZAR ASCENSO',
     btnResume: 'CONTINUAR',
@@ -103,7 +122,25 @@ const I18N = {
     recordPrefix: 'Best',
     btnShop: 'SHOP',
     btnRanking: 'RANKING',
+    btnAccount: 'ACCOUNT',
     btnSettings: 'SETTINGS',
+    cloudBannerGuest: 'Sign in to save your progress in the cloud',
+    accountRibbon: '☁️ CLOUD SAVE · SKYWARD ☁️',
+    accountTitle: 'MY ACCOUNT',
+    accountSub: 'Save your best height, stars, skins, and friends across any phone or PC.',
+    tabLogin: 'SIGN IN',
+    tabSignup: 'CREATE ACCOUNT',
+    authNameLabel: 'PLAYER NAME',
+    authEmailLabel: 'EMAIL ADDRESS',
+    authPassLabel: 'PASSWORD (MIN. 6 CHARS)',
+    btnLoginSubmit: 'SIGN IN TO ACCOUNT',
+    btnSignupSubmit: 'CREATE ACCOUNT & SAVE',
+    statBest: '🏆 BEST',
+    statStars: '⭐ STARS',
+    statSkins: '🎨 SKINS',
+    statFriends: '👥 FRIENDS',
+    btnSyncNow: 'SYNC NOW',
+    btnLogout: 'SIGN OUT',
     btnMultiplayer: 'MULTIPLAYER',
     btnStart: 'START CLIMB',
     btnResume: 'RESUME',
@@ -192,6 +229,7 @@ const overlayPause = document.getElementById('overlay-pause');
 const overlayRanking = document.getElementById('overlay-ranking');
 const overlayOnline = document.getElementById('overlay-online');
 const overlayShop = document.getElementById('overlay-shop');
+const overlayAccount = document.getElementById('overlay-account');
 const overlaySettings = document.getElementById('overlay-settings');
 
 const inputPlayerName = document.getElementById('input-player-name');
@@ -237,6 +275,37 @@ const shopFeedback = document.getElementById('shop-feedback');
 const shopSkinsGrid = document.getElementById('shop-skins-grid');
 const shopTrailsGrid = document.getElementById('shop-trails-grid');
 
+// Elementos Cuenta en la Nube (Supabase)
+const btnAccount = document.getElementById('btn-account');
+const btnOpenAccountTitle = document.getElementById('btn-open-account-title');
+const titleCloudIcon = document.getElementById('title-cloud-icon');
+const titleCloudText = document.getElementById('title-cloud-text');
+const btnCloseAccount = document.getElementById('btn-close-account');
+const accountLoggedOut = document.getElementById('account-logged-out');
+const accountLoggedIn = document.getElementById('account-logged-in');
+const tabAuthLogin = document.getElementById('tab-auth-login');
+const tabAuthSignup = document.getElementById('tab-auth-signup');
+const accountAuthForm = document.getElementById('account-auth-form');
+const authNameWrap = document.getElementById('auth-name-wrap');
+const inputAuthName = document.getElementById('input-auth-name');
+const inputAuthEmail = document.getElementById('input-auth-email');
+const inputAuthPassword = document.getElementById('input-auth-password');
+const accountFeedback = document.getElementById('account-feedback');
+const btnAuthSubmit = document.getElementById('btn-auth-submit');
+const accountNameDisplay = document.getElementById('account-name-display');
+const accountEmailDisplay = document.getElementById('account-email-display');
+const accountSyncStatus = document.getElementById('account-sync-status');
+const accountStatBest = document.getElementById('account-stat-best');
+const accountStatStars = document.getElementById('account-stat-stars');
+const accountStatSkins = document.getElementById('account-stat-skins');
+const accountStatFriends = document.getElementById('account-stat-friends');
+const accountInFeedback = document.getElementById('account-in-feedback');
+const btnCloudSync = document.getElementById('btn-cloud-sync');
+const btnAuthLogout = document.getElementById('btn-auth-logout');
+
+let authMode = 'login'; // 'login' | 'signup'
+let suppressCloudSync = false;
+
 // Elementos Ajustes
 const btnSettings = document.getElementById('btn-settings');
 const btnOpenSettingsPause = document.getElementById('btn-open-settings-pause');
@@ -264,7 +333,7 @@ const btnSwitchPlayer = document.getElementById('btn-switch-player');
 const btnImportCode = document.getElementById('btn-import-code');
 const btnCopyCode = document.getElementById('btn-copy-code');
 
-let activeModal = null; // null | 'ranking' | 'online' | 'shop' | 'settings'
+let activeModal = null; // null | 'ranking' | 'online' | 'shop' | 'account' | 'settings'
 let stateBeforeModal = 'title';
 
 inputPlayerName.value = ranking.getPlayerName();
@@ -391,11 +460,169 @@ function applyLanguage() {
   btnMute.textContent = game.sfx.muted ? t('soundOff') : t('soundOn');
   btnNight.textContent = game.nightModeOverride ? t('nightOn') : t('nightAuto');
   updateOnlineButton();
+  updateAccountUi();
   if (activeModal === 'shop') renderShop();
   if (activeModal === 'ranking') renderRankingTable();
   if (activeModal === 'online' && onlineSubTab === 'friends') renderFriendsList();
   game.emitHud();
 }
+
+// =============================================================================
+// CUENTA EN LA NUBE (SUPABASE AUTH + GUARDADO AUTOMÁTICO)
+// =============================================================================
+function setAccountFeedback(text, isError = false) {
+  if (!accountFeedback) return;
+  accountFeedback.textContent = text;
+  accountFeedback.classList.toggle('error', isError);
+}
+
+function setAccountInFeedback(text, isError = false) {
+  if (!accountInFeedback) return;
+  accountInFeedback.textContent = text;
+  accountInFeedback.classList.toggle('error', isError);
+}
+
+function switchAuthMode(mode) {
+  authMode = mode === 'signup' ? 'signup' : 'login';
+  if (tabAuthLogin) tabAuthLogin.classList.toggle('active', authMode === 'login');
+  if (tabAuthSignup) tabAuthSignup.classList.toggle('active', authMode === 'signup');
+  if (authNameWrap) authNameWrap.classList.toggle('hidden', authMode !== 'signup');
+  if (inputAuthPassword) {
+    inputAuthPassword.autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
+  }
+  if (btnAuthSubmit) {
+    btnAuthSubmit.innerHTML = authMode === 'signup'
+      ? `✨ <span>${t('btnSignupSubmit')}</span>`
+      : `🔑 <span>${t('btnLoginSubmit')}</span>`;
+  }
+  if (authMode === 'signup' && inputAuthName && !inputAuthName.value.trim()) {
+    inputAuthName.value = ranking.getPlayerName();
+  }
+  setAccountFeedback('');
+}
+
+function buildCloudSnapshot() {
+  const entry = ranking.getPlayerEntry();
+  const cos = cosmetics.exportState();
+  return {
+    display_name: ranking.getPlayerName(),
+    best_height: entry ? entry.meters : 0,
+    best_time: entry ? (entry.time || 0) : 0,
+    stars: cos.stars,
+    owned_skins: cos.owned_skins,
+    equipped_skin: cos.equipped_skin,
+    owned_trails: cos.owned_trails,
+    equipped_trail: cos.equipped_trail,
+    friends: friendsStore.exportNames()
+  };
+}
+
+function hydrateFromCloudProfile(profile) {
+  if (!profile) return;
+  suppressCloudSync = true;
+  try {
+    ranking.applyCloudProfile(profile);
+    cosmetics.applyCloudState(profile);
+    if (Array.isArray(profile.friends)) {
+      friendsStore.replaceFromCloud(profile.friends);
+    }
+    const name = ranking.getPlayerName();
+    inputPlayerName.value = name;
+    inputSwitchPlayer.value = name;
+    if (multiplayer && multiplayer.connected) {
+      multiplayer.identify(name, cosmetics.getEquippedSkin().id);
+    }
+    renderFriendsList();
+    if (activeModal === 'shop') renderShop();
+    if (activeModal === 'ranking') renderRankingTable();
+    if (typeof game !== 'undefined' && game) game.emitHud();
+  } finally {
+    suppressCloudSync = false;
+  }
+  updateAccountUi();
+}
+
+function updateAccountUi() {
+  const loggedIn = cloud.isLoggedIn();
+  const user = cloud.getUser();
+
+  if (btnAccount) {
+    if (loggedIn) {
+      const shortName = ranking.getPlayerName().slice(0, 10);
+      btnAccount.innerHTML = `☁️ <span>${escapeHtml(shortName)}</span>`;
+      btnAccount.classList.remove('pill-teal');
+      btnAccount.classList.add('pill-green');
+    } else {
+      btnAccount.innerHTML = `👤 <span>${t('btnAccount')}</span>`;
+      btnAccount.classList.remove('pill-green');
+      btnAccount.classList.add('pill-teal');
+    }
+  }
+
+  if (btnOpenAccountTitle && titleCloudText && titleCloudIcon) {
+    btnOpenAccountTitle.classList.toggle('connected', loggedIn);
+    if (loggedIn && user) {
+      titleCloudIcon.textContent = '☁️';
+      titleCloudText.textContent = currentLang === 'en'
+        ? `Cloud connected (${user.email}) · Progress synced ✓`
+        : `Sesión iniciada (${user.email}) · Guardado en la nube ✓`;
+    } else {
+      titleCloudIcon.textContent = '☁️';
+      titleCloudText.textContent = t('cloudBannerGuest');
+    }
+  }
+
+  if (accountLoggedOut && accountLoggedIn) {
+    accountLoggedOut.classList.toggle('hidden', loggedIn);
+    accountLoggedIn.classList.toggle('hidden', !loggedIn);
+  }
+
+  if (loggedIn && user) {
+    if (accountNameDisplay) accountNameDisplay.textContent = ranking.getPlayerName();
+    if (accountEmailDisplay) accountEmailDisplay.textContent = user.email || '';
+    if (accountStatBest) accountStatBest.textContent = `${ranking.getPlayerBest()}m`;
+    if (accountStatStars) accountStatStars.textContent = String(cosmetics.getStars());
+    if (accountStatSkins) accountStatSkins.textContent = String(cosmetics.exportState().owned_skins.length);
+    if (accountStatFriends) accountStatFriends.textContent = String(friendsStore.getAll().length);
+  } else {
+    switchAuthMode(authMode);
+  }
+}
+
+const cloud = new CloudAccount({
+  onAuthChange: () => {
+    updateAccountUi();
+  },
+  onSyncStatus: (state, date) => {
+    if (!accountSyncStatus) return;
+    if (state === 'syncing') {
+      accountSyncStatus.textContent = currentLang === 'en' ? '🔄 Syncing...' : '🔄 Guardando...';
+    } else if (state === 'saved') {
+      const hh = date ? String(date.getHours()).padStart(2, '0') : '';
+      const mm = date ? String(date.getMinutes()).padStart(2, '0') : '';
+      accountSyncStatus.textContent = currentLang === 'en'
+        ? `☁️ Saved ${hh}:${mm}`
+        : `☁️ Guardado ${hh}:${mm}`;
+    } else if (state === 'error') {
+      accountSyncStatus.textContent = currentLang === 'en' ? '⚠️ Sync retry later' : '⚠️ Reintento luego';
+    }
+  }
+});
+
+function triggerCloudSync() {
+  if (suppressCloudSync || !cloud.isLoggedIn()) return;
+  cloud.scheduleSync(buildCloudSnapshot, 1200);
+}
+
+cosmetics.onChange = triggerCloudSync;
+friendsStore.onChange = triggerCloudSync;
+ranking.onChange = triggerCloudSync;
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && cloud.isLoggedIn()) {
+    cloud.saveProfile(buildCloudSnapshot());
+  }
+});
 
 function updateOnlineButton() {
   if (!btnOnline) return;
@@ -588,6 +815,7 @@ function openModal(name) {
   overlayRanking.classList.toggle('hidden', name !== 'ranking');
   overlayOnline.classList.toggle('hidden', name !== 'online');
   overlayShop.classList.toggle('hidden', name !== 'shop');
+  overlayAccount.classList.toggle('hidden', name !== 'account');
   overlaySettings.classList.toggle('hidden', name !== 'settings');
 
   if (name === 'ranking') {
@@ -595,9 +823,20 @@ function openModal(name) {
     inputSwitchPlayer.value = ranking.getPlayerName();
     setFeedback('');
     renderRankingTable();
+    cloud.fetchCloudLeaderboard(25).then((list) => {
+      if (list.length > 0) {
+        ranking.mergeOnlineLeaderboard(list);
+        if (activeModal === 'ranking') renderRankingTable();
+      }
+    });
   } else if (name === 'shop') {
     setShopFeedback('');
     renderShop();
+  } else if (name === 'account') {
+    game.commitCurrentScore();
+    setAccountFeedback('');
+    setAccountInFeedback('');
+    updateAccountUi();
   } else if (name === 'online') {
     setOnlineFeedback('');
     setFriendsFeedback('');
@@ -613,6 +852,7 @@ function closeModal() {
   overlayRanking.classList.add('hidden');
   overlayOnline.classList.add('hidden');
   overlayShop.classList.add('hidden');
+  overlayAccount.classList.add('hidden');
   overlaySettings.classList.add('hidden');
   game.state = stateBeforeModal;
   handleStateChange(game.state);
@@ -670,6 +910,24 @@ applyLanguage();
 
 // Conectar al servidor online automáticamente y comprobar ?sala=XXXX en el enlace!
 multiplayer.connect();
+
+// Restaurar sesión en la nube (Supabase) y cargar ranking global
+(async function initCloudSession() {
+  if (cloud.isLoggedIn()) {
+    const profile = await cloud.fetchProfile();
+    if (profile) {
+      hydrateFromCloudProfile(profile);
+    } else if (cloud.isLoggedIn()) {
+      await cloud.saveProfile(buildCloudSnapshot());
+      updateAccountUi();
+    }
+  }
+  const cloudBoard = await cloud.fetchCloudLeaderboard(25);
+  if (cloudBoard.length > 0) {
+    ranking.mergeOnlineLeaderboard(cloudBoard);
+    if (activeModal === 'ranking') renderRankingTable();
+  }
+})();
 const urlParams = new URLSearchParams(window.location.search);
 const inviteRoom = urlParams.get('sala');
 if (inviteRoom) {
@@ -875,6 +1133,100 @@ btnCloseOnline.addEventListener('click', () => closeModal());
 btnShop.addEventListener('click', () => { btnShop.blur(); activeModal === 'shop' ? closeModal() : openModal('shop'); });
 btnOpenShopTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('shop'); });
 btnCloseShop.addEventListener('click', () => closeModal());
+
+// Modal Cuenta en la Nube (Iniciar sesión / Registrarse / Sincronizar / Cerrar sesión)
+btnAccount.addEventListener('click', () => { btnAccount.blur(); activeModal === 'account' ? closeModal() : openModal('account'); });
+btnOpenAccountTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('account'); });
+btnCloseAccount.addEventListener('click', () => closeModal());
+tabAuthLogin.addEventListener('click', () => switchAuthMode('login'));
+tabAuthSignup.addEventListener('click', () => switchAuthMode('signup'));
+
+accountAuthForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = inputAuthEmail.value.trim();
+  const password = inputAuthPassword.value;
+  btnAuthSubmit.disabled = true;
+  setAccountFeedback(currentLang === 'en' ? 'Connecting to cloud...' : 'Conectando con la nube...');
+
+  try {
+    if (authMode === 'signup') {
+      const chosenName = ranking.setPlayerName(inputAuthName.value.trim() || ranking.getPlayerName());
+      inputPlayerName.value = chosenName;
+      inputSwitchPlayer.value = chosenName;
+      const res = await cloud.signUp(email, password, chosenName, currentLang);
+      if (!res.ok) {
+        setAccountFeedback(res.error, true);
+        return;
+      }
+      inputAuthPassword.value = '';
+      setAccountFeedback('');
+      const saved = await cloud.saveProfile(buildCloudSnapshot());
+      updateAccountUi();
+      if (saved.ok) {
+        setAccountInFeedback(currentLang === 'en'
+          ? 'Account created! Your current progress is now saved in the cloud.'
+          : '¡Cuenta creada! Todo tu progreso actual ya está guardado en la nube.');
+      } else {
+        setAccountInFeedback(currentLang === 'en'
+          ? 'Account created, but cloud table permissions are pending.'
+          : 'Cuenta creada, pero falta habilitar permisos en la tabla de Supabase.', true);
+      }
+    } else {
+      const res = await cloud.signIn(email, password, currentLang);
+      if (!res.ok) {
+        setAccountFeedback(res.error, true);
+        return;
+      }
+      inputAuthPassword.value = '';
+      setAccountFeedback('');
+      const profile = await cloud.fetchProfile();
+      if (profile) {
+        hydrateFromCloudProfile(profile);
+        setAccountInFeedback(currentLang === 'en'
+          ? 'Welcome back! Your cloud progress has been restored.'
+          : '¡Bienvenido de vuelta! Se cargó tu progreso desde la nube.');
+      } else {
+        const saved = await cloud.saveProfile(buildCloudSnapshot());
+        updateAccountUi();
+        if (saved.ok) {
+          setAccountInFeedback(currentLang === 'en'
+            ? 'Signed in! Your current progress is now backed up.'
+            : '¡Sesión iniciada! Tu progreso actual se guardó en la nube.');
+        } else {
+          setAccountInFeedback(currentLang === 'en'
+            ? 'Signed in, but could not sync to cloud yet.'
+            : 'Sesión iniciada, pero aún no se pudo guardar en la nube.', true);
+        }
+      }
+    }
+  } finally {
+    btnAuthSubmit.disabled = false;
+  }
+});
+
+btnCloudSync.addEventListener('click', async () => {
+  btnCloudSync.disabled = true;
+  game.commitCurrentScore();
+  setAccountInFeedback(currentLang === 'en' ? 'Syncing to cloud...' : 'Guardando en la nube...');
+  const res = await cloud.saveProfile(buildCloudSnapshot());
+  btnCloudSync.disabled = false;
+  updateAccountUi();
+  if (res.ok) {
+    setAccountInFeedback(currentLang === 'en' ? 'Progress synced to cloud!' : '¡Progreso sincronizado en la nube!');
+  } else {
+    setAccountInFeedback(currentLang === 'en' ? 'Could not sync right now. Try again.' : 'No se pudo sincronizar ahora. Intenta de nuevo.', true);
+  }
+});
+
+btnAuthLogout.addEventListener('click', async () => {
+  btnAuthLogout.disabled = true;
+  game.commitCurrentScore();
+  await cloud.saveProfile(buildCloudSnapshot());
+  await cloud.signOut();
+  btnAuthLogout.disabled = false;
+  updateAccountUi();
+  setAccountFeedback(currentLang === 'en' ? 'Signed out cleanly.' : 'Sesión cerrada correctamente.');
+});
 
 // Pestañas y Lista de Amigos (Agregar, Ver estado en vivo, Unirse a su sala y Eliminar!)
 tabRooms.addEventListener('click', () => switchOnlineTab('rooms'));

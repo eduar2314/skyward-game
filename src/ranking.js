@@ -90,6 +90,9 @@ export class RankingStore {
     } catch {
       // ignorar
     }
+    if (typeof this.onChange === 'function') {
+      this.onChange();
+    }
     return this.currentPlayer;
   }
 
@@ -97,10 +100,32 @@ export class RankingStore {
     return this.entries.slice(0, limit);
   }
 
-  getPlayerBest(name = this.currentPlayer) {
+  getPlayerEntry(name = this.currentPlayer) {
     const key = name.toLowerCase();
-    const found = this.entries.find((e) => e.name.toLowerCase() === key);
+    return this.entries.find((e) => e.name.toLowerCase() === key) || null;
+  }
+
+  getPlayerBest(name = this.currentPlayer) {
+    const found = this.getPlayerEntry(name);
     return found ? found.meters : 0;
+  }
+
+  applyCloudProfile(profile) {
+    if (!profile) return;
+    const cleanName = sanitizeName(profile.display_name || this.currentPlayer);
+    this.setPlayerName(cleanName);
+    const cloudMeters = Math.max(0, Math.round(Number(profile.best_height) || 0));
+    const cloudTime = Math.max(0, Number(profile.best_time) || 0);
+    if (cloudMeters > 0) {
+      this.submitScore({
+        name: cleanName,
+        meters: cloudMeters,
+        stars: Math.max(0, Math.round(Number(profile.stars) || 0)),
+        falls: 0,
+        time: cloudTime,
+        isImported: false
+      });
+    }
   }
 
   getGlobalBest() {
@@ -207,6 +232,9 @@ export class RankingStore {
     }
 
     this.saveEntries(this.entries);
+    if (improved && !isImported && typeof this.onChange === 'function') {
+      this.onChange();
+    }
     const rank = this.entries.findIndex((e) => e.name.toLowerCase() === cleanName.toLowerCase()) + 1;
     return { improved, rank, entry };
   }

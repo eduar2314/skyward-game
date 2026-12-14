@@ -37,6 +37,31 @@ export class FriendsStore {
     } catch {
       // ignore storage quota errors
     }
+    if (typeof this.onChange === 'function') {
+      this.onChange();
+    }
+  }
+
+  exportNames() {
+    return this.friends.map((f) => f.name);
+  }
+
+  replaceFromCloud(names) {
+    if (!Array.isArray(names)) return;
+    const seen = new Set();
+    const cleaned = [];
+    for (const raw of names) {
+      const name = sanitizeFriendName(typeof raw === 'string' ? raw : raw && raw.name);
+      const key = name.toLowerCase();
+      if (name && !seen.has(key)) {
+        seen.add(key);
+        cleaned.push({ name, addedAt: Date.now() });
+      }
+    }
+    this.friends = cleaned;
+    try {
+      localStorage.setItem(FRIENDS_KEY, JSON.stringify(this.friends));
+    } catch {}
   }
 
   getAll() {

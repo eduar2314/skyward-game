@@ -8,9 +8,10 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // No interceptar WebSockets ni peticiones no-GET
+  // No interceptar WebSockets, peticiones externas (Supabase) ni peticiones no-GET
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/ws') || url.pathname.startsWith('/api/')) return;
   event.respondWith(fetch(event.request));
 });

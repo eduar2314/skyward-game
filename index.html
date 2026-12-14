@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=15" />
+  <link rel="stylesheet" href="./style.css?v=16" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -85,6 +85,7 @@
         <button id="btn-online" class="btn-pill pill-blue" type="button">🌐 ONLINE</button>
         <button id="btn-shop" class="btn-pill pill-gold" type="button">🛒 <span data-i18n="btnShop">TIENDA</span></button>
         <button id="btn-ranking" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
+        <button id="btn-account" class="btn-pill pill-teal" type="button">👤 <span data-i18n="btnAccount">CUENTA</span></button>
         <button id="btn-settings" class="btn-pill pill-indigo" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
       </div>
     </header>
@@ -107,6 +108,11 @@
               <label for="input-player-name" data-i18n="yourName">TU NOMBRE:</label>
               <input id="input-player-name" type="text" maxlength="14" placeholder="Tu nombre..." autocomplete="off" />
             </div>
+
+            <button id="btn-open-account-title" class="cloud-title-banner" type="button">
+              <span id="title-cloud-icon">☁️</span>
+              <span id="title-cloud-text" data-i18n="cloudBannerGuest">Inicia sesión para guardar tu progreso en la nube</span>
+            </button>
 
             <div class="controls-grid">
               <div class="ctrl-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span data-i18n="ctrlRun">Correr</span></div>
@@ -135,6 +141,83 @@
               <button id="btn-open-ranking-pause" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
               <button id="btn-restart-pause" class="btn-pill pill-terra" type="button">↻ <span data-i18n="btnRestartShort">REINICIAR</span></button>
             </div>
+          </div>
+        </div>
+
+        <!-- Modal Cuenta y Guardado en la Nube (Supabase) -->
+        <div id="overlay-account" class="overlay hidden">
+          <div class="panel panel-wide">
+            <div class="panel-ribbon" data-i18n="accountRibbon">☁️ PROGRESO EN LA NUBE · SKYWARD ☁️</div>
+            <h1 class="embossed-title" data-i18n="accountTitle">MI CUENTA</h1>
+
+            <!-- Vista sin sesión iniciada -->
+            <div id="account-logged-out">
+              <p class="ranking-sub" data-i18n="accountSub">Guarda tu récord, estrellas, skins y amigos para jugar desde cualquier celular o PC.</p>
+
+              <div class="online-tabs" role="tablist">
+                <button id="tab-auth-login" class="online-tab active" type="button" role="tab">🔑 <span data-i18n="tabLogin">INICIAR SESIÓN</span></button>
+                <button id="tab-auth-signup" class="online-tab" type="button" role="tab">✨ <span data-i18n="tabSignup">CREAR CUENTA</span></button>
+              </div>
+
+              <form id="account-auth-form" class="friends-box auth-form" novalidate>
+                <div id="auth-name-wrap" class="auth-field hidden">
+                  <label for="input-auth-name" data-i18n="authNameLabel">NOMBRE DE JUGADOR</label>
+                  <input id="input-auth-name" type="text" maxlength="14" placeholder="Tu nombre en el juego..." autocomplete="nickname" />
+                </div>
+                <div class="auth-field">
+                  <label for="input-auth-email" data-i18n="authEmailLabel">CORREO ELECTRÓNICO</label>
+                  <input id="input-auth-email" type="email" placeholder="tu@correo.com" autocomplete="email" />
+                </div>
+                <div class="auth-field">
+                  <label for="input-auth-password" data-i18n="authPassLabel">CONTRASEÑA (MÍN. 6 CARACTERES)</label>
+                  <input id="input-auth-password" type="password" minlength="6" placeholder="••••••••" autocomplete="current-password" />
+                </div>
+                <div id="account-feedback" class="ranking-feedback" aria-live="polite"></div>
+                <button id="btn-auth-submit" class="btn-primary btn-auth-cta" type="submit">🔑 <span data-i18n="btnLoginSubmit">ENTRAR A MI CUENTA</span></button>
+              </form>
+            </div>
+
+            <!-- Vista con sesión iniciada -->
+            <div id="account-logged-in" class="hidden">
+              <div class="cloud-profile-card">
+                <div class="cloud-profile-header">
+                  <div class="cloud-avatar-badge">☁️</div>
+                  <div class="cloud-profile-meta">
+                    <strong id="account-name-display">Explorador</strong>
+                    <span id="account-email-display">correo@ejemplo.com</span>
+                  </div>
+                  <span id="account-sync-status" class="cloud-sync-pill">☁️ Sincronizado</span>
+                </div>
+
+                <div class="cloud-stats-grid">
+                  <div class="cloud-stat-box">
+                    <span data-i18n="statBest">🏆 RÉCORD</span>
+                    <strong id="account-stat-best">0m</strong>
+                  </div>
+                  <div class="cloud-stat-box">
+                    <span data-i18n="statStars">⭐ ESTRELLAS</span>
+                    <strong id="account-stat-stars">20</strong>
+                  </div>
+                  <div class="cloud-stat-box">
+                    <span data-i18n="statSkins">🎨 SKINS</span>
+                    <strong id="account-stat-skins">1</strong>
+                  </div>
+                  <div class="cloud-stat-box">
+                    <span data-i18n="statFriends">👥 AMIGOS</span>
+                    <strong id="account-stat-friends">0</strong>
+                  </div>
+                </div>
+
+                <div id="account-in-feedback" class="ranking-feedback" aria-live="polite"></div>
+
+                <div class="friends-actions">
+                  <button id="btn-cloud-sync" class="btn-pill pill-blue btn-compact" type="button">☁️ <span data-i18n="btnSyncNow">SINCRONIZAR AHORA</span></button>
+                  <button id="btn-auth-logout" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLogout">CERRAR SESIÓN</span></button>
+                </div>
+              </div>
+            </div>
+
+            <button id="btn-close-account" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
           </div>
         </div>
 
@@ -325,6 +408,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=15"></script>
+  <script type="module" src="./src/main.js?v=16"></script>
 </body>
 </html>

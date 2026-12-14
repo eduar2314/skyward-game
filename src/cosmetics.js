@@ -352,6 +352,44 @@ export class CosmeticsStore {
     } catch {
       // Ignore storage quota issues
     }
+    if (typeof this.onChange === 'function') {
+      this.onChange();
+    }
+  }
+
+  exportState() {
+    return {
+      stars: this.data.stars,
+      owned_skins: [...this.data.ownedSkins],
+      equipped_skin: this.data.equippedSkin,
+      owned_trails: [...this.data.ownedTrails],
+      equipped_trail: this.data.equippedTrail
+    };
+  }
+
+  applyCloudState(profile) {
+    if (!profile) return;
+    const ownedSkins = Array.isArray(profile.owned_skins) && profile.owned_skins.length > 0
+      ? [...new Set(['classic', ...profile.owned_skins])]
+      : ['classic'];
+    const rawTrails = Array.isArray(profile.owned_trails) && profile.owned_trails.length > 0
+      ? profile.owned_trails.map((tr) => (tr === 'none' ? 'classic' : tr))
+      : ['classic'];
+    const ownedTrails = [...new Set(['classic', ...rawTrails])];
+    const eqSkin = ownedSkins.includes(profile.equipped_skin) ? profile.equipped_skin : 'classic';
+    const eqTrailRaw = profile.equipped_trail === 'none' ? 'classic' : profile.equipped_trail;
+    const eqTrail = ownedTrails.includes(eqTrailRaw) ? eqTrailRaw : 'classic';
+
+    this.data = {
+      stars: Math.max(0, Math.round(Number(profile.stars) || 0)),
+      ownedSkins,
+      ownedTrails,
+      equippedSkin: eqSkin,
+      equippedTrail: eqTrail
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch {}
   }
 
   getStars() {
