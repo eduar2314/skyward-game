@@ -284,6 +284,14 @@ input {
   color: #4e3927;
 }
 
+.top-chip.chip-gear {
+  width: 31px;
+  height: 31px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+}
+
 /* Botones 3D brillantes tipo caramelo / Nintendo-arcade */
 .btn-pill {
   position: relative;
@@ -422,6 +430,97 @@ input {
   position: relative;
   max-width: 530px;
   padding: 14px 16px 14px;
+}
+
+.panel-pause {
+  max-width: 470px;
+}
+
+.panel-shop {
+  max-width: 560px;
+}
+
+.pause-cta-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.pause-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.pause-grid-3 .btn-pill {
+  width: 100%;
+  justify-content: center;
+  padding: 8px 6px;
+  font-size: 11px;
+}
+
+.name-row-compact {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.account-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-sub-compact {
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 800;
+  color: #2c5f91 !important;
+  line-height: 1.35;
+}
+
+.auth-form-clean {
+  margin: 0 !important;
+  gap: 8px;
+}
+
+.cloud-profile-clean {
+  margin: 0 !important;
+  border: 1.5px solid #a9d2f5 !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+}
+
+.settings-list-clean {
+  margin: 0 !important;
+  gap: 7px;
+}
+
+.settings-list-clean .setting-row {
+  border-color: #c2def5;
+  padding: 8px 11px;
+  border-radius: 12px;
+}
+
+.shop-wallet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid #a9d2f5;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #215282;
+}
+
+.shop-wallet-bar strong {
+  color: #b56c08;
+  font-size: 14px;
 }
 
 .panel-ranking {

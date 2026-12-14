@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=34" />
+  <link rel="stylesheet" href="./style.css?v=35" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -53,7 +53,7 @@
         <button id="btn-shop-top" class="top-chip chip-shop" type="button">🛒 <span data-i18n="btnShop">TIENDA</span></button>
         <button id="btn-ranking-top" class="top-chip chip-ranking" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
         <button id="btn-account" class="top-chip chip-account" type="button">👤 <span data-i18n="btnAccount">CUENTA</span></button>
-        <button id="btn-settings" class="top-chip chip-neutral" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
+        <button id="btn-settings" class="top-chip chip-neutral chip-gear" type="button" title="Ajustes" aria-label="Ajustes">⚙️</button>
       </div>
     </header>
 
@@ -263,20 +263,27 @@
           </div>
         </div>
 
-        <!-- Pantalla de Pausa (con Menú Principal, Cambiar Modo, Salir de Sala y Checkpoint!) -->
+        <!-- Pantalla de Pausa (Estandarizada: sin Reiniciar 0M, solo en Ajustes!) -->
         <div id="overlay-pause" class="overlay hidden">
-          <div class="panel">
-            <div class="panel-ribbon" data-i18n="pauseRibbon">✦ DESCANSO EN EL CAMINO ✦</div>
-            <h1 class="embossed-title" data-i18n="pauseTitle">PAUSA</h1>
-            <p id="pause-mode-info" data-i18n="pauseDesc">Tu récord actual se guarda automáticamente. Pulsa ESC o P para seguir subiendo.</p>
-            <button id="btn-resume" class="btn-primary" type="button">▶ <span data-i18n="btnResume">CONTINUAR</span></button>
-            <button id="btn-goto-checkpoint" class="btn-pill pill-green btn-checkpoint-jump hidden" type="button">🚩 <span id="btn-checkpoint-label">IR AL CHECKPOINT (500m)</span></button>
-            <button id="btn-leave-room-pause" class="btn-pill pill-terra btn-checkpoint-jump hidden" type="button">🚪 <span id="btn-leave-room-pause-label">SALIR DE SALA</span></button>
-            <div class="pause-grid-actions">
-              <button id="btn-change-mode-pause" class="btn-pill pill-gold" type="button">🏠 <span data-i18n="btnMainMenu">MENÚ / MODOS</span></button>
-              <button id="btn-open-friends-pause" class="btn-pill pill-teal" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span></button>
-              <button id="btn-open-settings-pause" class="btn-pill pill-indigo" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
-              <button id="btn-restart-pause" class="btn-pill pill-bronze" type="button">↻ <span data-i18n="btnRestartZero">REINICIAR 0M</span></button>
+          <div class="panel panel-standard panel-pause">
+            <div class="panel-ribbon online-ribbon-compact" data-i18n="pauseRibbon">✦ DESCANSO EN EL CAMINO ✦</div>
+            <h1 class="embossed-title online-title-compact" data-i18n="pauseTitle">PAUSA</h1>
+            <p id="pause-mode-info" class="ranking-sub online-status-compact" data-i18n="pauseDesc">Tu récord actual se guarda automáticamente. Pulsa ESC o P para seguir subiendo.</p>
+
+            <div class="sky-modal-box">
+              <div class="pause-cta-wrap">
+                <button id="btn-resume" class="btn-play-sleek" type="button">
+                  <span class="play-icon-circle" aria-hidden="true">▶</span>
+                  <span data-i18n="btnResume">Continuar</span>
+                </button>
+              </div>
+              <button id="btn-goto-checkpoint" class="btn-pill pill-green btn-checkpoint-jump hidden" type="button">🚩 <span id="btn-checkpoint-label">IR AL CHECKPOINT (500m)</span></button>
+              <button id="btn-leave-room-pause" class="btn-pill pill-terra btn-checkpoint-jump hidden" type="button">🚪 <span id="btn-leave-room-pause-label">SALIR DE SALA</span></button>
+              <div class="pause-grid-3">
+                <button id="btn-change-mode-pause" class="btn-pill pill-gold btn-compact" type="button">🏠 <span data-i18n="btnMainMenu">MENÚ / MODOS</span></button>
+                <button id="btn-open-friends-pause" class="btn-pill pill-teal btn-compact" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span></button>
+                <button id="btn-open-settings-pause" class="btn-pill pill-indigo btn-compact" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
+              </div>
             </div>
           </div>
         </div>
@@ -308,131 +315,137 @@
           </div>
         </div>
 
-        <!-- Modal Cuenta y Guardado en la Nube (Supabase) -->
+        <!-- Modal Cuenta y Guardado en la Nube (Estandarizado con cuadro azul y cierre X!) -->
         <div id="overlay-account" class="overlay hidden">
-          <div class="panel panel-wide">
-            <div class="panel-ribbon" data-i18n="accountRibbon">☁️ PROGRESO EN LA NUBE · SKYWARD ☁️</div>
-            <h1 class="embossed-title" data-i18n="accountTitle">MI CUENTA</h1>
+          <div class="panel panel-wide panel-standard">
+            <button id="btn-close-account" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
+            <div class="panel-ribbon online-ribbon-compact" data-i18n="accountRibbon">☁️ PROGRESO EN LA NUBE · SKYWARD ☁️</div>
+            <h1 class="embossed-title online-title-compact" data-i18n="accountTitle">MI CUENTA</h1>
 
-            <!-- Nombre de jugador editable (funciona tanto en invitado como conectado) -->
-            <div class="name-row">
-              <label for="input-player-name" data-i18n="yourName">TU NOMBRE:</label>
-              <input id="input-player-name" type="text" maxlength="14" placeholder="Tu nombre..." autocomplete="off" />
-              <button id="btn-save-name" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnUseName">USAR</button>
-            </div>
-
-            <!-- Vista sin sesión iniciada -->
-            <div id="account-logged-out">
-              <p class="ranking-sub" data-i18n="accountSub">Guarda tu récord, estrellas, skins y amigos para jugar desde cualquier celular o PC.</p>
-
-              <div class="online-tabs" role="tablist">
-                <button id="tab-auth-login" class="online-tab active" type="button" role="tab">🔑 <span data-i18n="tabLogin">INICIAR SESIÓN</span></button>
-                <button id="tab-auth-signup" class="online-tab" type="button" role="tab">✨ <span data-i18n="tabSignup">CREAR CUENTA</span></button>
-              </div>
-
-              <form id="account-auth-form" class="friends-box auth-form" novalidate>
-                <div id="auth-name-wrap" class="auth-field hidden">
-                  <label for="input-auth-name" data-i18n="authNameLabel">NOMBRE DE JUGADOR</label>
-                  <input id="input-auth-name" type="text" maxlength="14" placeholder="Tu nombre en el juego..." autocomplete="nickname" />
-                </div>
-                <div class="auth-field">
-                  <label for="input-auth-email" data-i18n="authEmailLabel">CORREO ELECTRÓNICO</label>
-                  <input id="input-auth-email" type="email" placeholder="tu@correo.com" autocomplete="email" />
-                </div>
-                <div class="auth-field">
-                  <label for="input-auth-password" data-i18n="authPassLabel">CONTRASEÑA (MÍN. 6 CARACTERES)</label>
-                  <input id="input-auth-password" type="password" minlength="6" placeholder="••••••••" autocomplete="current-password" />
-                </div>
-                <div id="account-feedback" class="ranking-feedback" aria-live="polite"></div>
-                <button id="btn-auth-submit" class="btn-primary btn-auth-cta" type="submit">🔑 <span data-i18n="btnLoginSubmit">ENTRAR A MI CUENTA</span></button>
-              </form>
-            </div>
-
-            <!-- Vista con sesión iniciada -->
-            <div id="account-logged-in" class="hidden">
-              <div class="cloud-profile-card">
-                <div class="cloud-profile-header">
-                  <div class="cloud-avatar-badge">☁️</div>
-                  <div class="cloud-profile-meta">
-                    <strong id="account-name-display">Explorador</strong>
-                    <span id="account-email-display">correo@ejemplo.com</span>
-                  </div>
-                  <span id="account-sync-status" class="cloud-sync-pill">☁️ Sincronizado</span>
-                </div>
-
-                <div class="cloud-stats-grid">
-                  <div class="cloud-stat-box">
-                    <span data-i18n="statBest">🏆 RÉCORD</span>
-                    <strong id="account-stat-best">0m</strong>
-                  </div>
-                  <div class="cloud-stat-box">
-                    <span data-i18n="statStars">⭐ ESTRELLAS</span>
-                    <strong id="account-stat-stars">20</strong>
-                  </div>
-                  <div class="cloud-stat-box">
-                    <span data-i18n="statSkins">🎨 SKINS</span>
-                    <strong id="account-stat-skins">1</strong>
-                  </div>
-                  <div class="cloud-stat-box">
-                    <span data-i18n="statFriends">👥 AMIGOS</span>
-                    <strong id="account-stat-friends">0</strong>
-                  </div>
-                </div>
-
-                <div id="account-in-feedback" class="ranking-feedback" aria-live="polite"></div>
-
-                <div class="friends-actions">
-                  <button id="btn-cloud-sync" class="btn-pill pill-blue btn-compact" type="button">☁️ <span data-i18n="btnSyncNow">SINCRONIZAR AHORA</span></button>
-                  <button id="btn-auth-logout" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLogout">CERRAR SESIÓN</span></button>
+            <div class="sky-modal-box">
+              <!-- Nombre de jugador editable (funciona tanto en invitado como conectado) -->
+              <div class="lobby-section">
+                <div class="name-row name-row-compact">
+                  <label for="input-player-name" data-i18n="yourName">TU NOMBRE:</label>
+                  <input id="input-player-name" type="text" maxlength="14" placeholder="Tu nombre..." autocomplete="off" />
+                  <button id="btn-save-name" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnUseName">USAR</button>
                 </div>
               </div>
-            </div>
 
-            <button id="btn-close-account" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
+              <!-- Vista sin sesión iniciada -->
+              <div id="account-logged-out" class="account-stack">
+                <p class="account-sub-compact" data-i18n="accountSub">Guarda tu récord, estrellas, skins y amigos para jugar desde cualquier celular o PC.</p>
+
+                <div class="ranking-tabs" role="tablist">
+                  <button id="tab-auth-login" class="ranking-tab active" type="button" role="tab">🔑 <span data-i18n="tabLogin">INICIAR SESIÓN</span></button>
+                  <button id="tab-auth-signup" class="ranking-tab" type="button" role="tab">✨ <span data-i18n="tabSignup">CREAR CUENTA</span></button>
+                </div>
+
+                <form id="account-auth-form" class="lobby-section auth-form auth-form-clean" novalidate>
+                  <div id="auth-name-wrap" class="auth-field hidden">
+                    <label for="input-auth-name" data-i18n="authNameLabel">NOMBRE DE JUGADOR</label>
+                    <input id="input-auth-name" type="text" maxlength="14" placeholder="Tu nombre en el juego..." autocomplete="nickname" />
+                  </div>
+                  <div class="auth-field">
+                    <label for="input-auth-email" data-i18n="authEmailLabel">CORREO ELECTRÓNICO</label>
+                    <input id="input-auth-email" type="email" placeholder="tu@correo.com" autocomplete="email" />
+                  </div>
+                  <div class="auth-field">
+                    <label for="input-auth-password" data-i18n="authPassLabel">CONTRASEÑA (MÍN. 6 CARACTERES)</label>
+                    <input id="input-auth-password" type="password" minlength="6" placeholder="••••••••" autocomplete="current-password" />
+                  </div>
+                  <div id="account-feedback" class="ranking-feedback friends-feedback-compact" aria-live="polite"></div>
+                  <button id="btn-auth-submit" class="btn-primary btn-auth-cta" type="submit">🔑 <span data-i18n="btnLoginSubmit">ENTRAR A MI CUENTA</span></button>
+                </form>
+              </div>
+
+              <!-- Vista con sesión iniciada -->
+              <div id="account-logged-in" class="hidden">
+                <div class="cloud-profile-card cloud-profile-clean">
+                  <div class="cloud-profile-header">
+                    <div class="cloud-avatar-badge">☁️</div>
+                    <div class="cloud-profile-meta">
+                      <strong id="account-name-display">Explorador</strong>
+                      <span id="account-email-display">correo@ejemplo.com</span>
+                    </div>
+                    <span id="account-sync-status" class="cloud-sync-pill">☁️ Sincronizado</span>
+                  </div>
+
+                  <div class="cloud-stats-grid">
+                    <div class="cloud-stat-box">
+                      <span data-i18n="statBest">🏆 RÉCORD</span>
+                      <strong id="account-stat-best">0m</strong>
+                    </div>
+                    <div class="cloud-stat-box">
+                      <span data-i18n="statStars">⭐ ESTRELLAS</span>
+                      <strong id="account-stat-stars">20</strong>
+                    </div>
+                    <div class="cloud-stat-box">
+                      <span data-i18n="statSkins">🎨 SKINS</span>
+                      <strong id="account-stat-skins">1</strong>
+                    </div>
+                    <div class="cloud-stat-box">
+                      <span data-i18n="statFriends">👥 AMIGOS</span>
+                      <strong id="account-stat-friends">0</strong>
+                    </div>
+                  </div>
+
+                  <div id="account-in-feedback" class="ranking-feedback friends-feedback-compact" aria-live="polite"></div>
+
+                  <div class="friends-actions">
+                    <button id="btn-cloud-sync" class="btn-pill pill-blue btn-compact" type="button">☁️ <span data-i18n="btnSyncNow">SINCRONIZAR AHORA</span></button>
+                    <button id="btn-auth-logout" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLogout">CERRAR SESIÓN</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Modal Ajustes (Sonido, Idioma ES/EN, Modo Noche, Reiniciar) -->
+        <!-- Modal Ajustes (Estandarizado con cuadro azul y cierre X!) -->
         <div id="overlay-settings" class="overlay hidden">
-          <div class="panel panel-wide">
-            <div class="panel-ribbon" data-i18n="settingsRibbon">⚙️ CONFIGURACIÓN DEL JUEGO ⚙️</div>
-            <h1 class="embossed-title" data-i18n="settingsTitle">AJUSTES</h1>
+          <div class="panel panel-wide panel-standard">
+            <button id="btn-close-settings" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
+            <div class="panel-ribbon online-ribbon-compact" data-i18n="settingsRibbon">⚙️ CONFIGURACIÓN DEL JUEGO ⚙️</div>
+            <h1 class="embossed-title online-title-compact" data-i18n="settingsTitle">AJUSTES</h1>
 
-            <div class="settings-list">
-              <div class="setting-row">
-                <div class="setting-info">
-                  <strong data-i18n="setSound">🔊 Sonido y Efectos</strong>
-                  <span data-i18n="setSoundDesc">Activa o silencia los efectos del juego</span>
+            <div class="sky-modal-box">
+              <div class="settings-list settings-list-clean">
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <strong data-i18n="setSound">🔊 Sonido y Efectos</strong>
+                    <span data-i18n="setSoundDesc">Activa o silencia los efectos del juego</span>
+                  </div>
+                  <button id="btn-mute" class="btn-pill pill-teal btn-compact" type="button">🔊 ON</button>
                 </div>
-                <button id="btn-mute" class="btn-pill pill-teal" type="button">🔊 ON</button>
-              </div>
 
-              <div class="setting-row">
-                <div class="setting-info">
-                  <strong data-i18n="setLang">🌍 Idioma / Language</strong>
-                  <span data-i18n="setLangDesc">Cambia los menús entre Español e Inglés</span>
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <strong data-i18n="setLang">🌍 Idioma / Language</strong>
+                    <span data-i18n="setLangDesc">Cambia los menús entre Español e Inglés</span>
+                  </div>
+                  <button id="btn-lang" class="btn-pill pill-blue btn-compact" type="button">🇪🇸 ESPAÑOL</button>
                 </div>
-                <button id="btn-lang" class="btn-pill pill-blue" type="button">🇪🇸 ESPAÑOL</button>
-              </div>
 
-              <div class="setting-row">
-                <div class="setting-info">
-                  <strong data-i18n="setNight">🌙 Modo Noche</strong>
-                  <span data-i18n="setNightDesc">Automático según altura o siempre de noche</span>
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <strong data-i18n="setNight">🌙 Modo Noche</strong>
+                    <span data-i18n="setNightDesc">Automático según altura o siempre de noche</span>
+                  </div>
+                  <button id="btn-night" class="btn-pill pill-indigo btn-compact" type="button">🌙 AUTO</button>
                 </div>
-                <button id="btn-night" class="btn-pill pill-indigo" type="button">🌙 AUTO</button>
-              </div>
 
-              <div class="setting-row">
-                <div class="setting-info">
-                  <strong data-i18n="setReset">↻ Reiniciar Ascenso</strong>
-                  <span data-i18n="setResetDesc">Volver al Núcleo (0m) y empezar nueva partida</span>
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <strong data-i18n="setReset">↻ Reiniciar Ascenso</strong>
+                    <span data-i18n="setResetDesc">Volver al Núcleo (0m) y empezar nueva partida</span>
+                  </div>
+                  <button id="btn-reset" class="btn-pill pill-terra btn-compact" type="button">↻ 0M</button>
                 </div>
-                <button id="btn-reset" class="btn-pill pill-terra" type="button">↻ 0M</button>
               </div>
             </div>
-
-            <button id="btn-close-settings" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
+          </div>
+        </div>
           </div>
         </div>
 
@@ -469,9 +482,10 @@
           </div>
         </div>
 
-        <!-- Modal Multijugador Online + Lobby de Sala (Líder, Listo y Salida 3-2-1!) -->
+        <!-- Modal Multijugador Online + Lobby de Sala (Estandarizado con cuadro azul y cierre X!) -->
         <div id="overlay-online" class="overlay hidden">
-          <div class="panel panel-wide panel-online">
+          <div class="panel panel-wide panel-online panel-standard">
+            <button id="btn-close-online" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
             <div class="panel-ribbon online-ribbon-compact" data-i18n="onlineRibbon">🌐 MULTIJUGADOR EN TIEMPO REAL 🌐</div>
             <h1 id="online-modal-title" class="embossed-title online-title-compact" data-i18n="onlineTitle">SALAS ONLINE</h1>
             <p id="online-status-text" class="ranking-sub online-status-compact">Conectando al servidor en vivo...</p>
@@ -571,44 +585,49 @@
               </div>
             </div>
 
-            <!-- Caja para Crear o Unirse a una sala (visible cuando NO estás en sala) -->
-            <div id="online-join-box" class="friends-box">
-              <div class="friends-actions">
-                <button id="btn-create-room" class="btn-pill pill-green btn-compact" type="button">✨ <span data-i18n="btnCreateRoom">CREAR SALA PRIVADA</span></button>
-                <button id="btn-join-global" class="btn-pill pill-blue btn-compact" type="button">🌍 <span data-i18n="btnPublicRoom">SALA PÚBLICA (GLOBAL)</span></button>
+            <!-- Caja para Crear o Unirse a una sala (Estandarizada con cuadro azul!) -->
+            <div id="online-join-box" class="sky-modal-box">
+              <div class="lobby-section">
+                <div class="friends-actions">
+                  <button id="btn-create-room" class="btn-pill pill-green btn-compact" type="button">✨ <span data-i18n="btnCreateRoom">CREAR SALA PRIVADA</span></button>
+                  <button id="btn-join-global" class="btn-pill pill-blue btn-compact" type="button">🌍 <span data-i18n="btnPublicRoom">SALA PÚBLICA (GLOBAL)</span></button>
+                </div>
               </div>
-              <div class="friends-row">
-                <input id="input-room-code" type="text" maxlength="6" placeholder="Código de sala (ej. SKY1)..." autocomplete="off" />
-                <button id="btn-join-room" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnJoin">UNIRSE</button>
+              <div class="lobby-section">
+                <div class="friends-row">
+                  <input id="input-room-code" type="text" maxlength="6" placeholder="Código de sala (ej. SKY1)..." autocomplete="off" />
+                  <button id="btn-join-room" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnJoin">UNIRSE</button>
+                </div>
               </div>
             </div>
-            <div id="online-feedback" class="ranking-feedback" aria-live="polite"></div>
-
-            <div class="modal-footer-row">
-              <button id="btn-online-to-friends" class="btn-pill pill-teal btn-compact" type="button">👥 <span data-i18n="btnOpenFriends">MIS AMIGOS</span></button>
-              <button id="btn-close-online" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
-            </div>
+            <div id="online-feedback" class="ranking-feedback friends-feedback-compact" aria-live="polite"></div>
           </div>
         </div>
 
-        <!-- Modal Tienda de Estrellas (16 Skins + 7 Estelas) -->
+        <!-- Modal Tienda de Estrellas (Estandarizado con cuadro azul y cierre X!) -->
         <div id="overlay-shop" class="overlay hidden">
-          <div class="panel panel-wide">
-            <div class="panel-ribbon" data-i18n="shopRibbon">🛒 TIENDA COSMÉTICA · CERO PAY-TO-WIN 🛒</div>
-            <h1 class="embossed-title" data-i18n="shopTitle">TIENDA DE ESTRELLAS</h1>
-            <div class="shop-wallet">
-              <span data-i18n="yourStars">TUS ESTRELLAS GUARDADAS:</span>
-              <strong id="shop-stars-bank">⭐ 20</strong>
+          <div class="panel panel-wide panel-standard panel-shop">
+            <button id="btn-close-shop" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
+            <div class="panel-ribbon online-ribbon-compact" data-i18n="shopRibbon">🛒 TIENDA COSMÉTICA · CERO PAY-TO-WIN 🛒</div>
+            <h1 class="embossed-title online-title-compact" data-i18n="shopTitle">TIENDA DE ESTRELLAS</h1>
+
+            <div class="sky-modal-box">
+              <div class="shop-wallet-bar">
+                <span data-i18n="yourStars">TUS ESTRELLAS GUARDADAS:</span>
+                <strong id="shop-stars-bank">⭐ 20</strong>
+              </div>
+              <div id="shop-feedback" class="ranking-feedback friends-feedback-compact" aria-live="polite"></div>
+
+              <div class="lobby-section">
+                <div class="lobby-section-title" data-i18n="skinsSection">SKINS DE EXPLORADOR (VISIBLES EN ONLINE)</div>
+                <div id="shop-skins-grid" class="shop-grid"></div>
+              </div>
+
+              <div class="lobby-section">
+                <div class="lobby-section-title" data-i18n="trailsSection">ESTELAS DE SALTO Y CARRERA</div>
+                <div id="shop-trails-grid" class="shop-grid shop-grid-trails"></div>
+              </div>
             </div>
-            <div id="shop-feedback" class="ranking-feedback" aria-live="polite"></div>
-
-            <div class="shop-section-title" data-i18n="skinsSection">SKINS DE EXPLORADOR (VISIBLES EN ONLINE)</div>
-            <div id="shop-skins-grid" class="shop-grid"></div>
-
-            <div class="shop-section-title" data-i18n="trailsSection">ESTELAS DE SALTO Y CARRERA</div>
-            <div id="shop-trails-grid" class="shop-grid shop-grid-trails"></div>
-
-            <button id="btn-close-shop" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
           </div>
         </div>
 

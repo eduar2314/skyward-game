@@ -2301,10 +2301,12 @@ if (btnIgLeaveRoom) {
     }
   });
 }
-btnRestartPause.addEventListener('click', () => {
-  btnRestartPause.blur();
-  game.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: !game.isInMultiplayerRoom() });
-});
+if (btnRestartPause) {
+  btnRestartPause.addEventListener('click', () => {
+    btnRestartPause.blur();
+    game.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: !game.isInMultiplayerRoom() });
+  });
+}
 
 btnSettings.addEventListener('click', () => { btnSettings.blur(); activeModal === 'settings' ? closeModal() : openModal('settings'); });
 btnOpenSettingsPause.addEventListener('click', () => openModal('settings'));
