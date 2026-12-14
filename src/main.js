@@ -6,6 +6,7 @@ import {
   SHOP_CATEGORIES,
   getSkinById,
   getProfileIconById,
+  getVictoryById,
   getRarityInfo
 } from './cosmetics.js';
 import { getRandomPauseTip } from './tips.js';
@@ -356,6 +357,14 @@ const specTargetName = document.getElementById('spec-target-name');
 const specTargetMeta = document.getElementById('spec-target-meta');
 
 const overlayTitle = document.getElementById('overlay-title');
+const overlayVictoryStage = document.getElementById('overlay-victory-stage');
+const victoryStageRibbon = document.getElementById('victory-stage-ribbon');
+const victoryStageTitle = document.getElementById('victory-stage-title');
+const victoryStageCanvas = document.getElementById('victory-stage-canvas');
+const victoryFxBadge = document.getElementById('victory-fx-badge');
+const victoryProgressFill = document.getElementById('victory-progress-fill');
+const btnVictorySkip = document.getElementById('btn-victory-skip');
+let victoryStageState = null; // { startMs, durationMs, opts, onDone, rafId }
 const overlayGameover = document.getElementById('overlay-gameover');
 const gameoverRibbon = document.getElementById('gameover-ribbon');
 const gameoverTitle = document.getElementById('gameover-title');
@@ -1088,6 +1097,7 @@ const multiplayer = new MultiplayerClient({
     }
     if (overlayTitle) overlayTitle.classList.add('hidden');
     if (overlayPause) overlayPause.classList.add('hidden');
+    closeVictoryShowcase(false);
     if (overlayGameover) overlayGameover.classList.add('hidden');
     game.startSynchronizedMatch(mode, countdown || 3.2, goAt);
   },
@@ -1331,13 +1341,26 @@ if (shopItemsGrid) {
     setShopFeedback(res.msg, !res.ok);
     if (res.ok) {
       game.sfx.pickup();
-      if (shopCategory === 'victories') {
-        game.triggerVictoryAnimation(card.dataset.shopItem);
-      }
       renderShop();
       renderProfileIconPicker();
       updateAccountUi();
       game.emitHud();
+      if (shopCategory === 'victories') {
+        openVictoryShowcase({
+          title: currentLang === 'en' ? 'VICTORY PREVIEW' : '¡VISTA PREVIA!',
+          ribbon: currentLang === 'en' ? '🎬 VICTORY ANIMATION 🎬' : '🎬 ANIMACIÓN DE VICTORIA 🎬',
+          skin: cosmetics.getEquippedSkin().id,
+          hat: cosmetics.getEquippedHat().id,
+          boots: cosmetics.getEquippedBoots().id,
+          trail: cosmetics.getEquippedTrail().id,
+          victory: card.dataset.shopItem,
+          skipLabel: currentLang === 'en' ? 'Back to Shop ✕' : 'Volver a Tienda ✕',
+          durationMs: 3600,
+          onDone: () => {
+            if (activeModal === 'shop') overlayShop.classList.remove('hidden');
+          }
+        });
+      }
     }
   });
 }
@@ -1593,6 +1616,7 @@ function openModal(name) {
   }
   activeModal = name;
   overlayTitle.classList.add('hidden');
+  closeVictoryShowcase(false);
   if (overlayGameover) overlayGameover.classList.add('hidden');
   overlayPause.classList.add('hidden');
   overlayFriends.classList.toggle('hidden', name !== 'friends');
@@ -2047,7 +2071,75 @@ function goToMainMenu(force = false) {
   game.emitHud();
 }
 
+function closeVictoryShowcase(runCallback = false) {
+  if (!victoryStageState) {
+    if (overlayVictoryStage) overlayVictoryStage.classList.add('hidden');
+    return;
+  }
+  const cb = victoryStageState.onDone;
+  if (victoryStageState.rafId) cancelAnimationFrame(victoryStageState.rafId);
+  victoryStageState = null;
+  if (overlayVictoryStage) overlayVictoryStage.classList.add('hidden');
+  if (runCallback && typeof cb === 'function') cb();
+}
+
+function openVictoryShowcase(opts = {}) {
+  if (!overlayVictoryStage || !victoryStageCanvas) {
+    if (typeof opts.onDone === 'function') opts.onDone();
+    return;
+  }
+  closeVictoryShowcase(false);
+  if (overlayGameover) overlayGameover.classList.add('hidden');
+  if (overlayShop && activeModal === 'shop') overlayShop.classList.add('hidden');
+
+  const vObj = getVictoryById(opts.victory || 'classic');
+  const rar = getRarityInfo(vObj.rarity);
+  const rarLabel = currentLang === 'en' ? rar.labelEn : rar.labelEs;
+  if (victoryStageRibbon) victoryStageRibbon.textContent = opts.ribbon || (currentLang === 'en' ? '🏆 VICTORY! 🏆' : '🏆 ¡VICTORIA! 🏆');
+  if (victoryStageTitle) victoryStageTitle.textContent = opts.title || (currentLang === 'en' ? 'CHAMPION!' : '¡CAMPEÓN!');
+  if (victoryFxBadge) victoryFxBadge.textContent = `${vObj.icon} ${vObj.name} · ${rarLabel}`;
+  if (btnVictorySkip) btnVictorySkip.textContent = opts.skipLabel || (currentLang === 'en' ? 'View Standings ▶' : 'Ver posiciones ▶');
+  if (victoryProgressFill) victoryProgressFill.style.width = '0%';
+
+  overlayVictoryStage.classList.remove('hidden');
+  const durationMs = opts.durationMs || 3800;
+  const startMs = performance.now();
+
+  const state = {
+    startMs,
+    durationMs,
+    opts,
+    onDone: opts.onDone || null,
+    rafId: null
+  };
+  victoryStageState = state;
+
+  const stepFrame = (now) => {
+    if (victoryStageState !== state) return;
+    const elapsedMs = now - startMs;
+    const pct = Math.min(100, (elapsedMs / durationMs) * 100);
+    if (victoryProgressFill) victoryProgressFill.style.width = `${pct.toFixed(1)}%`;
+    renderer.renderVictoryStageFrame(victoryStageCanvas, opts, elapsedMs / 1000, durationMs / 1000);
+    if (elapsedMs >= durationMs) {
+      closeVictoryShowcase(true);
+      return;
+    }
+    state.rafId = requestAnimationFrame(stepFrame);
+  };
+  state.rafId = requestAnimationFrame(stepFrame);
+}
+
+if (btnVictorySkip) {
+  btnVictorySkip.addEventListener('click', () => {
+    btnVictorySkip.blur();
+    closeVictoryShowcase(true);
+  });
+}
+
 function handleStateChange(state) {
+  if (state !== 'gameover') {
+    closeVictoryShowcase(false);
+  }
   if (ingameHud) {
     ingameHud.classList.toggle('hidden', state === 'title');
   }
@@ -2058,8 +2150,39 @@ function handleStateChange(state) {
   overlayTitle.classList.toggle('hidden', state !== 'title');
   overlayPause.classList.toggle('hidden', state !== 'paused');
   if (overlayGameover) {
-    overlayGameover.classList.toggle('hidden', state !== 'gameover');
-    if (state === 'gameover') renderGameOverOverlay();
+    if (state === 'gameover') {
+      const r = game.matchResult;
+      const showVictoryFirst = Boolean(r && r.winnerName && (r.outcome === 'winner' || r.outcome === 'spectator_end'));
+      if (showVictoryFirst) {
+        overlayGameover.classList.add('hidden');
+        openVictoryShowcase({
+          ribbon: r.outcome === 'winner'
+            ? (currentLang === 'en' ? '🏆 VICTORY · YOU WON! 🏆' : '🏆 ¡VICTORIA · GANASTE! 🏆')
+            : (currentLang === 'en' ? '🏆 MATCH CHAMPION 🏆' : '🏆 ¡CAMPEÓN DE LA SALA! 🏆'),
+          title: r.outcome === 'winner'
+            ? (currentLang === 'en' ? `👑 ${r.winnerName}` : `👑 ¡${r.winnerName}!`)
+            : `👑 ${r.winnerName}`,
+          skin: r.winnerSkin || 'classic',
+          hat: r.winnerHat || 'none',
+          boots: r.winnerBoots || 'classic',
+          trail: r.winnerTrail || 'classic',
+          victory: r.winnerVictory || 'classic',
+          skipLabel: currentLang === 'en' ? 'Standings ▶' : 'Ver posiciones ▶',
+          durationMs: 3800,
+          onDone: () => {
+            if (game.state === 'gameover' && !activeModal) {
+              renderGameOverOverlay();
+              overlayGameover.classList.remove('hidden');
+            }
+          }
+        });
+      } else {
+        renderGameOverOverlay();
+        overlayGameover.classList.remove('hidden');
+      }
+    } else {
+      overlayGameover.classList.add('hidden');
+    }
   }
   if (state === 'title' || state === 'paused') {
     updateModeSelectorUi(state === 'title');

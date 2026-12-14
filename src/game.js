@@ -592,7 +592,22 @@ export class NightHawkGame {
     this.emitHud();
   }
 
-  handleServerMatchOver({ mode, winnerId, winnerName, winnerMeters, winnerTime, standings = [], myId = null, isWinner, reason }) {
+  handleServerMatchOver({
+    mode,
+    winnerId,
+    winnerName,
+    winnerMeters,
+    winnerTime,
+    winnerSkin = 'classic',
+    winnerHat = 'none',
+    winnerBoots = 'classic',
+    winnerTrail = 'classic',
+    winnerVictory = 'classic',
+    standings = [],
+    myId = null,
+    isWinner,
+    reason
+  }) {
     if (this.state === 'gameover') return;
     const outcome = isWinner ? 'winner' : (winnerName ? 'spectator_end' : 'gameover');
     const personalTime = this.eliminatedAtTime !== null ? this.eliminatedAtTime : this.runTime;
@@ -608,6 +623,11 @@ export class NightHawkGame {
       winnerName: winnerName || null,
       winnerMeters: finalWinnerMeters,
       winnerTime: finalWinnerTime,
+      winnerSkin: isWinner && this.cosmetics ? this.cosmetics.getEquippedSkin().id : winnerSkin,
+      winnerHat: isWinner && this.cosmetics ? this.cosmetics.getEquippedHat().id : winnerHat,
+      winnerBoots: isWinner && this.cosmetics ? this.cosmetics.getEquippedBoots().id : winnerBoots,
+      winnerTrail: isWinner && this.cosmetics ? this.cosmetics.getEquippedTrail().id : winnerTrail,
+      winnerVictory: isWinner && this.cosmetics ? this.cosmetics.getEquippedVictory().id : winnerVictory,
       standings: Array.isArray(standings) ? standings : [],
       myId: myId || (this.multiplayer ? this.multiplayer.clientId : null)
     });
@@ -666,7 +686,20 @@ export class NightHawkGame {
     return alive[nextIdx];
   }
 
-  finishMatch({ outcome, reason, winnerName, winnerMeters = null, winnerTime = null, standings = [], myId = null }) {
+  finishMatch({
+    outcome,
+    reason,
+    winnerName,
+    winnerMeters = null,
+    winnerTime = null,
+    winnerSkin = 'classic',
+    winnerHat = 'none',
+    winnerBoots = 'classic',
+    winnerTrail = 'classic',
+    winnerVictory = 'classic',
+    standings = [],
+    myId = null
+  }) {
     this.commitCurrentScore();
     const myStanding = Array.isArray(standings) && myId
       ? standings.find((s) => s.id === myId)
@@ -681,15 +714,20 @@ export class NightHawkGame {
       winnerName: winnerName || null,
       winnerMeters: typeof winnerMeters === 'number' ? winnerMeters : null,
       winnerTime: typeof winnerTime === 'number' ? winnerTime : null,
+      winnerSkin,
+      winnerHat,
+      winnerBoots,
+      winnerTrail,
+      winnerVictory,
       standings: Array.isArray(standings) ? standings : [],
       myId: myId || null,
       meters: myStanding ? Math.max(this.maxMeters, myStanding.meters || 0) : this.maxMeters,
       time: personalTime,
       stars: this.coresCollected
     };
-    if (outcome === 'winner') {
+    if (outcome === 'winner' || (outcome === 'spectator_end' && winnerName)) {
       this.sfx.victory();
-      this.triggerVictoryAnimation();
+      this.triggerVictoryAnimation(winnerVictory);
     }
     this.state = 'gameover';
     this.onStateChange('gameover');
@@ -1048,6 +1086,7 @@ export class NightHawkGame {
         hat: this.cosmetics ? this.cosmetics.getEquippedHat().id : 'none',
         boots: this.cosmetics ? this.cosmetics.getEquippedBoots().id : 'classic',
         icon: this.cosmetics ? this.cosmetics.getEquippedIcon().id : 'compass',
+        victory: this.cosmetics ? this.cosmetics.getEquippedVictory().id : 'classic',
         x: p.x,
         y: p.y,
         vx: p.vx,

@@ -1,5 +1,5 @@
 import { PALETTE, WORLD, SECTORS, getSectorForMeters } from './palette.js';
-import { getSkinById, getHatById, getBootsById } from './cosmetics.js';
+import { getSkinById, getHatById, getBootsById, getTrailById, getVictoryById } from './cosmetics.js';
 
 export class NightHawkRenderer {
   constructor(canvas) {
@@ -6485,6 +6485,160 @@ export class NightHawkRenderer {
         ctx.stroke();
       }
     }
+    ctx.restore();
+  }
+
+  /**
+   * Escenario animado de Victoria (se muestra a TODOS en la sala antes del podio de posiciones!):
+   * Dibuja al personaje del ganador en grande con su Skin, Casco, Botas y Estela exactos,
+   * saltando sobre un pedestal dorado #1 mientras se reproduce su Animación de Victoria!
+   */
+  renderVictoryStageFrame(stageCanvas, opts, elapsedSec, durationSec = 3.8) {
+    if (!stageCanvas) return;
+    const ctx = stageCanvas.getContext('2d');
+    const W = stageCanvas.width;
+    const H = stageCanvas.height;
+    const victory = getVictoryById(opts.victory || 'classic');
+    const trail = getTrailById(opts.trail || 'classic');
+
+    // 1. Fondo temático según la Animación de Victoria equipada
+    const bgPresets = {
+      xmas_snowstorm: ['#133359', '#245A8A', '#78B8E0'],
+      fireworks:      ['#101536', '#212B63', '#3E2B6B'],
+      thunderstorm:   ['#141D3B', '#243466', '#465480'],
+      phoenix_rise:   ['#3D1014', '#8C2318', '#E67E22'],
+      starfall:       ['#11193D', '#233370', '#4A4E99'],
+      aurora_wave:    ['#0D243B', '#174E6B', '#2D6B82'],
+      supernova_bang: ['#09061C', '#241054', '#5A1E7A'],
+      classic:        ['#1E5AA8', '#3F96E8', '#99DCFF']
+    };
+    const [cTop, cMid, cBot] = bgPresets[victory.id] || bgPresets.classic;
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, cTop);
+    bg.addColorStop(0.55, cMid);
+    bg.addColorStop(1, cBot);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Rayos dorados giratorios detrás del campeón
+    ctx.save();
+    ctx.translate(W / 2, H * 0.56);
+    ctx.rotate(elapsedSec * 0.45);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(Math.PI / 6);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 240, 160, 0.14)' : 'rgba(255, 255, 255, 0.06)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-24, -W);
+      ctx.lineTo(24, -W);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 3. Animación de Victoria de fondo (auroras, rayos, fuegos artificiales, nieve, supernova!)
+    this.drawVictoryFx(ctx, {
+      id: victory.id,
+      colors: victory.colors,
+      timer: Math.max(0.2, durationSec - (elapsedSec % durationSec)),
+      duration: durationSec
+    }, W, H, elapsedSec);
+
+    // 4. Confeti / brillos flotantes continuos con los colores de la Animación de Victoria
+    const vCols = victory.colors || ['#FFE066', '#4EE878', '#38B6FF', '#FF5C77'];
+    ctx.save();
+    for (let i = 0; i < 34; i++) {
+      const seed = i * 1.73;
+      const px = ((i * 39 + Math.sin(elapsedSec * 2 + seed) * 24 + elapsedSec * (18 + (i % 5) * 6)) % (W + 20)) - 10;
+      const py = ((i * 27 + elapsedSec * (55 + (i % 4) * 18)) % (H + 20)) - 10;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(elapsedSec * (3 + (i % 3)) + seed);
+      ctx.fillStyle = vCols[i % vCols.length];
+      if (victory.id === 'xmas_snowstorm') {
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillRect(-4, -2.2, 8, 4.4);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 5. Pedestal Dorado #1 del Campeón
+    const pedY = H - 46;
+    ctx.save();
+    const pedGrad = ctx.createLinearGradient(0, pedY, 0, H);
+    pedGrad.addColorStop(0, '#FFF09E');
+    pedGrad.addColorStop(0.45, '#F5B82E');
+    pedGrad.addColorStop(1, '#B8720C');
+    ctx.fillStyle = pedGrad;
+    ctx.strokeStyle = '#5E3606';
+    ctx.lineWidth = 3;
+    this.roundRect(ctx, W / 2 - 74, pedY, 148, 52, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Borde brillante superior del pedestal
+    ctx.fillStyle = '#FFF9D6';
+    this.roundRect(ctx, W / 2 - 80, pedY - 6, 160, 12, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#5E3606';
+    ctx.font = '900 20px "Trebuchet MS", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('👑 #1', W / 2, pedY + 24);
+    ctx.restore();
+
+    // 6. Chispas de la Estela equipada alrededor del campeón al brincar!
+    const hopCycle = (elapsedSec * 2.15) % 1;
+    const hopHeight = Math.sin(hopCycle * Math.PI) * 34;
+    const tCols = trail.colors || ['#FFFDF4', '#FFE066'];
+    ctx.save();
+    for (let k = 0; k < 10; k++) {
+      const a = elapsedSec * 3.5 + (k * Math.PI * 2) / 10;
+      const rx = W / 2 + Math.cos(a) * (44 + Math.sin(elapsedSec * 5 + k) * 8);
+      const ry = (pedY - 40 - hopHeight * 0.6) + Math.sin(a) * 18;
+      ctx.fillStyle = tCols[k % tCols.length];
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 7. Personaje del Ganador en GRANDE (2.25x) con su Skin, Casco y Botas exactos celebrando!
+    const squash = hopCycle < 0.14 ? 0.88 : (hopCycle > 0.86 ? 0.90 : 1.0 + Math.sin(hopCycle * Math.PI) * 0.1);
+    const stretchX = 1 / Math.sqrt(squash);
+    const facing = Math.floor(elapsedSec * 0.9) % 2 === 0 ? 1 : -1;
+    ctx.save();
+    ctx.translate(W / 2, pedY - 5 - hopHeight);
+    ctx.scale(2.25, 2.25);
+    this.drawHero(ctx, {
+      x: -17,
+      y: -44,
+      w: 34,
+      h: 44,
+      vx: facing * 60,
+      vy: hopCycle < 0.5 ? -220 : 180,
+      facing,
+      grounded: hopHeight < 2,
+      crouching: false,
+      crouchBlend: 0,
+      runCycle: elapsedSec * 12,
+      scaleX: stretchX,
+      scaleY: squash,
+      stunTimer: 0,
+      invulnTimer: 0,
+      freezeTimer: 0,
+      stickyTimer: 0,
+      bubbleTimer: 0,
+      confuseTimer: 0,
+      antennaAngle: Math.sin(elapsedSec * 9) * 0.35,
+      emote: null,
+      emoteTimer: 0
+    }, elapsedSec, 0, false, opts.skin || 'classic', null, opts.hat || 'none', opts.boots || 'classic');
     ctx.restore();
   }
 

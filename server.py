@@ -403,6 +403,13 @@ async def evaluate_room_match_end(code):
                 if winner_time is None:
                     winner_time = get_room_match_elapsed(room, now)
             standings = build_match_standings(room, winner_id if had_multi else None, now) if had_multi else []
+            w_part = room.get("participants", {}).get(winner_id, {}) if winner_id else {}
+            w_live = room["clients"].get(winner_id) if winner_id else None
+            w_skin = (w_live.get("skin") if w_live else None) or w_part.get("skin") or "classic"
+            w_hat = (w_live.get("hat") if w_live else None) or w_part.get("hat") or "none"
+            w_boots = (w_live.get("boots") if w_live else None) or w_part.get("boots") or "classic"
+            w_trail = (w_live.get("trail") if w_live else None) or w_part.get("trail") or "classic"
+            w_victory = (w_live.get("victory") if w_live else None) or w_part.get("victory") or "classic"
             room["status"] = "ended"
             await broadcast_room(code, {
                 "type": "match_over",
@@ -411,6 +418,11 @@ async def evaluate_room_match_end(code):
                 "winnerName": winner_name if had_multi else None,
                 "winnerMeters": int(winner_meters) if had_multi else None,
                 "winnerTime": round(float(winner_time), 1) if had_multi else None,
+                "winnerSkin": w_skin if had_multi else None,
+                "winnerHat": w_hat if had_multi else None,
+                "winnerBoots": w_boots if had_multi else None,
+                "winnerTrail": w_trail if had_multi else None,
+                "winnerVictory": w_victory if had_multi else None,
                 "standings": standings,
                 "reason": f"🌋 ¡ÚLTIMO SOBREVIVIENTE: {winner_name}!" if had_multi else "🌋 ¡TE CONSUMIÓ LA LAVA!",
                 "serverNow": now,
@@ -430,6 +442,12 @@ async def evaluate_room_match_end(code):
                 )
                 winner_time = get_room_match_elapsed(room, now)
             standings = build_match_standings(room, winner_id, now)
+            w_part = room.get("participants", {}).get(winner_id, {}) if winner_id else {}
+            w_skin = (winner_client.get("skin") if winner_client else None) or w_part.get("skin") or "classic"
+            w_hat = (winner_client.get("hat") if winner_client else None) or w_part.get("hat") or "none"
+            w_boots = (winner_client.get("boots") if winner_client else None) or w_part.get("boots") or "classic"
+            w_trail = (winner_client.get("trail") if winner_client else None) or w_part.get("trail") or "classic"
+            w_victory = (winner_client.get("victory") if winner_client else None) or w_part.get("victory") or "classic"
             room["status"] = "ended"
             await broadcast_room(code, {
                 "type": "match_over",
@@ -438,6 +456,11 @@ async def evaluate_room_match_end(code):
                 "winnerName": winner_name,
                 "winnerMeters": int(winner_meters) if winner_meters is not None else None,
                 "winnerTime": round(float(winner_time), 1) if winner_time is not None else None,
+                "winnerSkin": w_skin if winner_id else None,
+                "winnerHat": w_hat if winner_id else None,
+                "winnerBoots": w_boots if winner_id else None,
+                "winnerTrail": w_trail if winner_id else None,
+                "winnerVictory": w_victory if winner_id else None,
                 "standings": standings,
                 "reason": f"⏳ ¡CAMPEÓN DE ELIMINACIÓN: {winner_name}!" if winner_name else "⏳ ¡TODOS ELIMINADOS!",
                 "serverNow": now,
@@ -486,6 +509,7 @@ async def handle_ws_client(reader, writer, headers):
         "hat": "none",
         "boots": "classic",
         "icon": "compass",
+        "victory": "classic",
         "state": {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100},
     }
     CLIENTS[cid] = client
@@ -723,6 +747,10 @@ async def handle_ws_client(reader, writer, headers):
                         "id": c["id"],
                         "name": c["name"],
                         "skin": c.get("skin", "classic"),
+                        "hat": c.get("hat", "none"),
+                        "boots": c.get("boots", "classic"),
+                        "trail": c.get("trail", "classic"),
+                        "victory": c.get("victory", "classic"),
                         "meters": 0,
                         "time": 0.0,
                         "stars": 0,
@@ -855,6 +883,8 @@ async def handle_ws_client(reader, writer, headers):
                     client["boots"] = str(msg["boots"])[:24]
                 if "icon" in msg:
                     client["icon"] = str(msg["icon"])[:24]
+                if "victory" in msg:
+                    client["victory"] = str(msg["victory"])[:24]
 
                 # Nunca revivir por un paquete 'state' rezagado si el servidor ya marcó al cliente como eliminado!
                 st_alive = bool(client.get("alive", True)) and bool(msg.get("alive", True))
@@ -886,6 +916,10 @@ async def handle_ws_client(reader, writer, headers):
                     p = room["participants"][cid]
                     p["name"] = client["name"]
                     p["skin"] = client["skin"]
+                    p["hat"] = client.get("hat", "none")
+                    p["boots"] = client.get("boots", "classic")
+                    p["trail"] = client.get("trail", "classic")
+                    p["victory"] = client.get("victory", "classic")
                     p["meters"] = max(int(p.get("meters", 0) or 0), client["max_meters"])
                     p["stars"] = max(int(p.get("stars", 0) or 0), int(client.get("stars", 0) or 0))
                 await broadcast_room(code, {

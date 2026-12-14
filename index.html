@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=36" />
+  <link rel="stylesheet" href="./style.css?v=37" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -225,6 +225,27 @@
                 <span><kbd>W</kbd>/<kbd>↑</kbd>/<kbd>SPACE</kbd> <span data-i18n="ctrlJump">Saltar</span></span>
                 <span class="ctrl-dot">·</span>
                 <span><kbd>S</kbd>/<kbd>↓</kbd>/<kbd>CTRL</kbd> <span data-i18n="ctrlCrouch">Agacharse</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pantalla de Celebración de Victoria (la ven TODOS en la sala antes del podio!) -->
+        <div id="overlay-victory-stage" class="overlay hidden">
+          <div class="panel panel-standard panel-victory">
+            <div id="victory-stage-ribbon" class="panel-ribbon online-ribbon-compact">🏆 ¡VICTORIA! 🏆</div>
+            <h1 id="victory-stage-title" class="embossed-title online-title-compact">¡GANADOR!</h1>
+
+            <div class="sky-modal-box">
+              <div class="victory-canvas-wrap">
+                <canvas id="victory-stage-canvas" width="420" height="230"></canvas>
+              </div>
+              <div class="victory-meta-row">
+                <span id="victory-fx-badge" class="victory-fx-badge">🎉 Confeti Clásico</span>
+                <button id="btn-victory-skip" class="btn-pill pill-gold btn-compact victory-skip-btn" type="button">Ver posiciones ▶</button>
+              </div>
+              <div class="victory-progress-track">
+                <div id="victory-progress-fill" class="victory-progress-fill"></div>
               </div>
             </div>
           </div>
