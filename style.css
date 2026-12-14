@@ -38,6 +38,7 @@ html, body {
   flex-direction: column;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
 }
 
 /* Barra superior brillante estilo Nintendo-Arcade Diorama */
@@ -763,31 +764,6 @@ html, body {
   color: #195b9e;
 }
 
-@media (max-width: 720px) {
-  .hud-bar {
-    padding: 6px 8px;
-    gap: 6px;
-  }
-  .hud-metrics {
-    gap: 4px;
-  }
-  .metric {
-    padding: 3px 6px;
-  }
-  .metric strong {
-    font-size: 13px;
-  }
-  .stage-wrap {
-    padding: 4px;
-  }
-  .shop-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .touch-controls {
-    display: flex;
-  }
-}
-
 .ranking-feedback {
   min-height: 16px;
   font-size: 11.5px;
@@ -841,7 +817,10 @@ html, body {
   background: rgba(58, 128, 178, 0.36);
   backdrop-filter: blur(6px);
   z-index: 20;
-  padding: 20px;
+  padding: 16px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .overlay.hidden {
@@ -852,10 +831,15 @@ html, body {
   position: relative;
   width: 100%;
   max-width: 490px;
+  max-height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  margin: auto;
   background: linear-gradient(180deg, #fffef9 0%, #f7eed6 100%);
   border: 4px solid var(--wood-border);
   border-radius: 26px;
-  padding: 28px 30px;
+  padding: 24px 26px 20px;
   box-shadow:
     0 22px 48px rgba(48, 32, 16, 0.32),
     0 7px 0 #8f5c28,
@@ -1199,4 +1183,155 @@ html, body {
   font-size: 13px;
   font-weight: 900;
   color: #23943b;
+}
+
+/* =========================================================================
+   DISEÑO RESPONSIVO MÓVIL / CELULAR (Android & iPhone Portrait/Landscape)
+   ========================================================================= */
+@media (max-width: 720px), (max-height: 680px) {
+  .hud-bar {
+    padding: 5px 8px 6px;
+    gap: 5px;
+    border-bottom-width: 3px;
+  }
+  .hud-top-row {
+    gap: 5px;
+  }
+  .hud-crest {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+    border-width: 2px;
+  }
+  .hud-title {
+    font-size: 17px;
+    -webkit-text-stroke: 1.2px #5c3416;
+  }
+  .hud-sector {
+    font-size: 9.5px;
+    padding: 3px 8px;
+  }
+  .hud-metrics {
+    gap: 4px;
+  }
+  .metric {
+    padding: 2px 6px;
+    min-width: 0;
+    gap: 4px;
+    border-radius: 9px;
+  }
+  .metric-icon {
+    font-size: 12px;
+  }
+  .metric span {
+    font-size: 7.5px;
+  }
+  .metric strong {
+    font-size: 11.5px;
+  }
+  .hud-actions {
+    gap: 5px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .hud-actions .btn-pill {
+    padding: 5px 4px;
+    font-size: 10px;
+    border-radius: 10px;
+    gap: 3px;
+  }
+  .stage-wrap {
+    padding: 4px;
+  }
+  .canvas-frame {
+    border-width: 3px;
+    border-radius: 14px;
+  }
+
+  /* Modales en celular: usan toda la pantalla y permiten scroll táctil fluido! */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    padding: 12px 10px;
+    align-items: center;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+  .panel,
+  .panel-wide {
+    max-width: 440px;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding: 18px 16px 16px;
+    border-radius: 20px;
+  }
+  .panel-ribbon {
+    font-size: 10px;
+    padding: 4px 14px;
+    margin: -4px auto 8px;
+  }
+  .embossed-title {
+    font-size: 26px !important;
+    margin-bottom: 6px !important;
+  }
+  .panel p {
+    font-size: 12.5px;
+    line-height: 1.35;
+    margin-bottom: 10px;
+  }
+  .name-row {
+    padding: 6px 10px;
+    margin-bottom: 10px;
+  }
+  /* Ocultar atajos de teclado en pantallas móviles para que COMENZAR quede visible al instante */
+  .controls-grid {
+    display: none;
+  }
+  .btn-primary {
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+  .title-btn-row {
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .title-btn-row .btn-pill {
+    font-size: 10px;
+    padding: 8px 4px;
+  }
+  .shop-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .shop-grid-trails {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .touch-controls {
+    display: flex;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 10px;
+    right: 10px;
+  }
+  .touch-btn {
+    width: 54px;
+    height: 54px;
+    font-size: 18px;
+  }
+  .touch-btn.jump {
+    width: 82px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 520px) {
+  /* En celulares angostos ocultar métricas secundarias del HUD para dar más pantalla al juego */
+  .metric.falls-badge,
+  .hud-metrics .metric:last-child {
+    display: none;
+  }
 }
