@@ -19,6 +19,7 @@ export class MultiplayerClient {
     this.onPlayerEliminated = callbacks.onPlayerEliminated || (() => {});
     this.onLastSurvivor = callbacks.onLastSurvivor || (() => {});
     this.onMatchOver = callbacks.onMatchOver || (() => {});
+    this.onPlayerBumped = callbacks.onPlayerBumped || (() => {});
     this.onEvent = callbacks.onEvent || (() => {});
 
     this.ws = null;
@@ -26,6 +27,7 @@ export class MultiplayerClient {
     this.clientId = null;
     this.roomCode = null;
     this.roomMode = null;
+    this.roomContact = false;
     this.roomStatus = 'lobby'; // 'lobby' | 'playing' | 'ended'
     this.hostId = null;
     this.localReady = false;
@@ -142,6 +144,17 @@ export class MultiplayerClient {
     this.sendRaw({ type: 'set_room_mode', mode, resetLobby: Boolean(resetLobby) });
   }
 
+  setRoomContact(contact) {
+    if (!this.roomCode || !this.isHost()) return;
+    this.roomContact = Boolean(contact);
+    this.sendRaw({ type: 'set_room_contact', contact: this.roomContact });
+  }
+
+  sendPlayerBump(targetId, kind = 'side', dir = 1) {
+    if (!this.roomCode || !this.roomContact || this.roomStatus !== 'playing') return;
+    this.sendRaw({ type: 'player_bump', targetId, kind, dir });
+  }
+
   startMatch() {
     if (!this.roomCode || !this.isHost()) return;
     this.sendRaw({ type: 'start_match' });
@@ -187,6 +200,7 @@ export class MultiplayerClient {
     this.onRoomChange({
       roomCode: this.roomCode,
       roomMode: this.roomMode,
+      roomContact: this.roomContact,
       roomStatus: this.roomStatus,
       hostId: this.hostId,
       isHost: this.isHost(),
@@ -229,6 +243,7 @@ export class MultiplayerClient {
     } else if (t === 'room_joined' || t === 'room_update' || t === 'match_start' || t === 'return_lobby') {
       if (msg.code) this.roomCode = msg.code;
       if (msg.mode) this.roomMode = msg.mode;
+      if (typeof msg.contact === 'boolean') this.roomContact = msg.contact;
       if (msg.status) this.roomStatus = msg.status;
       if (msg.hostId) this.hostId = msg.hostId;
       if (msg.maxPlayers) this.maxPlayers = msg.maxPlayers;
@@ -334,6 +349,13 @@ export class MultiplayerClient {
         winnerName: msg.winnerName || null,
         isWinner: Boolean(msg.winnerId && msg.winnerId === this.clientId),
         reason: msg.reason || ''
+      });
+    } else if (t === 'player_bumped') {
+      this.onPlayerBumped({
+        fromId: msg.fromId,
+        fromName: msg.fromName || 'Amigo',
+        kind: msg.kind === 'stomp' ? 'stomp' : 'side',
+        dir: msg.dir >= 0 ? 1 : -1
       });
     } else if (t === 'room_error') {
       this.onRoomError(msg.error || 'No se pudo completar la acción en la sala.');

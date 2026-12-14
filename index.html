@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=26" />
+  <link rel="stylesheet" href="./style.css?v=29" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -496,19 +496,60 @@
                 <button id="btn-leave-room" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLeaveRoom">SALIR DE SALA</span></button>
               </div>
 
-              <!-- Carrusel de Modo de la sala (el 👑 Líder puede cambiarlo aquí!) -->
+              <!-- Carrusel de Tarjetas de Modo en la Lobby (mismo estilo visual del Menú Principal!) -->
               <div class="lobby-section">
                 <div id="lobby-mode-caption" class="lobby-section-title">🎮 MODO DE LA SALA (👑 EL LÍDER ELIGE):</div>
-                <div class="lobby-mode-carousel">
-                  <button id="btn-lobby-mode-prev" class="lobby-carousel-arrow" type="button" aria-label="Modo anterior">◀</button>
-                  <div id="lobby-mode-pills" class="lobby-mode-track">
-                    <button type="button" class="lobby-mode-pill" data-lobby-mode="free">🧗 Libre</button>
-                    <button type="button" class="lobby-mode-pill" data-lobby-mode="survival">❤️ Superv.</button>
-                    <button type="button" class="lobby-mode-pill" data-lobby-mode="hardcore">💀 Extremo</button>
-                    <button type="button" class="lobby-mode-pill" data-lobby-mode="lava">🌋 Lava</button>
-                    <button type="button" class="lobby-mode-pill" data-lobby-mode="elimination">⏳ Elim.</button>
+                <div class="mode-carousel lobby-card-carousel">
+                  <button id="btn-lobby-mode-prev" class="carousel-arrow" type="button" aria-label="Modo anterior">◀</button>
+                  <div id="lobby-mode-pills" class="mode-track lobby-card-track">
+                    <button type="button" class="mode-card" data-mode="free" data-lobby-mode="free">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">🧗</span>
+                      <strong data-i18n="modeFreeTitle">LIBRE</strong>
+                      <small data-i18n="modeFreeTag">Clásico infinito</small>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="survival" data-lobby-mode="survival">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">❤️</span>
+                      <strong data-i18n="modeSurvTitle">SUPERVIVENCIA</strong>
+                      <small data-i18n="modeSurvTag">Vida + Curas</small>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="hardcore" data-lobby-mode="hardcore">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">💀</span>
+                      <strong data-i18n="modeHardTitle">EXTREMO</strong>
+                      <small data-i18n="modeHardTag">1 solo golpe</small>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="lava" data-lobby-mode="lava">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">🌋</span>
+                      <strong data-i18n="modeLavaTitle">SUELO ES LAVA</strong>
+                      <small data-i18n="modeLavaTag">¡Sube o quémate!</small>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="elimination" data-lobby-mode="elimination">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">⏳</span>
+                      <strong data-i18n="modeElimTitle">ELIMINACIÓN</strong>
+                      <small data-i18n="modeElimTag">¡No quedes último!</small>
+                    </button>
                   </div>
-                  <button id="btn-lobby-mode-next" class="lobby-carousel-arrow" type="button" aria-label="Siguiente modo">▶</button>
+                  <button id="btn-lobby-mode-next" class="carousel-arrow" type="button" aria-label="Siguiente modo">▶</button>
+                </div>
+                <div id="lobby-mode-dots" class="mode-dots" aria-hidden="true">
+                  <button type="button" class="mode-dot" data-lobby-dot="free"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="survival"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="hardcore"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="lava"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="elimination"></button>
+                </div>
+
+                <!-- Interruptor de Contacto Elástico entre Jugadores (solo el 👑 Líder lo activa/desactiva!) -->
+                <div class="lobby-contact-row">
+                  <div class="lobby-contact-info">
+                    <strong data-i18n="lobbyContactTitle">🤝 Contacto entre jugadores</strong>
+                    <span data-i18n="lobbyContactDesc">Rebote en la cabeza y empujón suave estilo Mario</span>
+                  </div>
+                  <button id="btn-lobby-contact" class="btn-pill pill-teal btn-compact" type="button">🤝 OFF</button>
                 </div>
               </div>
 
@@ -617,6 +658,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=28"></script>
+  <script type="module" src="./src/main.js?v=29"></script>
 </body>
 </html>

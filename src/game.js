@@ -63,6 +63,7 @@ export class NightHawkGame {
     this.startGoFlash = 0;
     this.syncGoAt = null;
     this.lastStartBeepSec = 10;
+    this.playerBumpCooldowns = new Map();
     this.hadRoomOpponents = false;
     this.matchResult = null;
     this.lava = { active: false, y: 64, graceTimer: 3.2, speed: 48 };
@@ -151,6 +152,7 @@ export class NightHawkGame {
     this.startGoFlash = 0;
     this.syncGoAt = null;
     this.lastStartBeepSec = 10;
+    this.playerBumpCooldowns = new Map();
     this.matchResult = null;
     this.lava = {
       active: this.gameMode === 'lava',
@@ -1073,6 +1075,7 @@ export class NightHawkGame {
     // 3. Actualizar jugador (o cámara espectador si fuiste eliminado en sala online)
     if (!this.eliminated) {
       this.updatePlayer(step);
+      this.checkRemotePlayerContact(step);
       this.checkCores(step);
       this.checkHeals(step);
       if (this.hasCheckpoints()) {
@@ -3153,6 +3156,122 @@ export class NightHawkGame {
           this.emitHud();
         }
       }
+    }
+  }
+
+  /**
+   * Contacto elástico entre jugadores (cuando el 👑 Líder activa 🤝 CONTACTO: ON en la Lobby):
+   * - Rebote en la cabeza (Head-Bounce): caer sobre un amigo te impulsa hacia arriba y lo aplasta cómicamente sin daño.
+   * - Empujón lateral suave ("Boing"): chocar de lado da un rebote divertido con 0.55s de cooldown anti-lag.
+   * - Gracia inicial de 1.5s en la salida (0m) para que hasta 8 jugadores despeguen limpio.
+   */
+  checkRemotePlayerContact(dt) {
+    if (this.playerBumpCooldowns.size > 0) {
+      for (const [id, rem] of Array.from(this.playerBumpCooldowns.entries())) {
+        if (rem - dt <= 0) this.playerBumpCooldowns.delete(id);
+        else this.playerBumpCooldowns.set(id, rem - dt);
+      }
+    }
+
+    if (!this.isInMultiplayerRoom() || !this.multiplayer.roomContact) return;
+    if (this.eliminated || this.flyMode || this.startCountdown > 0 || this.runTime < 1.5) return;
+
+    const p = this.player;
+    const pCx = p.x + p.w / 2;
+
+    for (const rp of this.multiplayer.remotePlayers.values()) {
+      if (rp.alive !== true) continue;
+      if (this.playerBumpCooldowns.has(rp.id)) continue;
+
+      const hit =
+        p.x + 3 < rp.x + rp.w - 3 &&
+        p.x + p.w - 3 > rp.x + 3 &&
+        p.y + 3 < rp.y + rp.h - 2 &&
+        p.y + p.h > rp.y + 2;
+      if (!hit) continue;
+
+      this.playerBumpCooldowns.set(rp.id, 0.55);
+      const prevBottom = p.y + p.h - p.vy * 0.025;
+
+      // 1. Rebote en la cabeza (Head-Bounce estilo Mario!)
+      if (p.vy > 40 && prevBottom <= rp.y + rp.h * 0.48) {
+        p.y = rp.y - p.h;
+        p.vy = -650;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.springBoost = true;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.82;
+        p.scaleY = 1.24;
+        this.sfx.bumper();
+        this.spawnParticles(pCx, rp.y, 12, {
+          color: PALETTE.goldBright,
+          speedMin: 60,
+          speedMax: 180,
+          gravity: 160
+        });
+        this.spawnPopup(pCx, p.y - 12, '👟 ¡BOING!', '#F5B82E');
+        this.multiplayer.sendPlayerBump(rp.id, 'stomp', 0);
+        return;
+      }
+
+      // 2. Empujón elástico lateral suave ("Boing!")
+      const rpCx = rp.x + rp.w / 2;
+      const pushDir = pCx < rpCx ? -1 : 1;
+      p.vx = pushDir * 285;
+      p.vy = Math.min(p.vy, -195);
+      p.grounded = false;
+      p.onPlatform = null;
+      p.scaleX = 1.24;
+      p.scaleY = 0.80;
+      this.sfx.bumper();
+      this.spawnParticles((pCx + rpCx) / 2, p.y + p.h * 0.5, 10, {
+        color: '#6EEBFF',
+        speedMin: 50,
+        speedMax: 170,
+        gravity: 150
+      });
+      this.spawnPopup(pCx, p.y - 12, '🤝 ¡BOING!', '#38B6FF');
+      this.multiplayer.sendPlayerBump(rp.id, 'side', -pushDir);
+      return;
+    }
+  }
+
+  applyIncomingPlayerBump({ fromId, fromName, kind, dir }) {
+    if (this.eliminated || this.state !== 'playing' || this.flyMode) return;
+    if (this.playerBumpCooldowns.has(fromId)) return;
+    this.playerBumpCooldowns.set(fromId, 0.55);
+
+    const p = this.player;
+    const pCx = p.x + p.w / 2;
+    if (kind === 'stomp') {
+      // Aplastoncito cómico sin quitar vida cuando un amigo rebota en tu cabeza!
+      p.scaleX = 1.36;
+      p.scaleY = 0.68;
+      this.sfx.crouch();
+      this.spawnParticles(pCx, p.y, 8, {
+        color: PALETTE.cream,
+        speedMin: 40,
+        speedMax: 130,
+        gravity: 140
+      });
+      this.spawnPopup(pCx, p.y - 14, `👟 ${fromName}!`, '#F5B82E');
+    } else {
+      const pushDir = dir >= 0 ? 1 : -1;
+      p.vx = pushDir * 275;
+      p.vy = Math.min(p.vy, -185);
+      p.grounded = false;
+      p.onPlatform = null;
+      p.scaleX = 1.24;
+      p.scaleY = 0.80;
+      this.sfx.bumper();
+      this.spawnParticles(pCx, p.y + p.h * 0.5, 10, {
+        color: '#6EEBFF',
+        speedMin: 50,
+        speedMax: 170,
+        gravity: 150
+      });
+      this.spawnPopup(pCx, p.y - 14, `🤝 ${fromName}!`, '#38B6FF');
     }
   }
 

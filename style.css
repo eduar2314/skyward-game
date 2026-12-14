@@ -1892,68 +1892,79 @@ input {
   text-align: left;
 }
 
-.lobby-mode-carousel {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-}
-
-.lobby-carousel-arrow {
+.lobby-card-carousel .carousel-arrow {
   width: 28px;
-  height: 30px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, #fffdf6 0%, #efe0bc 100%);
-  border: 2px solid #c9a366;
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 900;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 0 rgba(122, 85, 44, 0.28);
+  height: 40px;
 }
 
-.lobby-carousel-arrow:disabled {
-  opacity: 0.4;
+.lobby-card-carousel .carousel-arrow:disabled {
+  opacity: 0.42;
   cursor: default;
 }
 
-.lobby-mode-track {
-  flex: 1;
+.lobby-card-track {
+  padding: 9px 4px 5px;
+}
+
+.lobby-card-track .mode-card {
+  flex: 0 0 calc((100% - 16px) / 3);
+  min-width: 102px;
+  padding: 9px 6px 8px;
+}
+
+.lobby-card-track .mode-card .mode-icon {
+  font-size: 21px;
+}
+
+.lobby-card-track .mode-card strong {
+  font-size: 10.8px;
+}
+
+.lobby-card-track .mode-card small {
+  font-size: 9px;
+}
+
+.lobby-card-track .mode-card:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.lobby-card-track .mode-card.active:disabled {
+  opacity: 1;
+}
+
+.lobby-contact-row {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
-  padding: 2px 2px 4px;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-x;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 1.5px dashed #bfdcf5;
+  text-align: left;
 }
 
-.lobby-mode-track::-webkit-scrollbar {
-  display: none;
+.lobby-contact-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
-.lobby-mode-pill {
-  flex: 0 0 auto;
-  scroll-snap-align: center;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 2px solid #c5d9ed;
-  background: #ffffff;
-  color: var(--ink);
-  font-family: inherit;
+.lobby-contact-info strong {
   font-size: 11.5px;
-  font-weight: 800;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: transform 0.08s ease, background 0.14s ease;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.lobby-contact-info span {
+  font-size: 10px;
+  font-weight: 700;
+  color: #4f6f8f;
+}
+
+#btn-lobby-contact:disabled {
+  opacity: 0.78;
+  cursor: default;
 }
 
 /* Modal de Confirmación del Líder encima de cualquier otro modal */

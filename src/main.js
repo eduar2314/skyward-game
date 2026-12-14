@@ -87,6 +87,8 @@ const I18N = {
     goMaxHeight: '📏 ALTURA MÁX',
     btnPlayAgain: 'JUGAR DE NUEVO',
     specTag: '👻 ESPECTANDO',
+    lobbyContactTitle: '🤝 Contacto entre jugadores',
+    lobbyContactDesc: 'Rebote en la cabeza y empujón suave estilo Mario',
     btnBack: 'VOLVER AL JUEGO',
     titleRibbon: '✦ DEL NÚCLEO DE LA TIERRA AL ESPACIO ✦',
     titleDesc: 'Empieza en el <strong>Núcleo de la Tierra (0m)</strong> y sube por Cavernas, Pradera, Ciudad, Órbita, Constelaciones y el Espacio Profundo. ¡Domina trampas, cañones y compite en vivo con amigos!',
@@ -219,6 +221,8 @@ const I18N = {
     goMaxHeight: '📏 MAX HEIGHT',
     btnPlayAgain: 'PLAY AGAIN',
     specTag: '👻 SPECTATING',
+    lobbyContactTitle: '🤝 Player Contact',
+    lobbyContactDesc: 'Head-bounce & elastic side boing (zero damage)',
     btnBack: 'BACK TO GAME',
     titleRibbon: '✦ FROM EARTH’S CORE TO DEEP SPACE ✦',
     titleDesc: 'Start at <strong>Earth’s Core (0m)</strong> and climb through Caverns, Meadow, City, Orbit, Constellations, and Deep Space. Master traps, cannons, and race live with friends!',
@@ -361,8 +365,10 @@ const onlineRoomPlayers = document.getElementById('online-room-players');
 const onlineFeedback = document.getElementById('online-feedback');
 const lobbyModeCaption = document.getElementById('lobby-mode-caption');
 const lobbyModePills = document.getElementById('lobby-mode-pills');
+const lobbyModeDots = document.getElementById('lobby-mode-dots');
 const btnLobbyModePrev = document.getElementById('btn-lobby-mode-prev');
 const btnLobbyModeNext = document.getElementById('btn-lobby-mode-next');
+const btnLobbyContact = document.getElementById('btn-lobby-contact');
 const lobbyMembersCaption = document.getElementById('lobby-members-caption');
 const overlayConfirm = document.getElementById('overlay-confirm');
 const confirmTitle = document.getElementById('confirm-title');
@@ -784,7 +790,7 @@ const multiplayer = new MultiplayerClient({
     }
     updateOnlineButton();
   },
-  onRoomChange: ({ roomCode, roomMode, roomStatus, isHost, localReady, maxPlayers, players }) => {
+  onRoomChange: ({ roomCode, roomMode, roomContact, roomStatus, isHost, localReady, maxPlayers, players }) => {
     const enteredNewRoom = Boolean(roomCode) && roomCode !== lastConnectedRoomCode;
     lastConnectedRoomCode = roomCode || null;
 
@@ -826,6 +832,20 @@ const multiplayer = new MultiplayerClient({
         if (activePill) {
           activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
         }
+      }
+      if (lobbyModeDots) {
+        lobbyModeDots.querySelectorAll('[data-lobby-dot]').forEach((dot) => {
+          dot.classList.toggle('active', dot.dataset.lobbyDot === activeMode);
+        });
+      }
+      if (btnLobbyContact) {
+        const isOn = Boolean(roomContact);
+        btnLobbyContact.disabled = !isHost || roomStatus === 'playing';
+        btnLobbyContact.classList.toggle('pill-green', isOn);
+        btnLobbyContact.classList.toggle('pill-teal', !isOn);
+        btnLobbyContact.textContent = isOn
+          ? (currentLang === 'en' ? '🤝 ON' : '🤝 ACTIVADO')
+          : (currentLang === 'en' ? '🤝 OFF' : '🤝 APAGADO');
       }
 
       // Sincronizar el modo local con el modo elegido por el líder de la sala
@@ -1043,6 +1063,11 @@ const multiplayer = new MultiplayerClient({
   onMatchOver: (payload) => {
     if (typeof game !== 'undefined' && game) {
       game.handleServerMatchOver(payload);
+    }
+  },
+  onPlayerBumped: (payload) => {
+    if (typeof game !== 'undefined' && game) {
+      game.applyIncomingPlayerBump(payload);
     }
   },
   onRoomError: (errMsg) => {
@@ -1496,11 +1521,11 @@ function requestModeChange(newMode) {
   }
 
   const isPlaying = multiplayer.roomStatus === 'playing';
-  const hasOthers = multiplayer.remotePlayers.size > 0;
   const label = getModeDisplayName(newMode);
 
-  // Si hay partida en curso o hay otros miembros en la sala, pedir confirmación y regresar a TODOS a la Lobby pidiendo LISTO!
-  if (isPlaying || hasOthers) {
+  // Preguntar confirmación SOLO si ya estamos dentro de una partida iniciada!
+  // En la Lobby el líder cambia el modo directo (el servidor reinicia el ✅ LISTO de los invitados).
+  if (isPlaying) {
     openConfirmModal({
       title: currentLang === 'en' ? 'CHANGE ROOM MODE?' : '¿CAMBIAR MODO DE SALA?',
       message: currentLang === 'en'
@@ -2215,6 +2240,21 @@ if (btnLobbyModeNext) {
     const idx = MODE_ORDER.indexOf(cur);
     const next = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
     requestModeChange(next);
+  });
+}
+if (lobbyModeDots) {
+  lobbyModeDots.addEventListener('click', (e) => {
+    if (!multiplayer.isHost()) return;
+    const dot = e.target.closest('[data-lobby-dot]');
+    if (!dot) return;
+    requestModeChange(dot.dataset.lobbyDot);
+  });
+}
+if (btnLobbyContact) {
+  btnLobbyContact.addEventListener('click', () => {
+    btnLobbyContact.blur();
+    if (!multiplayer.isHost() || multiplayer.roomStatus === 'playing') return;
+    multiplayer.setRoomContact(!multiplayer.roomContact);
   });
 }
 if (btnLobbyReady) {

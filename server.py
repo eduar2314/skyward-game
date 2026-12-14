@@ -224,6 +224,7 @@ def build_room_snapshot(code):
         "code": code,
         "hostId": room.get("host_id"),
         "mode": room.get("mode", "free"),
+        "contact": bool(room.get("contact", False)),
         "status": room.get("status", "lobby"),
         "paused": bool(room.get("paused", False)),
         "pausedBy": room.get("paused_by", ""),
@@ -397,6 +398,7 @@ async def handle_ws_client(reader, writer, headers):
                         "clients": {},
                         "created": time.time(),
                         "mode": req_mode,
+                        "contact": req_mode in ("lava", "elimination"),
                         "host_id": cid,
                         "status": "lobby",
                         "paused": False,
@@ -462,6 +464,32 @@ async def handle_ws_client(reader, writer, headers):
                 snap = build_room_snapshot(code)
                 if snap:
                     await broadcast_room(code, {"type": "room_update", **snap}, flush=True)
+
+            elif mtype == "set_room_contact":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room or room.get("host_id") != cid:
+                    continue
+                room["contact"] = bool(msg.get("contact", False))
+                snap = build_room_snapshot(code)
+                if snap:
+                    await broadcast_room(code, {"type": "room_update", **snap}, flush=True)
+
+            elif mtype == "player_bump":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room or room.get("status") != "playing" or not room.get("contact"):
+                    continue
+                target_id = str(msg.get("targetId", ""))
+                target = room["clients"].get(target_id)
+                if target and target.get("alive", True) and target_id != cid:
+                    await send_ws_json(target, {
+                        "type": "player_bumped",
+                        "fromId": cid,
+                        "fromName": client["name"],
+                        "kind": "stomp" if msg.get("kind") == "stomp" else "side",
+                        "dir": 1 if float(msg.get("dir", 1)) >= 0 else -1,
+                    })
 
             elif mtype == "set_room_mode":
                 code = client.get("room")
