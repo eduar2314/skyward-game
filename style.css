@@ -1892,24 +1892,91 @@ input {
   text-align: left;
 }
 
-.lobby-mode-pills {
+.lobby-mode-carousel {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.lobby-carousel-arrow {
+  width: 28px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fffdf6 0%, #efe0bc 100%);
+  border: 2px solid #c9a366;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  box-shadow: 0 2px 0 rgba(122, 85, 44, 0.28);
+}
+
+.lobby-carousel-arrow:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lobby-mode-track {
+  flex: 1;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+.lobby-mode-track::-webkit-scrollbar {
+  display: none;
 }
 
 .lobby-mode-pill {
-  padding: 4px 10px;
+  flex: 0 0 auto;
+  scroll-snap-align: center;
+  padding: 5px 12px;
   border-radius: 999px;
   border: 2px solid #c5d9ed;
   background: #ffffff;
   color: var(--ink);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.08s ease, background 0.14s ease;
+}
+
+/* Modal de Confirmación del Líder encima de cualquier otro modal */
+.overlay-confirm {
+  z-index: 95 !important;
+  background: rgba(24, 16, 36, 0.62);
+}
+
+.confirm-panel {
+  max-width: 420px !important;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.confirm-actions .btn-pill {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 12.5px;
 }
 
 .lobby-mode-pill.active {

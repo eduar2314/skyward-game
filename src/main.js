@@ -361,7 +361,15 @@ const onlineRoomPlayers = document.getElementById('online-room-players');
 const onlineFeedback = document.getElementById('online-feedback');
 const lobbyModeCaption = document.getElementById('lobby-mode-caption');
 const lobbyModePills = document.getElementById('lobby-mode-pills');
+const btnLobbyModePrev = document.getElementById('btn-lobby-mode-prev');
+const btnLobbyModeNext = document.getElementById('btn-lobby-mode-next');
 const lobbyMembersCaption = document.getElementById('lobby-members-caption');
+const overlayConfirm = document.getElementById('overlay-confirm');
+const confirmTitle = document.getElementById('confirm-title');
+const confirmMessage = document.getElementById('confirm-message');
+const btnConfirmYes = document.getElementById('btn-confirm-yes');
+const btnConfirmNo = document.getElementById('btn-confirm-no');
+let pendingConfirmAction = null;
 const btnLobbyStart = document.getElementById('btn-lobby-start');
 const btnLobbyReady = document.getElementById('btn-lobby-ready');
 const btnLobbyReturn = document.getElementById('btn-lobby-return');
@@ -798,18 +806,26 @@ const multiplayer = new MultiplayerClient({
           : `👥 MIEMBROS EN LA LOBBY (${totalMembers}/${maxPlayers || 8}):`;
       }
 
-      // Selector de modo dentro de la Lobby (solo el 👑 Líder puede cambiarlo!)
+      // Carrusel de modo dentro de la Lobby (solo el 👑 Líder puede cambiarlo — incluso en pausa/partida pide confirmación!)
       const activeMode = roomMode || (typeof game !== 'undefined' && game ? game.gameMode : 'free');
       if (lobbyModeCaption) {
         lobbyModeCaption.textContent = isHost
           ? (currentLang === 'en' ? '🎮 ROOM MODE (👑 YOU ARE THE LEADER — PICK MODE):' : '🎮 MODO DE LA SALA (👑 ERES EL LÍDER — ELIGE EL MODO):')
           : (currentLang === 'en' ? '🎮 ROOM MODE (👑 CHOSEN BY LEADER):' : '🎮 MODO DE LA SALA (👑 ELEGIDO POR EL LÍDER):');
       }
+      if (btnLobbyModePrev) btnLobbyModePrev.disabled = !isHost;
+      if (btnLobbyModeNext) btnLobbyModeNext.disabled = !isHost;
       if (lobbyModePills) {
+        let activePill = null;
         lobbyModePills.querySelectorAll('[data-lobby-mode]').forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.lobbyMode === activeMode);
-          btn.disabled = !isHost || roomStatus === 'playing';
+          const isAct = btn.dataset.lobbyMode === activeMode;
+          btn.classList.toggle('active', isAct);
+          btn.disabled = !isHost;
+          if (isAct) activePill = btn;
         });
+        if (activePill) {
+          activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
       }
 
       // Sincronizar el modo local con el modo elegido por el líder de la sala
@@ -948,13 +964,26 @@ const multiplayer = new MultiplayerClient({
     if (overlayGameover) overlayGameover.classList.add('hidden');
     game.startSynchronizedMatch(mode, countdown || 3);
   },
-  onReturnLobby: () => {
+  onReturnLobby: ({ reason, mode } = {}) => {
     roomPausedBy = '';
+    closeConfirmModal();
+    if (mode && MODE_ORDER.includes(mode)) {
+      game.setGameMode(mode);
+    }
     game.commitCurrentScore();
     game.state = 'title';
     handleStateChange('title');
     openModal('online');
-    setOnlineFeedback(currentLang === 'en' ? '👑 Leader returned everyone to the Lobby!' : '👑 ¡El líder regresó a todos a la Lobby!');
+    const modeLabel = getModeDisplayName(mode || game.gameMode);
+    if (reason === 'mode_changed') {
+      setOnlineFeedback(currentLang === 'en'
+        ? `👑 Leader switched mode to ${modeLabel}! Everyone must tap READY again.`
+        : `👑 ¡El líder cambió el modo a ${modeLabel}! Todos deben dar ✅ LISTO de nuevo.`);
+    } else {
+      setOnlineFeedback(currentLang === 'en'
+        ? '👑 Leader returned everyone to the Lobby! Tap READY for the next round.'
+        : '👑 ¡El líder regresó a todos a la Lobby! Pulsen ✅ LISTO para la siguiente ronda.');
+    }
   },
   onRoomPause: ({ paused, by }) => {
     if (paused) {
@@ -1402,6 +1431,73 @@ function renderGameOverOverlay() {
   }
 }
 
+function getModeDisplayName(mode) {
+  const namesEs = { free: '🧗 Escalada Libre', survival: '❤️ Supervivencia', hardcore: '💀 Extremo', lava: '🌋 El Suelo es Lava', elimination: '⏳ Eliminación' };
+  const namesEn = { free: '🧗 Free Climb', survival: '❤️ Survival', hardcore: '💀 Hardcore', lava: '🌋 Floor is Lava', elimination: '⏳ Elimination' };
+  return (currentLang === 'en' ? namesEn : namesEs)[mode] || '🧗 Escalada Libre';
+}
+
+function openConfirmModal({ title, message, confirmText, onConfirm }) {
+  if (!overlayConfirm) {
+    if (typeof onConfirm === 'function') onConfirm();
+    return;
+  }
+  pendingConfirmAction = onConfirm || null;
+  if (confirmTitle) confirmTitle.textContent = title || (currentLang === 'en' ? 'CONFIRM ACTION' : 'CONFIRMAR');
+  if (confirmMessage) confirmMessage.textContent = message || '';
+  if (btnConfirmYes) btnConfirmYes.textContent = confirmText || (currentLang === 'en' ? '✓ YES, CONFIRM' : '✓ SÍ, CONFIRMAR');
+  if (btnConfirmNo) btnConfirmNo.textContent = currentLang === 'en' ? '✕ CANCEL' : '✕ CANCELAR';
+  overlayConfirm.classList.remove('hidden');
+}
+
+function closeConfirmModal() {
+  pendingConfirmAction = null;
+  if (overlayConfirm) overlayConfirm.classList.add('hidden');
+}
+
+function requestModeChange(newMode) {
+  if (!MODE_ORDER.includes(newMode)) return;
+
+  // Fuera de sala: cambiar modo local al instante!
+  if (!multiplayer.roomCode) {
+    game.setGameMode(newMode);
+    updateModeSelectorUi(true);
+    return;
+  }
+
+  // En sala online: SOLO el 👑 Líder puede cambiar el modo de la sala!
+  if (!multiplayer.isHost()) {
+    const msg = currentLang === 'en'
+      ? '👑 Only the Room Leader can change the mode (or leave the room for solo).'
+      : '👑 Solo el líder de la sala puede cambiar el modo (o sal de la sala para jugar solo).';
+    setOnlineFeedback(msg, true);
+    if (modeDescEl) modeDescEl.textContent = msg;
+    return;
+  }
+
+  const isPlaying = multiplayer.roomStatus === 'playing';
+  const hasOthers = multiplayer.remotePlayers.size > 0;
+  const label = getModeDisplayName(newMode);
+
+  // Si hay partida en curso o hay otros miembros en la sala, pedir confirmación y regresar a TODOS a la Lobby pidiendo LISTO!
+  if (isPlaying || hasOthers) {
+    openConfirmModal({
+      title: currentLang === 'en' ? 'CHANGE ROOM MODE?' : '¿CAMBIAR MODO DE SALA?',
+      message: currentLang === 'en'
+        ? `Switch everyone in room ${multiplayer.roomCode} to ${label}? This ends the current match, returns all players to the Lobby, and asks everyone to tap READY again.`
+        : `¿Cambiar la sala ${multiplayer.roomCode} a ${label}? Todos saldrán de la partida actual, volverán a la Lobby y deberán pulsar ✅ LISTO de nuevo.`,
+      confirmText: currentLang === 'en' ? '✓ YES, SWITCH FOR ALL' : '✓ SÍ, CAMBIAR PARA TODOS',
+      onConfirm: () => {
+        multiplayer.setRoomMode(newMode, true);
+      }
+    });
+  } else {
+    multiplayer.setRoomMode(newMode, false);
+    game.setGameMode(newMode);
+    updateModeSelectorUi(true);
+  }
+}
+
 function requestPauseToggle() {
   if (game.state !== 'playing' && game.state !== 'paused') return;
   const wantPause = game.state === 'playing';
@@ -1423,7 +1519,35 @@ function requestPauseToggle() {
   }
 }
 
-function goToMainMenu() {
+function goToMainMenu(force = false) {
+  if (!force && multiplayer.roomCode && multiplayer.roomStatus === 'playing') {
+    if (multiplayer.isHost()) {
+      openConfirmModal({
+        title: currentLang === 'en' ? 'RETURN ALL TO LOBBY?' : '¿REGRESAR A TODOS A LA LOBBY?',
+        message: currentLang === 'en'
+          ? 'As Room Leader, going back to change modes will end this match for everyone and require all players to tap READY again.'
+          : 'Como 👑 Líder, volver para cambiar de modo sacará a todos de esta partida, los llevará a la Lobby y les pedirá ✅ LISTO de nuevo.',
+        confirmText: currentLang === 'en' ? '✓ YES, RETURN ALL TO LOBBY' : '✓ SÍ, VOLVER TODOS A LA LOBBY',
+        onConfirm: () => {
+          multiplayer.returnToLobby();
+        }
+      });
+    } else {
+      openConfirmModal({
+        title: currentLang === 'en' ? 'LEAVE ROOM?' : '¿SALIR DE LA SALA?',
+        message: currentLang === 'en'
+          ? 'Going to the main menu will leave this online room.'
+          : 'Para ir al Menú Principal saldrás de esta sala multijugador.',
+        confirmText: currentLang === 'en' ? '🚪 LEAVE ROOM' : '🚪 SALIR DE LA SALA',
+        onConfirm: () => {
+          multiplayer.leaveRoom();
+          goToMainMenu(true);
+        }
+      });
+    }
+    return;
+  }
+
   if (activeModal) closeModal();
   game.commitCurrentScore();
   game.state = 'title';
@@ -1703,32 +1827,40 @@ if (modeSelector) {
   modeSelector.addEventListener('click', (e) => {
     const card = e.target.closest('[data-mode]');
     if (!card) return;
-    game.setGameMode(card.dataset.mode);
-    updateModeSelectorUi(true);
+    requestModeChange(card.dataset.mode);
   });
 }
 if (btnModePrev) {
   btnModePrev.addEventListener('click', () => {
     const idx = MODE_ORDER.indexOf(game.gameMode);
     const prev = MODE_ORDER[(idx - 1 + MODE_ORDER.length) % MODE_ORDER.length];
-    game.setGameMode(prev);
-    updateModeSelectorUi(true);
+    requestModeChange(prev);
   });
 }
 if (btnModeNext) {
   btnModeNext.addEventListener('click', () => {
     const idx = MODE_ORDER.indexOf(game.gameMode);
     const next = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
-    game.setGameMode(next);
-    updateModeSelectorUi(true);
+    requestModeChange(next);
   });
 }
 if (modeDotsEl) {
   modeDotsEl.addEventListener('click', (e) => {
     const dot = e.target.closest('[data-dot]');
     if (!dot) return;
-    game.setGameMode(dot.dataset.dot);
-    updateModeSelectorUi(true);
+    requestModeChange(dot.dataset.dot);
+  });
+}
+if (btnConfirmYes) {
+  btnConfirmYes.addEventListener('click', () => {
+    const fn = pendingConfirmAction;
+    closeConfirmModal();
+    if (typeof fn === 'function') fn();
+  });
+}
+if (btnConfirmNo) {
+  btnConfirmNo.addEventListener('click', () => {
+    closeConfirmModal();
   });
 }
 if (btnGameoverRetry) {
@@ -1780,6 +1912,23 @@ if (btnGotoCheckpoint) {
 if (btnChangeModePause) {
   btnChangeModePause.addEventListener('click', () => {
     btnChangeModePause.blur();
+    if (multiplayer.roomCode && multiplayer.roomStatus === 'playing') {
+      if (multiplayer.isHost()) {
+        openConfirmModal({
+          title: currentLang === 'en' ? 'CHANGE MODE FOR EVERYONE?' : '¿CAMBIAR MODO PARA TODOS?',
+          message: currentLang === 'en'
+            ? 'Returning to the Lobby to change modes will pull all players out of this match and require everyone to tap READY again.'
+            : 'Al cambiar el modo de juego como líder, todos saldrán de esta partida, volverán a la Lobby y deberán pulsar ✅ LISTO de nuevo.',
+          confirmText: currentLang === 'en' ? '✓ YES, RETURN ALL TO LOBBY' : '✓ SÍ, VOLVER TODOS A LA LOBBY',
+          onConfirm: () => {
+            multiplayer.returnToLobby();
+          }
+        });
+      } else {
+        openModal('online');
+      }
+      return;
+    }
     goToMainMenu();
   });
 }
@@ -2022,15 +2171,30 @@ onlineRoomPlayers.addEventListener('click', (e) => {
   }
 });
 
-// Controles de la Lobby de Sala (Modo del Líder, Listo, Iniciar para todos, Volver a Lobby)
+// Controles de la Lobby de Sala (Carrusel de Modo del Líder, Listo, Iniciar para todos, Volver a Lobby)
 if (lobbyModePills) {
   lobbyModePills.addEventListener('click', (e) => {
     const pill = e.target.closest('[data-lobby-mode]');
     if (!pill || !multiplayer.isHost()) return;
-    const chosen = pill.dataset.lobbyMode;
-    multiplayer.setRoomMode(chosen);
-    game.setGameMode(chosen);
-    updateModeSelectorUi();
+    requestModeChange(pill.dataset.lobbyMode);
+  });
+}
+if (btnLobbyModePrev) {
+  btnLobbyModePrev.addEventListener('click', () => {
+    if (!multiplayer.isHost()) return;
+    const cur = multiplayer.roomMode || game.gameMode;
+    const idx = MODE_ORDER.indexOf(cur);
+    const prev = MODE_ORDER[(idx - 1 + MODE_ORDER.length) % MODE_ORDER.length];
+    requestModeChange(prev);
+  });
+}
+if (btnLobbyModeNext) {
+  btnLobbyModeNext.addEventListener('click', () => {
+    if (!multiplayer.isHost()) return;
+    const cur = multiplayer.roomMode || game.gameMode;
+    const idx = MODE_ORDER.indexOf(cur);
+    const next = MODE_ORDER[(idx + 1) % MODE_ORDER.length];
+    requestModeChange(next);
   });
 }
 if (btnLobbyReady) {

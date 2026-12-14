@@ -130,9 +130,9 @@ export class MultiplayerClient {
     this.sendRaw({ type: 'set_ready', ready: this.localReady });
   }
 
-  setRoomMode(mode) {
+  setRoomMode(mode, resetLobby = false) {
     if (!this.roomCode || !this.isHost()) return;
-    this.sendRaw({ type: 'set_room_mode', mode });
+    this.sendRaw({ type: 'set_room_mode', mode, resetLobby: Boolean(resetLobby) });
   }
 
   startMatch() {
@@ -232,7 +232,8 @@ export class MultiplayerClient {
         this.roomStatus = 'lobby';
         this.onReturnLobby({
           code: this.roomCode,
-          mode: this.roomMode || 'free'
+          mode: this.roomMode || 'free',
+          reason: msg.reason || 'return'
         });
       }
     } else if (t === 'room_pause') {

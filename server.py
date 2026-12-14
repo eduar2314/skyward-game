@@ -370,10 +370,21 @@ async def handle_ws_client(reader, writer, headers):
                     continue
                 new_mode = str(msg.get("mode", "free")).lower()
                 if new_mode in VALID_MODES:
+                    was_playing = (room.get("status") == "playing") or bool(msg.get("resetLobby", False))
                     room["mode"] = new_mode
+                    # Al cambiar el modo, TODOS los invitados deben confirmar ✅ LISTO de nuevo!
+                    for c in room["clients"].values():
+                        c["ready"] = (c["id"] == room.get("host_id"))
+                        if was_playing:
+                            c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
+                    if was_playing:
+                        room["status"] = "lobby"
+                        room["paused"] = False
+                        room["paused_by"] = ""
                     snap = build_room_snapshot(code)
                     if snap:
-                        await broadcast_room(code, {"type": "room_update", **snap})
+                        evt_type = "return_lobby" if was_playing else "room_update"
+                        await broadcast_room(code, {"type": evt_type, "reason": "mode_changed", **snap})
 
             elif mtype == "start_match":
                 code = client.get("room")
