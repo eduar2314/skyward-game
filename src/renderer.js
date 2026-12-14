@@ -5697,7 +5697,8 @@ export class NightHawkRenderer {
     // Resolver qué diseño de espalda dibujar (Mochila de Tienda tiene prioridad si != 'none')
     let mode = backpackId && backpackId !== 'none' ? backpackId : null;
     if (!mode) {
-      if (st === 'astronaut' || st === 'galactic' || st === 'robot' || st === 'cosmic' || st === 'cyber_hunter') mode = 'skin_jetpack';
+      if (st === 'astronaut' || st === 'robot' || st === 'cyber_hunter') mode = 'skin_jetpack';
+      else if (st === 'galactic') mode = 'galaxy_portal';
       else if (st === 'angel' || st === 'phoenix' || st === 'emperor') mode = 'skin_wings';
       else if (st === 'volcano' || st === 'dragon') mode = 'skin_magma';
       else if (st === 'santa' || st === 'reindeer' || st === 'snowman' || st === 'xmas_elf' || st === 'gingerbread') mode = 'xmas_sack';
@@ -5705,7 +5706,7 @@ export class NightHawkRenderer {
       else if (st === 'pumpkin_king') mode = 'pumpkin_pack';
       else if (st === 'ghost_phantom') mode = 'ghost_cloak';
       else if (st === 'forest_hero') mode = 'hero_shield';
-      else if (st === 'knight' || st === 'samurai' || st === 'pharaoh' || st === 'pirate' || st === 'ninja' || st === 'magic_student' || st === 'saber_knight') mode = 'skin_cape';
+      else if (st === 'cosmic' || st === 'knight' || st === 'samurai' || st === 'pharaoh' || st === 'pirate' || st === 'ninja' || st === 'magic_student' || st === 'saber_knight') mode = 'skin_cape';
       else mode = 'explorer_pack';
     }
 
@@ -6324,17 +6325,43 @@ export class NightHawkRenderer {
         ctx.beginPath(); ctx.arc(0, torsoY + 8, 3.6, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath(); ctx.arc(0, torsoY + 8, 1.6, 0, Math.PI * 2); ctx.fill();
-      } else if (mode === 'galaxy_hoodie' || mode === 'cosmic' || mode === 'galactic') {
-        // Estrellas brillantes + nebulosa viva en el pecho 🌌
+      } else if (mode === 'galaxy_hoodie' || mode === 'cosmic') {
+        // VIAJERO CÓSMICO / SUDADERA GALAXIA: Nebulosa violeta-rosa + estrellas + cinturón lunar dorado! 🌌
         ctx.fillStyle = '#FF5CE0';
         ctx.globalAlpha = 0.55;
-        ctx.beginPath(); ctx.ellipse(0, midY, 8.5, 4.5, -0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, midY - 1, 8.5, 4.2, -0.35, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#FFF8BE';
-        for (const [sx, sy] of [[-5, 5], [4, 6], [0, 10], [-6, 12], [6, 12]]) {
+        for (const [sx, sy] of [[-5, 4.5], [4.5, 5.5], [0, 8.5], [-6, 11], [6, 10.5]]) {
           const r = 0.9 + Math.sin(time * 6 + sx) * 0.45;
           ctx.beginPath(); ctx.arc(sx, torsoY + sy, Math.max(0.5, r), 0, Math.PI * 2); ctx.fill();
         }
+        if (mode === 'cosmic') {
+          const beltY = torsoY + torsoH - 5.2;
+          ctx.fillStyle = '#24185E';
+          ctx.fillRect(-torsoW / 2 + 1.2, beltY, torsoW - 2.4, 3.4);
+          ctx.fillStyle = '#FFE87A';
+          ctx.beginPath(); ctx.arc(0, beltY + 1.7, 2.5, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (mode === 'galactic') {
+        // GUARDIÁN GALÁCTICO (MÍTICO): Armadura estelar con placas neón cian y núcleo supernova romboidal! 🌠
+        ctx.fillStyle = '#2C226B';
+        ctx.fillRect(-torsoW / 2 + 2, torsoY + 2, torsoW - 4, 6.5);
+        ctx.strokeStyle = '#4DFFE0';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-torsoW / 2 + 2.5, torsoY + 3.5); ctx.lineTo(-4, torsoY + 8.5);
+        ctx.moveTo(torsoW / 2 - 2.5, torsoY + 3.5); ctx.lineTo(4, torsoY + 8.5);
+        ctx.stroke();
+        // Núcleo Supernova diamante pulsante
+        const pulse = 1 + Math.sin(time * 8) * 0.16;
+        ctx.fillStyle = '#FF6CE0';
+        ctx.beginPath();
+        ctx.moveTo(0, torsoY + 8.5 - 4.8 * pulse); ctx.lineTo(4.2 * pulse, torsoY + 8.5);
+        ctx.lineTo(0, torsoY + 8.5 + 4.8 * pulse); ctx.lineTo(-4.2 * pulse, torsoY + 8.5);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#4DFFE0';
+        ctx.beginPath(); ctx.arc(0, torsoY + 8.5, 2.0, 0, Math.PI * 2); ctx.fill();
       } else if (mode === 'volcano') {
         // GÓLEM VOLCÁNICO: Grietas ardientes y núcleo de magma en el pecho! 🔥
         ctx.strokeStyle = '#FF7B29';
@@ -6552,7 +6579,7 @@ export class NightHawkRenderer {
     const eyeY = headY + 2.0 + cb * 1.1;
 
     // 1. Orejita trasera (o puntiaguda para Elfo / Héroe del Bosque!)
-    if (!['astronaut', 'cosmic', 'galactic', 'robot', 'knight', 'pumpkin_king', 'web_hero', 'cyber_hunter', 'snowman', 'skeleton'].includes(st)) {
+    if (!['astronaut', 'galactic', 'robot', 'knight', 'pumpkin_king', 'web_hero', 'cyber_hunter', 'snowman', 'skeleton'].includes(st)) {
       ctx.fillStyle = st === 'penguin' ? '#2C3A52'
         : (st === 'gingerbread' ? '#C7783C'
           : (st === 'vampire' ? '#EAE6F2'
@@ -6573,7 +6600,7 @@ export class NightHawkRenderer {
     }
 
     // 2. Forma y color base de la cabeza según Skin completa!
-    const fullHelmetSpace = (st === 'astronaut' || st === 'cosmic' || st === 'galactic');
+    const fullHelmetSpace = (st === 'astronaut' || st === 'galactic');
     const faceBase = st === 'volcano' ? '#382426'
       : (st === 'pumpkin_king' ? '#FF7B1C'
         : (st === 'skeleton' ? '#F4F7FC'
@@ -6584,7 +6611,8 @@ export class NightHawkRenderer {
                   : (st === 'cyber_hunter' ? '#2E7D4A'
                     : ((st === 'penguin' || st === 'snowman') ? '#FFFFFF'
                       : (st === 'robot' ? '#C9D9EB'
-                        : (fullHelmetSpace ? '#EFF6FF' : PALETTE.heroSkin))))))))));
+                        : (st === 'galactic' ? '#231954'
+                          : (st === 'astronaut' ? '#EFF6FF' : PALETTE.heroSkin)))))))))));
 
     ctx.fillStyle = faceBase;
     ctx.strokeStyle = PALETTE.outline;
@@ -6606,17 +6634,27 @@ export class NightHawkRenderer {
 
     // === PATRONES FACIALES ESPECIALES DE CADA SKIN COMPLETA ===
     if (fullHelmetSpace) {
-      // ASTRONAUTA / CÓSMICO / GALÁCTICO: Gran Visor Oscuro de Galaxia con estrellas brillantes!
+      // ASTRONAUTA ORBITAL (visor azul-oro) vs GUARDIÁN GALÁCTICO (yelmo índigo oscuro con nebulosa magenta y marco turquesa!)
+      const isGal = st === 'galactic';
       const vGrad = ctx.createRadialGradient(eyeCenter - 2, headY - 2, 2, eyeCenter, headY + 1, 13);
-      vGrad.addColorStop(0, st === 'astronaut' ? '#263D6E' : '#3B1E8C');
-      vGrad.addColorStop(0.65, '#12183B');
+      vGrad.addColorStop(0, isGal ? '#7A1FA8' : '#263D6E');
+      vGrad.addColorStop(0.55, isGal ? '#220E4F' : '#12183B');
       vGrad.addColorStop(1, '#070A1F');
       ctx.fillStyle = vGrad;
-      ctx.strokeStyle = st === 'astronaut' ? '#FFD54F' : '#6EEBFF';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isGal ? '#4DFFE0' : '#FFD54F';
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
-      ctx.ellipse(eyeCenter * 0.75, headY + 1, 11.8, 9.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(eyeCenter * 0.75, headY + 1, isGal ? 12.6 : 11.8, isGal ? 8.4 : 9.6, 0, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
+      if (isGal) {
+        // Banda de nebulosa rosada cruzando el visor del Guardián Galáctico
+        ctx.strokeStyle = 'rgba(255, 108, 224, 0.52)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(eyeCenter * 0.75 - 9, headY + 4);
+        ctx.quadraticCurveTo(eyeCenter * 0.75, headY - 1, eyeCenter * 0.75 + 9, headY - 3);
+        ctx.stroke();
+      }
       // Estrellitas dentro del visor espacial!
       ctx.fillStyle = '#FFFFFF';
       for (const [sx, sy] of [[-4, -3], [5, -4], [2, 5], [-5, 4]]) {
@@ -6624,7 +6662,7 @@ export class NightHawkRenderer {
       }
       // Reflejo de cristal en el visor
       ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-      ctx.beginPath(); ctx.ellipse(eyeCenter * 0.75 - 4.5, headY - 4.5, 3.8, 1.5, -0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(eyeCenter * 0.75 - 4.5, headY - 4.2, 3.8, 1.4, -0.45, 0, Math.PI * 2); ctx.fill();
     } else if (st === 'volcano') {
       // GÓLEM VOLCÁNICO: Grietas incandescentes de lava en toda la cabeza!
       ctx.strokeStyle = '#FF7B29';
@@ -7079,18 +7117,45 @@ export class NightHawkRenderer {
       ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -8); ctx.stroke();
       ctx.fillStyle = '#5EEBFF';
       ctx.beginPath(); ctx.arc(0, -10, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    } else if (st === 'astronaut' || st === 'galactic' || st === 'cosmic') {
-      // Antenitas espaciales duales (como el Astronauta Cósmico del boceto!)
+    } else if (st === 'astronaut') {
+      // Antenitas espaciales duales del Astronauta Orbital 🚀
       ctx.strokeStyle = PALETTE.outline; ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(-10, 4); ctx.lineTo(-12, -5);
       ctx.moveTo(10, 4); ctx.lineTo(12, -5);
       ctx.stroke();
-      ctx.fillStyle = st === 'astronaut' ? '#38E8FF' : '#FF6CE0';
+      ctx.fillStyle = '#38E8FF';
       ctx.beginPath();
       ctx.arc(-12, -6, 2.6, 0, Math.PI * 2);
       ctx.arc(12, -6, 2.6, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
+    } else if (st === 'cosmic') {
+      // VIAJERO CÓSMICO (Legendario): Anillo orbital dorado inclinado + planeta magenta girando! 🌌
+      ctx.save();
+      ctx.rotate(-0.22 + Math.sin(time * 3.5) * 0.1);
+      ctx.strokeStyle = '#FFE87A';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.ellipse(0, -6, 15.5, 4.2, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#FF94E6';
+      ctx.strokeStyle = PALETTE.outline; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(Math.cos(time * 3.8) * 14.5, -6 + Math.sin(time * 3.8) * 4, 3.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (st === 'galactic') {
+      // GUARDIÁN GALÁCTICO (Mítico): Aletas energéticas laterales + Estrella Supernova flotante! 🌠
+      ctx.fillStyle = '#4DFFE0';
+      ctx.strokeStyle = PALETTE.outline; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-11, 5); ctx.lineTo(-19, -8); ctx.lineTo(-8, -2); ctx.closePath();
+      ctx.moveTo(11, 5); ctx.lineTo(19, -8); ctx.lineTo(8, -2); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Estrella de 4 puntas flotante sobre el yelmo
+      const starY = -10 + Math.sin(time * 6) * 2;
+      ctx.fillStyle = '#FF6CE0';
+      ctx.beginPath();
+      ctx.moveTo(0, starY - 6); ctx.lineTo(2.2, starY - 1.5); ctx.lineTo(6.5, starY);
+      ctx.lineTo(2.2, starY + 1.5); ctx.lineTo(0, starY + 6); ctx.lineTo(-2.2, starY + 1.5);
+      ctx.lineTo(-6.5, starY); ctx.lineTo(-2.2, starY - 1.5);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
     } else if (st === 'knight') {
       // Penacho blanco/rojo grande de caballero ⚔️
       ctx.fillStyle = '#FFFFFF';
