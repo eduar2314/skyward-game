@@ -355,12 +355,19 @@ export class NightHawkRenderer {
       this.drawPlatform(ctx, plat, game.time);
     }
 
-    // 7. Estrellas coleccionables y Bumpers elásticos de pinball
+    // 7. Estrellas coleccionables, Curaciones (Modo Supervivencia) y Bumpers elásticos de pinball
     for (let i = 0; i < game.level.cores.length; i++) {
       const core = game.level.cores[i];
       if (core.collected) continue;
       if (core.y < camTop - 50 || core.y > camTop + H + 50) continue;
       this.drawStarCollectible(ctx, core, i);
+    }
+    if (game.gameMode === 'survival' && game.level.heals) {
+      for (const heal of game.level.heals) {
+        if (heal.collected) continue;
+        if (heal.y < camTop - 55 || heal.y > camTop + H + 55) continue;
+        this.drawHealPickup(ctx, heal, game.time);
+      }
     }
     for (const bp of game.level.bumpers) {
       if (bp.y < camTop - 60 || bp.y > camTop + H + 60) continue;
@@ -472,6 +479,11 @@ export class NightHawkRenderer {
     const localSkinId = game.cosmetics ? game.cosmetics.getEquippedSkin().id : 'classic';
     this.drawHero(ctx, game.player, game.time, game.nightFactor || 0, game.flyMode, localSkinId, null);
 
+    // Mini barra de vida flotante sobre el héroe al recibir daño o curarse en Modo Supervivencia
+    if (game.gameMode === 'survival' && game.hpBarTimer > 0 && game.maxHp > 0) {
+      this.drawHeroMiniHp(ctx, game.player, game.hp, game.maxHp, game.hpBarTimer);
+    }
+
     // 11. Partículas en mundo
     this.drawParticles(ctx, game.particles);
 
@@ -499,11 +511,15 @@ export class NightHawkRenderer {
     // 13C. Avisos en el borde superior para Bolas de Fuego que van a caer en vertical!
     this.drawFireballWarnings(ctx, game, camLeft, game.time);
 
-    // 14. Brillo diorama sutil
+    // 14. Brillo diorama sutil + destello rojo al recibir daño en Supervivencia/Extremo
     this.drawDioramaVignette(ctx, W, H);
+    if (game.damageFlash > 0.01) {
+      this.drawDamageFlash(ctx, W, H, game.damageFlash);
+    }
 
-    // 15. Barra de progreso hacia el siguiente cambio de temática + HUD Multijugador en vivo
+    // 15. Barra de progreso, HUD de Modo / Vida / Checkpoint y HUD Multijugador en vivo
     this.drawAltitudeRail(ctx, game, W, H);
+    this.drawModeHud(ctx, game, W, H);
     if (game.multiplayer && game.multiplayer.roomCode) {
       this.drawMultiplayerHUD(ctx, game, W, H, camLeft, camTop);
     }
@@ -3355,7 +3371,7 @@ export class NightHawkRenderer {
       this.drawBiomePlatform(ctx, drawX, drawY, p.w, p.h, meters, p.y === 0, p.label);
 
       if (p.milestoneM > 0) {
-        this.drawMilestonePosts(ctx, drawX, drawY, p.w, p.milestoneM, time, p.isWorldGate);
+        this.drawMilestonePosts(ctx, drawX, drawY, p.w, p.milestoneM, time, p.isWorldGate, p.checkpointReached);
       }
     }
 
@@ -3415,10 +3431,24 @@ export class NightHawkRenderer {
     ctx.restore();
   }
 
-  drawMilestonePosts(ctx, x, y, w, meters, time, isWorldGate) {
+  drawMilestonePosts(ctx, x, y, w, meters, time, isWorldGate, checkpointReached = false) {
     ctx.save();
-    const postH = isWorldGate ? 62 : 48;
+    const postH = isWorldGate ? 62 : 52;
     const px = x + w / 2;
+
+    // Halo brillante verde-dorado cuando esta bandera ya fue activada como Checkpoint!
+    if (checkpointReached) {
+      const pulse = 0.85 + Math.sin(time * 5.2) * 0.15;
+      const halo = ctx.createRadialGradient(px, y - postH + 4, 4, px, y - postH + 4, 38 * pulse);
+      halo.addColorStop(0, 'rgba(92, 240, 128, 0.58)');
+      halo.addColorStop(0.6, 'rgba(255, 224, 102, 0.25)');
+      halo.addColorStop(1, 'rgba(92, 240, 128, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(px, y - postH + 4, 38 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.fillStyle = PALETTE.woodMain;
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2;
@@ -3426,21 +3456,38 @@ export class NightHawkRenderer {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = PALETTE.goldBright;
+    ctx.fillStyle = checkpointReached ? '#58E674' : PALETTE.goldBright;
     ctx.beginPath();
-    ctx.arc(px, y - postH - 2, isWorldGate ? 6.5 : 5, 0, Math.PI * 2);
+    ctx.arc(px, y - postH - 2, isWorldGate ? 6.5 : 5.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    const wave = Math.sin(time * 6) * 4;
-    ctx.fillStyle = isWorldGate ? PALETTE.goldMain : PALETTE.roofRed;
+    const wave = Math.sin(time * (checkpointReached ? 8 : 6)) * 4;
+    ctx.fillStyle = checkpointReached ? '#35C44F' : (isWorldGate ? PALETTE.goldMain : PALETTE.roofRed);
     ctx.beginPath();
     ctx.moveTo(px + 2, y - postH + 2);
-    ctx.lineTo(px + 32, y - postH + 11 + wave);
+    ctx.lineTo(px + 34, y - postH + 11 + wave);
     ctx.lineTo(px + 2, y - postH + 20);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Etiqueta compacta sobre la bandera indicando Checkpoint activado o disponible
+    const tagText = checkpointReached ? `✓ ${meters}m` : `🚩 ${meters}m`;
+    ctx.font = '900 10px "Trebuchet MS", sans-serif';
+    const tw = Math.max(46, ctx.measureText(tagText).width + 12);
+    const ty = y - postH - 25;
+    ctx.fillStyle = checkpointReached ? '#E8FFED' : PALETTE.parchment;
+    ctx.strokeStyle = checkpointReached ? '#1F8A30' : PALETTE.outline;
+    ctx.lineWidth = 1.8;
+    this.roundRect(ctx, px - tw / 2, ty, tw, 17, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = checkpointReached ? '#166534' : PALETTE.outline;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tagText, px, ty + 8.5);
     ctx.restore();
   }
 
@@ -5015,6 +5062,231 @@ export class NightHawkRenderer {
     ctx.restore();
   }
 
+  drawHealPickup(ctx, h, time) {
+    const cy = h.y + Math.sin(h.bobPhase) * 5;
+    const pulse = 1 + Math.sin(time * 6 + h.bobPhase) * 0.08;
+
+    ctx.save();
+    ctx.translate(h.x, cy);
+    ctx.scale(pulse, pulse);
+
+    // Aura luminosa de curación
+    const isElixir = h.kind === 'elixir';
+    const grad = ctx.createRadialGradient(0, 0, 3, 0, 0, 26);
+    grad.addColorStop(0, isElixir ? 'rgba(92, 240, 140, 0.72)' : 'rgba(255, 110, 150, 0.72)');
+    grad.addColorStop(1, 'rgba(255, 110, 150, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isElixir) {
+      // Botiquín / Elixir Dorado (+50 HP)
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, -13, -11, 26, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Asa superior
+      ctx.fillStyle = '#FFE066';
+      this.roundRect(ctx, -6, -15, 12, 5, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cruz esmeralda brillante
+      ctx.fillStyle = '#2CC452';
+      ctx.fillRect(-3, -7, 6, 14);
+      ctx.fillRect(-7, -3, 14, 6);
+    } else {
+      // Corazón brillante estilo Nintendo (+25 HP)
+      ctx.fillStyle = '#FF4769';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 12);
+      ctx.bezierCurveTo(-16, 2, -16, -12, -7, -12);
+      ctx.bezierCurveTo(-2, -12, 0, -7, 0, -5);
+      ctx.bezierCurveTo(0, -7, 2, -12, 7, -12);
+      ctx.bezierCurveTo(16, -12, 16, 2, 0, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Brillo especular
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(-5.5, -5.5, 3.2, 2.0, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  drawHeroMiniHp(ctx, p, hp, maxHp, timer) {
+    const cx = p.x + p.w / 2;
+    const by = p.y - 22;
+    const bw = 42;
+    const bh = 7;
+    const frac = Math.max(0, Math.min(1, hp / maxHp));
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, timer * 1.4);
+    ctx.fillStyle = '#2B1D14';
+    this.roundRect(ctx, cx - bw / 2 - 1.5, by - 1.5, bw + 3, bh + 3, 4);
+    ctx.fill();
+    ctx.fillStyle = frac > 0.55 ? '#3AD15B' : (frac > 0.25 ? '#F5B82E' : '#FF4757');
+    if (frac > 0) {
+      this.roundRect(ctx, cx - bw / 2, by, Math.max(4, bw * frac), bh, 3);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawDamageFlash(ctx, W, H, flash) {
+    ctx.save();
+    const grad = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
+    grad.addColorStop(0, 'rgba(255, 45, 70, 0)');
+    grad.addColorStop(1, `rgba(255, 45, 70, ${Math.min(0.45, flash * 0.85)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  drawModeHud(ctx, game, W, H) {
+    if (game.state === 'title') return;
+    const x = 58;
+    let y = 14;
+
+    ctx.save();
+
+    if (game.gameMode === 'survival') {
+      const boxW = 216;
+      const boxH = 38;
+      // Tarjeta crema estilo diorama con barra de vida brillante
+      ctx.fillStyle = 'rgba(255, 250, 236, 0.94)';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.4;
+      this.roundRect(ctx, x, y, boxW, boxH, 13);
+      ctx.fill();
+      ctx.stroke();
+
+      // Corazón pulsante
+      const low = game.hp <= 30;
+      const beat = 1 + Math.sin(game.time * (low ? 12 : 4.5)) * (low ? 0.14 : 0.06);
+      ctx.save();
+      ctx.translate(x + 21, y + boxH / 2 + 1);
+      ctx.scale(beat, beat);
+      ctx.fillStyle = low ? '#FF2E4D' : '#FF4769';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 9);
+      ctx.bezierCurveTo(-12, 1, -12, -9, -5.2, -9);
+      ctx.bezierCurveTo(-1.5, -9, 0, -5, 0, -3.5);
+      ctx.bezierCurveTo(0, -5, 1.5, -9, 5.2, -9);
+      ctx.bezierCurveTo(12, -9, 12, 1, 0, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Pista de la barra de vida
+      const barX = x + 38;
+      const barY = y + 10;
+      const barW = boxW - 50;
+      const barH = 18;
+      ctx.fillStyle = '#3E2B22';
+      this.roundRect(ctx, barX, barY, barW, barH, 8);
+      ctx.fill();
+
+      // Barra blanca de daño rezagado (animación suave)
+      const dispFrac = Math.max(0, Math.min(1, game.displayHp / Math.max(1, game.maxHp)));
+      if (dispFrac > 0) {
+        ctx.fillStyle = '#FFE3A3';
+        this.roundRect(ctx, barX + 2, barY + 2, Math.max(6, (barW - 4) * dispFrac), barH - 4, 6);
+        ctx.fill();
+      }
+
+      // Barra real de vida con color dinámico (verde -> ámbar -> rojo)
+      const hpFrac = Math.max(0, Math.min(1, game.hp / Math.max(1, game.maxHp)));
+      if (hpFrac > 0) {
+        const fillGrad = ctx.createLinearGradient(0, barY, 0, barY + barH);
+        if (hpFrac > 0.55) {
+          fillGrad.addColorStop(0, '#67E86E');
+          fillGrad.addColorStop(1, '#26AD40');
+        } else if (hpFrac > 0.25) {
+          fillGrad.addColorStop(0, '#FFD859');
+          fillGrad.addColorStop(1, '#E69119');
+        } else {
+          fillGrad.addColorStop(0, '#FF6B7B');
+          fillGrad.addColorStop(1, '#D9263E');
+        }
+        ctx.fillStyle = fillGrad;
+        this.roundRect(ctx, barX + 2, barY + 2, Math.max(6, (barW - 4) * hpFrac), barH - 4, 6);
+        ctx.fill();
+
+        // Brillo superior
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        this.roundRect(ctx, barX + 4, barY + 3, Math.max(4, (barW - 8) * hpFrac), 4, 3);
+        ctx.fill();
+      }
+
+      // Texto HP centrado en la barra
+      ctx.font = '900 11px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = 'rgba(43, 29, 20, 0.85)';
+      ctx.lineWidth = 3;
+      const hpLabel = `${Math.ceil(game.hp)} / ${game.maxHp} HP`;
+      ctx.strokeText(hpLabel, barX + barW / 2, barY + barH / 2 + 0.5);
+      ctx.fillText(hpLabel, barX + barW / 2, barY + barH / 2 + 0.5);
+
+      y += boxH + 7;
+    } else if (game.gameMode === 'hardcore') {
+      const boxW = 182;
+      const boxH = 32;
+      ctx.fillStyle = 'rgba(48, 22, 30, 0.92)';
+      ctx.strokeStyle = '#FF5C77';
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, x, y, boxW, boxH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '900 11.5px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFE4E8';
+      ctx.fillText(`💀 EXTREMO · ${game.hp > 0 ? '❤️ 1/1' : '💔 0/1'}`, x + boxW / 2, y + boxH / 2 + 0.5);
+      y += boxH + 7;
+    }
+
+    // Insignia compacta del Checkpoint activo (en todos los modos si > 0m, o siempre en Supervivencia/Extremo)
+    const cpM = game.checkpoint ? game.checkpoint.meters : 0;
+    if (cpM > 0 || game.hasHealthBar()) {
+      const isRoom = game.isInMultiplayerRoom();
+      const cpText = cpM > 0
+        ? `🚩 CHECKPOINT: ${cpM}m${isRoom ? ' (SALA)' : ''}`
+        : `🚩 CHECKPOINT: 0m`;
+      ctx.font = '900 10.5px "Trebuchet MS", sans-serif';
+      const pillW = Math.max(132, ctx.measureText(cpText).width + 20);
+      ctx.fillStyle = cpM > 0 ? 'rgba(232, 255, 237, 0.94)' : 'rgba(255, 250, 236, 0.88)';
+      ctx.strokeStyle = cpM > 0 ? '#1F8A30' : PALETTE.outline;
+      ctx.lineWidth = 2;
+      this.roundRect(ctx, x, y, pillW, 24, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = cpM > 0 ? '#166534' : PALETTE.outline;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cpText, x + pillW / 2, y + 12.5);
+    }
+
+    ctx.restore();
+  }
+
   drawHero(ctx, p, time, nightFactor = 0, flyMode = false, skinId = 'classic', remoteName = null) {
     const skin = getSkinById(skinId);
     ctx.save();
@@ -5890,6 +6162,15 @@ export class NightHawkRenderer {
       const sy = c.y - camTop;
       if (sy < -60 || sy > H + 60) continue;
       punchGlow(sx, sy, 6, 56, 0.72);
+    }
+    if (game.gameMode === 'survival' && game.level.heals) {
+      for (const h of game.level.heals) {
+        if (h.collected) continue;
+        const sx = h.x - camLeft;
+        const sy = h.y - camTop;
+        if (sy < -60 || sy > H + 60) continue;
+        punchGlow(sx, sy, 8, 66, 0.8);
+      }
     }
 
     for (const lt of game.level.lightnings) {

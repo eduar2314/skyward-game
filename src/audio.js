@@ -225,4 +225,26 @@ export class SoundFX {
       this.playTone({ type: 'triangle', freqStart: n, freqEnd: n, duration: i === 5 ? 0.45 : 0.14, gain: 0.16, delay: times[i] });
     });
   }
+
+  heal() {
+    // Arpegio cristalino de curación (corazón / botiquín)
+    [587.33, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+      this.playTone({ type: 'sine', freqStart: f, freqEnd: f * 1.02, duration: 0.14, gain: 0.13, delay: idx * 0.055 });
+    });
+  }
+
+  checkpoint() {
+    // Fanfarria alegre de bandera checkpoint activada
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((f, idx) => {
+      this.playTone({ type: 'triangle', freqStart: f, freqEnd: f, duration: idx === 3 ? 0.32 : 0.12, gain: 0.16, delay: idx * 0.07 });
+    });
+  }
+
+  ko() {
+    // Descenso arcade al quedarse sin vida antes de reaparecer en el checkpoint
+    [392, 330, 261.63, 174.61].forEach((f, idx) => {
+      this.playTone({ type: 'sawtooth', freqStart: f, freqEnd: f * 0.88, duration: 0.14, gain: 0.12, delay: idx * 0.08 });
+    });
+  }
 }

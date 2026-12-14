@@ -45,7 +45,87 @@ export class NightHawkGame {
     this.nightFactor = 0;
     this.flyMode = false;
     this.usedFlyThisRun = false;
+
+    // Modos de juego: 'free' (Escalada Libre) | 'survival' (Supervivencia con Vida + Curas) | 'hardcore' (Extremo 1 Corazón)
+    const savedMode = localStorage.getItem('skyward_game_mode_v1');
+    this.gameMode = (savedMode === 'survival' || savedMode === 'hardcore') ? savedMode : 'free';
+    this.maxHp = 0;
+    this.hp = 0;
+    this.displayHp = 0;
+    this.damageFlash = 0;
+    this.hpBarTimer = 0;
+    this.respawnTimer = 0;
+    this.checkpoint = { x: 255, y: -44, meters: 0 };
+
     this.resetWorld(true);
+  }
+
+  isInMultiplayerRoom() {
+    return Boolean(this.multiplayer && this.multiplayer.roomCode);
+  }
+
+  hasHealthBar() {
+    return this.gameMode === 'survival' || this.gameMode === 'hardcore';
+  }
+
+  getSavedSoloCheckpoint(mode = this.gameMode) {
+    try {
+      const raw = localStorage.getItem(`skyward_checkpoint_${mode}_v1`);
+      const m = parseInt(raw || '0', 10);
+      return Number.isFinite(m) && m > 0 ? m : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  saveSoloCheckpoint(meters, mode = this.gameMode) {
+    try {
+      if (meters > 0) {
+        localStorage.setItem(`skyward_checkpoint_${mode}_v1`, String(meters));
+      } else {
+        localStorage.removeItem(`skyward_checkpoint_${mode}_v1`);
+      }
+    } catch {}
+  }
+
+  setGameMode(mode) {
+    const valid = (mode === 'survival' || mode === 'hardcore') ? mode : 'free';
+    this.gameMode = valid;
+    try { localStorage.setItem('skyward_game_mode_v1', valid); } catch {}
+    this.initModeHealth();
+    this.emitHud();
+    return this.gameMode;
+  }
+
+  initModeHealth() {
+    if (this.gameMode === 'survival') {
+      this.maxHp = 100;
+      this.hp = 100;
+      this.displayHp = 100;
+    } else if (this.gameMode === 'hardcore') {
+      this.maxHp = 1;
+      this.hp = 1;
+      this.displayHp = 1;
+    } else {
+      this.maxHp = 0;
+      this.hp = 0;
+      this.displayHp = 0;
+    }
+    this.damageFlash = 0;
+    this.hpBarTimer = 0;
+    this.respawnTimer = 0;
+  }
+
+  /**
+   * Al crear o entrar a una sala multijugador nueva, los checkpoints siempre se reinician a 0m
+   * para que todos empiecen la carrera en igualdad de condiciones!
+   */
+  enterMultiplayerRoomReset() {
+    const keepPlaying = this.state === 'playing';
+    this.resetWorld(!keepPlaying, { useSoloCheckpoint: false, clearSoloCheckpoint: false });
+    if (keepPlaying) {
+      this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 24, '🌐 ¡SALA NUEVA · DESDE 0M!', '#38B6FF');
+    }
   }
 
   toggleFlyMode() {
@@ -71,9 +151,14 @@ export class NightHawkGame {
     return this.nightModeOverride;
   }
 
-  resetWorld(keepTitle = false) {
+  resetWorld(keepTitle = false, opts = {}) {
     if (this.maxMeters >= 5 && !this.usedFlyThisRun) {
       this.commitCurrentScore();
+    }
+
+    const useSoloCheckpoint = Boolean(opts.useSoloCheckpoint) && !this.isInMultiplayerRoom();
+    if (opts.clearSoloCheckpoint) {
+      this.saveSoloCheckpoint(0);
     }
 
     this.level = createTowerLevel();
@@ -87,6 +172,8 @@ export class NightHawkGame {
     this.nextMilestoneM = 500;
     this.passedFriends = new Set();
     this.usedFlyThisRun = this.flyMode;
+    this.initModeHealth();
+    this.checkpoint = { x: this.level.spawn.x, y: this.level.spawn.y, meters: 0 };
 
     this.milestoneBanner = null;
     this.confetti = [];
@@ -145,6 +232,39 @@ export class NightHawkGame {
     this.particles = [];
     this.popups = [];
 
+    // Si estamos en Solo y el jugador tiene una bandera Checkpoint guardada, reaparecer ahí!
+    if (useSoloCheckpoint) {
+      const savedM = this.getSavedSoloCheckpoint();
+      if (savedM > 0) {
+        this.level.ensureGeneratedUpTo(-savedM * WORLD.pixelsPerMeter - 1200);
+        const flagPlat = this.level.platforms.find((pl) => pl.milestoneM === savedM);
+        if (flagPlat) {
+          flagPlat.checkpointReached = true;
+          this.checkpoint = {
+            x: flagPlat.x + flagPlat.w / 2 - this.player.w / 2,
+            y: flagPlat.y - this.player.h,
+            meters: savedM
+          };
+          this.player.x = this.checkpoint.x;
+          this.player.y = this.checkpoint.y;
+          this.player.fallPeakY = this.player.y;
+          this.camera.y = Math.min(-215, this.player.y - 95);
+          this.currentMeters = savedM;
+          this.maxMeters = savedM;
+          while (this.nextMilestoneM <= savedM) {
+            this.nextMilestoneM += this.nextMilestoneM >= 7000 ? 1500 : 500;
+          }
+          // Marcar banderas anteriores como ya pasadas
+          for (const pl of this.level.platforms) {
+            if (pl.milestoneM > 0 && pl.milestoneM <= savedM) {
+              pl.checkpointReached = true;
+            }
+          }
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 24, `🚩 CHECKPOINT ${savedM}m`, '#35C44F');
+        }
+      }
+    }
+
     if (!keepTitle) {
       this.state = 'playing';
       this.onStateChange(this.state);
@@ -182,14 +302,98 @@ export class NightHawkGame {
     return cols[Math.floor(Math.random() * cols.length)] || PALETTE.cream;
   }
 
-  start() {
+  start(fromZero = false) {
     this.sfx.ensureContext();
     if (this.state === 'title') {
-      this.resetWorld(false);
+      const useCp = !fromZero && !this.isInMultiplayerRoom() && this.getSavedSoloCheckpoint() > 0;
+      this.resetWorld(false, {
+        useSoloCheckpoint: useCp,
+        clearSoloCheckpoint: fromZero && !this.isInMultiplayerRoom()
+      });
     } else if (this.state === 'paused') {
       this.state = 'playing';
       this.onStateChange(this.state);
     }
+  }
+
+  respawnAtCheckpoint(manual = false) {
+    const p = this.player;
+    const cp = this.checkpoint || { x: this.level.spawn.x, y: this.level.spawn.y, meters: 0 };
+    p.x = cp.x;
+    p.y = cp.y;
+    p.vx = 0;
+    p.vy = 0;
+    p.grounded = false;
+    p.onPlatform = null;
+    p.stunTimer = 0;
+    p.splatTimer = 0;
+    p.freezeTimer = 0;
+    p.stickyTimer = 0;
+    p.bubbleTimer = 0;
+    p.confuseTimer = 0;
+    p.invulnTimer = 2.0;
+    p.fallPeakY = p.y;
+    p.scaleX = 0.85;
+    p.scaleY = 1.2;
+    this.respawnTimer = 0;
+    this.projectiles = [];
+    this.fireballs = [];
+
+    if (this.hasHealthBar()) {
+      this.hp = this.maxHp;
+      this.displayHp = this.maxHp;
+      this.hpBarTimer = 2.2;
+    }
+
+    // Restaurar curaciones cercanas/arriba del checkpoint para que nunca te quedes sin opciones
+    for (const h of this.level.heals) {
+      if (h.y <= cp.y + 120) h.collected = false;
+    }
+
+    this.camera.y = Math.min(-215, p.y - 95);
+    this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 22, {
+      color: '#4EE878',
+      speedMin: 60,
+      speedMax: 220,
+      gravity: 110
+    });
+    this.sfx.checkpoint();
+    const label = cp.meters > 0
+      ? (manual ? `🚩 CHECKPOINT ${cp.meters}m` : `🚩 REAPARECISTE EN ${cp.meters}m`)
+      : '🚩 DE VUELTA AL INICIO (0m)';
+    this.spawnPopup(p.x + p.w / 2, p.y - 22, label, '#27AD3D');
+    this.emitHud();
+  }
+
+  takeDamage(amount = 20, label = '') {
+    if (!this.hasHealthBar() || this.respawnTimer > 0 || this.flyMode) return false;
+    const dmg = this.gameMode === 'hardcore' ? 1 : Math.max(1, Math.round(amount));
+    this.hp = Math.max(0, this.hp - dmg);
+    this.damageFlash = 0.45;
+    this.hpBarTimer = 2.6;
+
+    if (this.hp <= 0) {
+      this.falls += 1;
+      this.respawnTimer = 0.65;
+      this.player.stunTimer = 0.65;
+      this.player.invulnTimer = 1.6;
+      this.sfx.ko();
+      this.triggerShake(14);
+      this.spawnParticles(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, 28, {
+        color: '#FF4B5C',
+        speedMin: 90,
+        speedMax: 290,
+        gravity: 240
+      });
+      const targetText = this.checkpoint.meters > 0
+        ? `💔 ¡SIN VIDA! → 🚩 ${this.checkpoint.meters}m`
+        : '💔 ¡SIN VIDA! → 0m';
+      this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 28, targetText, '#FF3B5C');
+      this.emitHud();
+      return true;
+    }
+    this.emitHud();
+    return false;
   }
 
   togglePause() {
@@ -374,11 +578,34 @@ export class NightHawkGame {
     this.updateLasers();
     this.updateLightnings();
 
+    // Suavizado de barra de vida y destello de daño
+    if (this.damageFlash > 0) this.damageFlash = Math.max(0, this.damageFlash - step * 2.2);
+    if (this.hpBarTimer > 0) this.hpBarTimer = Math.max(0, this.hpBarTimer - step);
+    if (this.hasHealthBar()) {
+      this.displayHp += (this.hp - this.displayHp) * Math.min(1, step * 8.5);
+    }
+
+    // Secuencia corta de KO -> reaparecer en el último Checkpoint de Bandera!
+    if (this.respawnTimer > 0) {
+      this.respawnTimer -= step;
+      this.updateParticles(step);
+      this.updatePopups(step);
+      this.updateCamera(step);
+      if (this.respawnTimer <= 0) {
+        this.respawnAtCheckpoint(false);
+      }
+      this.keys.jumpJustPressed = false;
+      this.emitHud();
+      return;
+    }
+
     // 3. Actualizar jugador
     this.updatePlayer(step);
 
-    // 4. Coleccionables
+    // 4. Coleccionables, Curaciones y Checkpoints de Bandera
     this.checkCores(step);
+    this.checkHeals(step);
+    this.checkFlagCheckpoints();
 
     // 5. Efectos visuales y cámara
     this.updateParticles(step);
@@ -1442,6 +1669,13 @@ export class NightHawkGame {
               ? `¡HASTA EL NÚCLEO! -${dropM}m`
               : `¡UPS! -${dropM}m`;
             this.spawnPopup(p.x + p.w / 2, p.y - 12, msg, PALETTE.roofRed);
+            // Daño leve por caída muy grande (45m+) en Modo Supervivencia
+            if (this.gameMode === 'survival' && fallPixels >= 360 && p.invulnTimer <= 0) {
+              this.takeDamage(15, '💥 CAÍDA');
+              if (this.hp > 0) {
+                this.spawnPopup(p.x + p.w / 2, p.y - 34, '-15 ❤️', '#FF4B5C');
+              }
+            }
           } else {
             p.scaleX = 1.18;
             p.scaleY = 0.84;
@@ -2280,7 +2514,7 @@ export class NightHawkGame {
           });
           if (!this.flyMode && p.invulnTimer <= 0 && dist < 96) {
             const pushDir = dx >= 0 ? 1 : -1;
-            this.applyKnockback(pushDir * 390, -440, '💣 ¡KABOOM!');
+            this.applyKnockback(pushDir * 390, -440, '💣 ¡KABOOM!', 30);
           }
         }
       }
@@ -2317,7 +2551,7 @@ export class NightHawkGame {
     }
   }
 
-  applyKnockback(vx, vy, label) {
+  applyKnockback(vx, vy, label, damage = 20) {
     const p = this.player;
     p.vx = vx;
     p.vy = vy;
@@ -2336,7 +2570,100 @@ export class NightHawkGame {
       lifeMin: 0.2,
       lifeMax: 0.45
     });
-    this.spawnPopup(p.x + p.w / 2, p.y - 14, label, PALETTE.roofRed);
+
+    if (this.hasHealthBar()) {
+      const died = this.takeDamage(damage, label);
+      if (!died) {
+        const dmgTag = this.gameMode === 'hardcore' ? '-1 ❤️' : `-${damage} ❤️`;
+        this.spawnPopup(p.x + p.w / 2, p.y - 14, `${label} ${dmgTag}`, PALETTE.roofRed);
+      }
+    } else {
+      this.spawnPopup(p.x + p.w / 2, p.y - 14, label, PALETTE.roofRed);
+    }
+  }
+
+  checkHeals(dt) {
+    if (this.gameMode !== 'survival') return;
+    const p = this.player;
+    const px = p.x + p.w / 2;
+    const py = p.y + p.h / 2;
+
+    for (const h of this.level.heals) {
+      h.bobPhase += dt * 3.8;
+      if (h.collected) continue;
+      if (this.hp >= this.maxHp) continue; // No desperdiciar curas si ya tienes vida llena!
+
+      const dx = px - h.x;
+      const dy = py - (h.y + Math.sin(h.bobPhase) * 5);
+      if (dx * dx + dy * dy <= (h.r + 22) * (h.r + 22)) {
+        h.collected = true;
+        const gained = Math.min(this.maxHp - this.hp, h.amount);
+        this.hp = Math.min(this.maxHp, this.hp + h.amount);
+        this.hpBarTimer = 2.4;
+        this.sfx.heal();
+        this.spawnParticles(h.x, h.y, 18, {
+          color: h.kind === 'elixir' ? '#4EE878' : '#FF6B9D',
+          speedMin: 50,
+          speedMax: 190,
+          gravity: 90
+        });
+        this.spawnPopup(h.x, h.y - 14, `+${gained} ❤️`, '#22A846');
+        this.emitHud();
+      }
+    }
+  }
+
+  checkFlagCheckpoints() {
+    const p = this.player;
+    const px = p.x + p.w / 2;
+    const py = p.y + p.h;
+
+    for (const plat of this.level.platforms) {
+      if (!plat.milestoneM || plat.milestoneM <= 0) continue;
+      if (plat.checkpointReached) continue;
+
+      const flagX = plat.x + plat.w / 2;
+      const nearFlag = Math.abs(px - flagX) < 74 && Math.abs(py - plat.y) < 92;
+      const onBalcony = p.onPlatform === plat;
+
+      if (nearFlag || onBalcony) {
+        plat.checkpointReached = true;
+        if (plat.milestoneM > this.checkpoint.meters) {
+          this.checkpoint = {
+            x: flagX - p.w / 2,
+            y: plat.y - p.h,
+            meters: plat.milestoneM
+          };
+          // En Solo guardamos la bandera checkpoint; en Salas Online solo dura durante esa sala!
+          if (!this.isInMultiplayerRoom()) {
+            this.saveSoloCheckpoint(plat.milestoneM);
+          }
+
+          let healedText = '';
+          if (this.gameMode === 'survival' && this.hp < this.maxHp) {
+            this.hp = this.maxHp;
+            this.hpBarTimer = 2.4;
+            healedText = ' · ❤️ VIDA LLENA';
+          }
+
+          this.sfx.checkpoint();
+          this.spawnParticles(flagX, plat.y - 46, 26, {
+            color: '#4EE878',
+            speedMin: 70,
+            speedMax: 240,
+            gravity: 130
+          });
+          this.spawnParticles(flagX, plat.y - 46, 16, {
+            color: PALETTE.goldBright,
+            speedMin: 50,
+            speedMax: 200,
+            gravity: 120
+          });
+          this.spawnPopup(flagX, plat.y - 78, `🚩 CHECKPOINT ${plat.milestoneM}m${healedText}`, '#22A846');
+          this.emitHud();
+        }
+      }
+    }
   }
 
   checkCores(dt) {
@@ -2443,6 +2770,11 @@ export class NightHawkGame {
       sectorBg: sector.badgeBg,
       flyMode: this.flyMode,
       usedFlyThisRun: this.usedFlyThisRun,
+      gameMode: this.gameMode,
+      hp: this.hp,
+      maxHp: this.maxHp,
+      checkpointMeters: this.checkpoint ? this.checkpoint.meters : 0,
+      savedSoloCheckpoint: this.getSavedSoloCheckpoint(),
       state: this.state
     });
   }

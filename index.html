@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=16" />
+  <link rel="stylesheet" href="./style.css?v=17" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -114,13 +114,39 @@
               <span id="title-cloud-text" data-i18n="cloudBannerGuest">Inicia sesión para guardar tu progreso en la nube</span>
             </button>
 
+            <!-- Selector de Modos de Juego -->
+            <div class="mode-selector-wrap">
+              <div class="mode-selector-label" data-i18n="selectModeLabel">ELIGE TU MODO DE JUEGO:</div>
+              <div id="mode-selector" class="mode-grid" role="radiogroup">
+                <button type="button" class="mode-card active" data-mode="free">
+                  <span class="mode-icon">🧗</span>
+                  <strong data-i18n="modeFreeTitle">LIBRE</strong>
+                  <small data-i18n="modeFreeTag">Clásico infinito</small>
+                </button>
+                <button type="button" class="mode-card" data-mode="survival">
+                  <span class="mode-icon">❤️</span>
+                  <strong data-i18n="modeSurvTitle">SUPERVIVENCIA</strong>
+                  <small data-i18n="modeSurvTag">Vida + Curas</small>
+                </button>
+                <button type="button" class="mode-card" data-mode="hardcore">
+                  <span class="mode-icon">💀</span>
+                  <strong data-i18n="modeHardTitle">EXTREMO</strong>
+                  <small data-i18n="modeHardTag">1 solo golpe</small>
+                </button>
+              </div>
+              <div id="mode-desc" class="mode-desc">Escalada libre clásica sin barra de vida. Cada bandera guarda tu checkpoint.</div>
+            </div>
+
             <div class="controls-grid">
               <div class="ctrl-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span data-i18n="ctrlRun">Correr</span></div>
               <div class="ctrl-item"><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>SPACE</kbd> <span data-i18n="ctrlJump">Saltar</span></div>
               <div class="ctrl-item"><kbd>S</kbd> / <kbd>↓</kbd> / <kbd>CTRL</kbd> <span data-i18n="ctrlCrouch">Agacharse</span></div>
               <div class="ctrl-item"><kbd>1</kbd>–<kbd>4</kbd> <span data-i18n="ctrlEmotes">Emotes en sala</span></div>
             </div>
-            <button id="btn-play" class="btn-primary" type="button">▶ <span data-i18n="btnStart">COMENZAR ASCENSO</span></button>
+            <div class="play-cta-row">
+              <button id="btn-play" class="btn-primary" type="button">▶ <span id="btn-play-label" data-i18n="btnStart">COMENZAR ASCENSO</span></button>
+              <button id="btn-play-zero" class="btn-pill pill-terra btn-zero-cp hidden" type="button" title="Empezar desde 0m">↻ 0M</button>
+            </div>
             <div class="title-btn-row">
               <button id="btn-open-online-title" class="btn-pill pill-blue" type="button">🌐 <span data-i18n="btnMultiplayer">MULTIJUGADOR</span></button>
               <button id="btn-open-shop-title" class="btn-pill pill-gold" type="button">🛒 <span data-i18n="btnShop">TIENDA</span></button>
@@ -134,12 +160,14 @@
           <div class="panel">
             <div class="panel-ribbon" data-i18n="pauseRibbon">✦ DESCANSO EN EL CAMINO ✦</div>
             <h1 class="embossed-title" data-i18n="pauseTitle">PAUSA</h1>
-            <p data-i18n="pauseDesc">Tu récord actual se guarda automáticamente. Pulsa ESC o P para seguir subiendo.</p>
+            <p id="pause-mode-info" data-i18n="pauseDesc">Tu récord actual se guarda automáticamente. Pulsa ESC o P para seguir subiendo.</p>
             <button id="btn-resume" class="btn-primary" type="button">▶ <span data-i18n="btnResume">CONTINUAR</span></button>
+            <button id="btn-goto-checkpoint" class="btn-pill pill-green btn-checkpoint-jump hidden" type="button">🚩 <span id="btn-checkpoint-label">IR AL CHECKPOINT (500m)</span></button>
             <div class="title-btn-row">
+              <button id="btn-change-mode-pause" class="btn-pill pill-gold" type="button">🎮 <span data-i18n="btnModes">MODOS</span></button>
               <button id="btn-open-settings-pause" class="btn-pill pill-indigo" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
               <button id="btn-open-ranking-pause" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
-              <button id="btn-restart-pause" class="btn-pill pill-terra" type="button">↻ <span data-i18n="btnRestartShort">REINICIAR</span></button>
+              <button id="btn-restart-pause" class="btn-pill pill-terra" type="button">↻ <span data-i18n="btnRestartShort">0M</span></button>
             </div>
           </div>
         </div>
@@ -408,6 +436,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=16"></script>
+  <script type="module" src="./src/main.js?v=17"></script>
 </body>
 </html>

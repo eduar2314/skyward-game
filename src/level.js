@@ -53,6 +53,7 @@ export function createTowerLevel() {
   const jellies = [];
   const bombers = [];
   const cores = [];
+  const heals = [];
   const milestones = [];
   let nextId = 1;
 
@@ -86,6 +87,7 @@ export function createTowerLevel() {
       label: opts.label || null,
       milestoneM: opts.milestoneM || 0,
       isWorldGate: opts.isWorldGate || false,
+      checkpointReached: false,
       // Púas retráctiles
       hasSpikes: Boolean(opts.hasSpikes),
       spikePeriod: opts.spikePeriod || 3.4,
@@ -395,6 +397,20 @@ export function createTowerLevel() {
     });
   };
 
+  // Curaciones en el camino (activas en Modo Supervivencia: 'heart' +25 HP, 'elixir' +50 HP)
+  const addHeal = (x, y, kind = 'heart') => {
+    heals.push({
+      id: nextId++,
+      x,
+      y,
+      r: 15,
+      kind, // 'heart' (+25) | 'elixir' (+50)
+      amount: kind === 'elixir' ? 50 : 25,
+      collected: false,
+      bobPhase: rng() * Math.PI * 2
+    });
+  };
+
   // =========================================================================
   // TRAMO INICIAL MULTI-CAMINO EN EL NÚCLEO (0m a ~250m -> y: 0 a -2000)
   // ¡Dos rutas posibles desde el inicio!
@@ -427,6 +443,7 @@ export function createTowerLevel() {
 
   addPlat(105, -448, 165, 24, 'armor');    // Salida del atajo izquierdo
   addPlat(695, -445, 160, 24, 'armor');    // Alternativa derecha (puedes rodear el slime!)
+  addHeal(775, -486, 'heart');             // Primera curación visible (~55m) en Supervivencia!
 
   // Piso 5: Trampolín central-izq Y camino de plataformas por la derecha
   addPlat(255, -540, 118, 26, 'bounce');
@@ -449,6 +466,7 @@ export function createTowerLevel() {
   addPlat(225, -1030, 165, 24, 'armor');
   addPlat(690, -1032, 150, 24, 'armor');
   addCore(310, -1075);
+  addHeal(765, -1074, 'heart');            // Curación intermedia (~130m)
 
   // Plataforma móvil limpia + camino lateral colapsable (respiro sin orbe amontonado)
   addPlat(460, -1130, 148, 22, 'moving', { moveAxis: 'x', moveRange: 115, moveSpeed: 1.4 });
@@ -480,8 +498,11 @@ export function createTowerLevel() {
   addPlat(465, -1890, 165, 24, 'conveyor', { beltSpeed: -105 });
 
   // Balcón de entrada a la ZONA ESPECIAL DE TRAMPOLINES Y BOLAS DE FUEGO (250m = -2000px!)
-  addPlat(285, -2000, 390, 28, 'armor');
-  addCore(480, -2046);
+  // ¡También lleva Bandera Checkpoint intermedia de 250m + Elixir de curación!
+  addPlat(285, -2000, 390, 28, 'armor', { milestoneM: 250, isWorldGate: false });
+  addCore(370, -2042);
+  addHeal(590, -2042, 'elixir');
+  milestones.push({ meters: 250, y: -2000, x: 285, w: 390, isWorldGate: false });
 
   // =========================================================================
   // ZONA ESPECIAL: LLUVIA DE FUEGO · SOLO TRAMPOLINES (250m a 500m -> -2000 a -4000)
@@ -528,6 +549,7 @@ export function createTowerLevel() {
     altW: 160,
     nextWorldM: 1000, // Próximo gran balcón: 1000m SUPERFICIE · PRADERA!
     stepsSinceCore: 0,
+    stepsSinceHeal: 0,
     stepsSinceBounce: 0,
     stepsSinceWind: 0,
     stepsSinceSideWind: 0,
@@ -884,6 +906,14 @@ export function createTowerLevel() {
         gen.stepsSinceCore = 0;
       }
 
+      // Curaciones en el camino (para Modo Supervivencia: corazones +25 HP y elixires +50 HP)
+      gen.stepsSinceHeal += 1;
+      if (gen.stepsSinceHeal >= 7 && (type === 'armor' || type === 'crate' || type === 'ice') && rng() < 0.45) {
+        const healX = gen.stepsSinceCore === 0 ? x + w * 0.78 : x + w / 2;
+        addHeal(healX, y - 42, rng() < 0.28 ? 'elixir' : 'heart');
+        gen.stepsSinceHeal = 0;
+      }
+
       gen.lastY = y;
       gen.lastCenterX = x + w / 2;
       gen.lastW = w;
@@ -917,6 +947,7 @@ export function createTowerLevel() {
     jellies,
     bombers,
     cores,
+    heals,
     milestones,
     ensureGeneratedUpTo,
     spawn: { x: 255, y: -44 }

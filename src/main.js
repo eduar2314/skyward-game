@@ -49,7 +49,18 @@ const I18N = {
     btnMultiplayer: 'MULTIJUGADOR',
     btnStart: 'COMENZAR ASCENSO',
     btnResume: 'CONTINUAR',
-    btnRestartShort: 'REINICIAR',
+    btnRestartShort: '0M',
+    btnModes: 'MODOS',
+    selectModeLabel: 'ELIGE TU MODO DE JUEGO:',
+    modeFreeTitle: 'LIBRE',
+    modeFreeTag: 'Clásico infinito',
+    modeSurvTitle: 'SUPERVIVENCIA',
+    modeSurvTag: 'Vida + Curas',
+    modeHardTitle: 'EXTREMO',
+    modeHardTag: '1 solo golpe',
+    modeFreeDesc: '🧗 Escalada clásica sin barra de vida. Cada bandera guarda tu checkpoint (se reinicia al entrar a una sala).',
+    modeSurvDesc: '❤️ Barra de 100 HP: monstruos y trampas quitan vida, recoge corazones/botiquines y revive en tu última bandera.',
+    modeHardDesc: '💀 Un solo golpe te devuelve a tu última bandera checkpoint, sin curaciones. ¡Reto para expertos!',
     btnBack: 'VOLVER AL JUEGO',
     titleRibbon: '✦ DEL NÚCLEO DE LA TIERRA AL ESPACIO ✦',
     titleDesc: 'Empieza en el <strong>Núcleo de la Tierra (0m)</strong> y sube por Cavernas, Pradera, Ciudad, Órbita, Constelaciones y el Espacio Profundo. ¡Domina trampas, cañones y compite en vivo con amigos!',
@@ -144,7 +155,18 @@ const I18N = {
     btnMultiplayer: 'MULTIPLAYER',
     btnStart: 'START CLIMB',
     btnResume: 'RESUME',
-    btnRestartShort: 'RESTART',
+    btnRestartShort: '0M',
+    btnModes: 'MODES',
+    selectModeLabel: 'CHOOSE GAME MODE:',
+    modeFreeTitle: 'FREE CLIMB',
+    modeFreeTag: 'Classic endless',
+    modeSurvTitle: 'SURVIVAL',
+    modeSurvTag: 'HP + Heals',
+    modeHardTitle: 'HARDCORE',
+    modeHardTag: '1-hit challenge',
+    modeFreeDesc: '🧗 Classic climb with no health bar. Every flag saves your checkpoint (resets when joining a room).',
+    modeSurvDesc: '❤️ 100 HP bar: monsters & traps deal damage, collect hearts/medkits and respawn at your last flag.',
+    modeHardDesc: '💀 One hit sends you back to your last checkpoint flag, with zero heals. Pure challenge!',
     btnBack: 'BACK TO GAME',
     titleRibbon: '✦ FROM EARTH’S CORE TO DEEP SPACE ✦',
     titleDesc: 'Start at <strong>Earth’s Core (0m)</strong> and climb through Caverns, Meadow, City, Orbit, Constellations, and Deep Space. Master traps, cannons, and race live with friends!',
@@ -321,9 +343,17 @@ const loadingBarFill = document.getElementById('loading-bar-fill');
 const loadingPercent = document.getElementById('loading-percent');
 const loadingTip = document.getElementById('loading-tip');
 
-// Botones estándar
+// Botones estándar y Selector de Modos
 const btnPlay = document.getElementById('btn-play');
+const btnPlayLabel = document.getElementById('btn-play-label');
+const btnPlayZero = document.getElementById('btn-play-zero');
+const modeSelector = document.getElementById('mode-selector');
+const modeDescEl = document.getElementById('mode-desc');
 const btnResume = document.getElementById('btn-resume');
+const btnGotoCheckpoint = document.getElementById('btn-goto-checkpoint');
+const btnCheckpointLabel = document.getElementById('btn-checkpoint-label');
+const btnChangeModePause = document.getElementById('btn-change-mode-pause');
+const pauseModeInfo = document.getElementById('pause-mode-info');
 const btnRestartPause = document.getElementById('btn-restart-pause');
 const btnRanking = document.getElementById('btn-ranking');
 const btnOpenRankingTitle = document.getElementById('btn-open-ranking-title');
@@ -461,6 +491,9 @@ function applyLanguage() {
   btnNight.textContent = game.nightModeOverride ? t('nightOn') : t('nightAuto');
   updateOnlineButton();
   updateAccountUi();
+  if (typeof updateModeSelectorUi === 'function' && typeof game !== 'undefined' && game) {
+    updateModeSelectorUi();
+  }
   if (activeModal === 'shop') renderShop();
   if (activeModal === 'ranking') renderRankingTable();
   if (activeModal === 'online' && onlineSubTab === 'friends') renderFriendsList();
@@ -637,6 +670,8 @@ function updateOnlineButton() {
   }
 }
 
+let lastConnectedRoomCode = null;
+
 // =============================================================================
 // MULTIJUGADOR ONLINE (WebSocket en Tiempo Real)
 // =============================================================================
@@ -660,6 +695,9 @@ const multiplayer = new MultiplayerClient({
     updateOnlineButton();
   },
   onRoomChange: ({ roomCode, players }) => {
+    const enteredNewRoom = Boolean(roomCode) && roomCode !== lastConnectedRoomCode;
+    lastConnectedRoomCode = roomCode || null;
+
     if (roomCode) {
       onlineRoomActive.classList.remove('hidden');
       onlineRoomCode.textContent = roomCode;
@@ -673,12 +711,20 @@ const multiplayer = new MultiplayerClient({
         return `<span class="room-player-chip">✨ ${escapeHtml(p.name)} · ${p.meters || 0}m ${addBtn}</span>`;
       }).join('');
       onlineRoomPlayers.innerHTML = myChip + otherChips;
+
+      // Al crear o unirse a una sala nueva, SIEMPRE reiniciamos los checkpoints a 0m!
+      if (enteredNewRoom && typeof game !== 'undefined' && game) {
+        game.enterMultiplayerRoomReset();
+      }
     } else {
       onlineRoomActive.classList.add('hidden');
       onlineRoomCode.textContent = '----';
       onlineRoomPlayers.innerHTML = '';
     }
     updateOnlineButton();
+    if (typeof updateModeSelectorUi === 'function' && typeof game !== 'undefined' && game) {
+      updateModeSelectorUi();
+    }
   },
   onFriendsPresence: (presence) => {
     friendsPresence = presence || {};
@@ -872,10 +918,59 @@ function updateHud(data) {
   if (data.sectorBg) elSector.style.background = data.sectorBg;
 }
 
+function updateModeSelectorUi() {
+  if (!modeSelector || !game) return;
+  const mode = game.gameMode;
+  modeSelector.querySelectorAll('.mode-card').forEach((card) => {
+    card.classList.toggle('active', card.dataset.mode === mode);
+  });
+  if (modeDescEl) {
+    modeDescEl.textContent = mode === 'survival'
+      ? t('modeSurvDesc')
+      : (mode === 'hardcore' ? t('modeHardDesc') : t('modeFreeDesc'));
+  }
+
+  // Mostrar "CONTINUAR (Xm)" si hay checkpoint guardado en Solo (y NO estamos en sala online)
+  const soloCp = !game.isInMultiplayerRoom() ? game.getSavedSoloCheckpoint(mode) : 0;
+  if (btnPlayLabel) {
+    if (soloCp > 0) {
+      btnPlayLabel.textContent = currentLang === 'en'
+        ? `CONTINUE (${soloCp}m)`
+        : `CONTINUAR (${soloCp}m)`;
+    } else {
+      btnPlayLabel.textContent = t('btnStart');
+    }
+  }
+  if (btnPlayZero) {
+    btnPlayZero.classList.toggle('hidden', soloCp <= 0);
+  }
+
+  // Botón Ir al Checkpoint en Pausa
+  const activeCp = game.checkpoint ? game.checkpoint.meters : 0;
+  if (btnGotoCheckpoint && btnCheckpointLabel) {
+    btnGotoCheckpoint.classList.toggle('hidden', activeCp <= 0);
+    btnCheckpointLabel.textContent = currentLang === 'en'
+      ? `GO TO CHECKPOINT (${activeCp}m)`
+      : `IR AL CHECKPOINT (${activeCp}m)`;
+  }
+  if (pauseModeInfo) {
+    const modeName = mode === 'survival'
+      ? (currentLang === 'en' ? '❤️ Survival' : '❤️ Supervivencia')
+      : (mode === 'hardcore'
+        ? (currentLang === 'en' ? '💀 Hardcore' : '💀 Extremo')
+        : (currentLang === 'en' ? '🧗 Free Climb' : '🧗 Escalada Libre'));
+    const cpTag = activeCp > 0 ? ` · 🚩 Checkpoint ${activeCp}m` : '';
+    pauseModeInfo.textContent = `${modeName}${cpTag} — ${t('pauseDesc')}`;
+  }
+}
+
 function handleStateChange(state) {
   if (activeModal) return;
   overlayTitle.classList.toggle('hidden', state !== 'title');
   overlayPause.classList.toggle('hidden', state !== 'paused');
+  if (state === 'title' || state === 'paused') {
+    updateModeSelectorUi();
+  }
 }
 
 const game = new NightHawkGame(ranking, updateHud, handleStateChange, cosmetics, multiplayer);
@@ -1087,10 +1182,44 @@ document.addEventListener('selectstart', (e) => {
 btnPlay.addEventListener('click', () => {
   btnPlay.blur();
   applyStartPlayerName();
-  game.start();
+  game.start(false);
 });
+if (btnPlayZero) {
+  btnPlayZero.addEventListener('click', () => {
+    btnPlayZero.blur();
+    applyStartPlayerName();
+    game.start(true);
+  });
+}
+if (modeSelector) {
+  modeSelector.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-mode]');
+    if (!card) return;
+    game.setGameMode(card.dataset.mode);
+    updateModeSelectorUi();
+  });
+}
 btnResume.addEventListener('click', () => { btnResume.blur(); game.togglePause(); });
-btnRestartPause.addEventListener('click', () => { btnRestartPause.blur(); game.resetWorld(false); });
+if (btnGotoCheckpoint) {
+  btnGotoCheckpoint.addEventListener('click', () => {
+    btnGotoCheckpoint.blur();
+    game.respawnAtCheckpoint(true);
+    game.state = 'playing';
+    handleStateChange('playing');
+  });
+}
+if (btnChangeModePause) {
+  btnChangeModePause.addEventListener('click', () => {
+    btnChangeModePause.blur();
+    game.commitCurrentScore();
+    game.state = 'title';
+    handleStateChange('title');
+  });
+}
+btnRestartPause.addEventListener('click', () => {
+  btnRestartPause.blur();
+  game.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: !game.isInMultiplayerRoom() });
+});
 
 btnSettings.addEventListener('click', () => { btnSettings.blur(); activeModal === 'settings' ? closeModal() : openModal('settings'); });
 btnOpenSettingsPause.addEventListener('click', () => openModal('settings'));
@@ -1118,7 +1247,7 @@ btnNight.addEventListener('click', () => {
 btnReset.addEventListener('click', () => {
   btnReset.blur();
   if (activeModal) closeModal();
-  game.resetWorld(false);
+  game.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: !game.isInMultiplayerRoom() });
 });
 
 btnRanking.addEventListener('click', () => { btnRanking.blur(); activeModal === 'ranking' ? closeModal() : openModal('ranking'); });
