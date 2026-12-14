@@ -308,6 +308,8 @@ async def handle_ws_client(reader, writer, headers):
                         "mode": req_mode,
                         "host_id": cid,
                         "status": "lobby",
+                        "paused": False,
+                        "paused_by": "",
                     }
 
                 room = ROOMS[code]
@@ -397,6 +399,8 @@ async def handle_ws_client(reader, writer, headers):
                     continue
 
                 room["status"] = "playing"
+                room["paused"] = False
+                room["paused_by"] = ""
                 for c in members:
                     c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
 
@@ -415,12 +419,28 @@ async def handle_ws_client(reader, writer, headers):
                 if not room or room.get("host_id") != cid:
                     continue
                 room["status"] = "lobby"
+                room["paused"] = False
+                room["paused_by"] = ""
                 for c in room["clients"].values():
                     c["ready"] = (c["id"] == room.get("host_id"))
                     c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
                 snap = build_room_snapshot(code)
                 if snap:
                     await broadcast_room(code, {"type": "return_lobby", **snap})
+
+            elif mtype == "set_pause":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room or room.get("status") != "playing":
+                    continue
+                paused = bool(msg.get("paused", False))
+                room["paused"] = paused
+                room["paused_by"] = client["name"] if paused else ""
+                await broadcast_room(code, {
+                    "type": "room_pause",
+                    "paused": paused,
+                    "by": client["name"],
+                })
 
             elif mtype == "leave_room":
                 old_room = leave_current_room(client)

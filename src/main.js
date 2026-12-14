@@ -752,6 +752,7 @@ function updateOnlineButton() {
 }
 
 let lastConnectedRoomCode = null;
+let roomPausedBy = '';
 
 // =============================================================================
 // MULTIJUGADOR ONLINE (WebSocket en Tiempo Real)
@@ -948,11 +949,52 @@ const multiplayer = new MultiplayerClient({
     game.startSynchronizedMatch(mode, countdown || 3);
   },
   onReturnLobby: () => {
+    roomPausedBy = '';
     game.commitCurrentScore();
     game.state = 'title';
     handleStateChange('title');
     openModal('online');
     setOnlineFeedback(currentLang === 'en' ? '👑 Leader returned everyone to the Lobby!' : '👑 ¡El líder regresó a todos a la Lobby!');
+  },
+  onRoomPause: ({ paused, by }) => {
+    if (paused) {
+      roomPausedBy = by || 'Jugador';
+      if (activeModal) {
+        activeModal = null;
+        overlayFriends.classList.add('hidden');
+        overlayRanking.classList.add('hidden');
+        overlayOnline.classList.add('hidden');
+        overlayShop.classList.add('hidden');
+        overlayAccount.classList.add('hidden');
+        overlaySettings.classList.add('hidden');
+      }
+      if (game.state === 'playing' || game.state === 'paused') {
+        game.commitCurrentScore();
+        game.state = 'paused';
+        handleStateChange('paused');
+      }
+    } else {
+      roomPausedBy = '';
+      if (activeModal) {
+        activeModal = null;
+        overlayFriends.classList.add('hidden');
+        overlayRanking.classList.add('hidden');
+        overlayOnline.classList.add('hidden');
+        overlayShop.classList.add('hidden');
+        overlayAccount.classList.add('hidden');
+        overlaySettings.classList.add('hidden');
+      }
+      if (game.state === 'paused' || game.state === 'playing') {
+        game.state = 'playing';
+        handleStateChange('playing');
+        game.spawnPopup(
+          game.player.x + game.player.w / 2,
+          game.player.y - 28,
+          currentLang === 'en' ? `▶ Resumed by ${by}!` : `▶ ¡Reanudado por ${by}!`,
+          '#27AD3D'
+        );
+      }
+    }
   },
   onRoomError: (errMsg) => {
     setOnlineFeedback(errMsg, true);
@@ -1316,7 +1358,13 @@ function updateModeSelectorUi(scrollCard = false) {
     const namesEn = { free: '🧗 Free Climb', survival: '❤️ Survival', hardcore: '💀 Hardcore', lava: '🌋 Floor is Lava', elimination: '⏳ Elimination' };
     const modeName = (currentLang === 'en' ? namesEn : namesEs)[mode] || '🧗 Escalada Libre';
     const cpTag = activeCp > 0 ? ` · 🚩 Checkpoint ${activeCp}m` : '';
-    pauseModeInfo.textContent = `${modeName}${cpTag} — ${t('pauseDesc')}`;
+    if (roomPausedBy && multiplayer.roomCode) {
+      pauseModeInfo.textContent = currentLang === 'en'
+        ? `⏸ Paused by ${roomPausedBy} (${modeName}) — Anyone in the room can resume for all.`
+        : `⏸ Pausado por ${roomPausedBy} (${modeName}) — Cualquiera en la sala puede reanudar para todos.`;
+    } else {
+      pauseModeInfo.textContent = `${modeName}${cpTag} — ${t('pauseDesc')}`;
+    }
   }
 }
 
@@ -1351,6 +1399,27 @@ function renderGameOverOverlay() {
     } else {
       btnGameoverRetry.innerHTML = `▶ <span>${t('btnPlayAgain')}</span>`;
     }
+  }
+}
+
+function requestPauseToggle() {
+  if (game.state !== 'playing' && game.state !== 'paused') return;
+  const wantPause = game.state === 'playing';
+  if (multiplayer.roomCode && multiplayer.roomStatus === 'playing') {
+    roomPausedBy = wantPause ? ranking.getPlayerName() : '';
+    multiplayer.sendPause(wantPause);
+    // Aplicar también localmente de inmediato para respuesta cero lag
+    if (wantPause) {
+      game.commitCurrentScore();
+      game.state = 'paused';
+      handleStateChange('paused');
+    } else {
+      game.state = 'playing';
+      handleStateChange('playing');
+    }
+  } else {
+    roomPausedBy = '';
+    game.togglePause();
   }
 }
 
@@ -1504,7 +1573,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if ((e.code === 'Escape' || e.code === 'KeyP') && (game.state === 'playing' || game.state === 'paused')) {
-    game.togglePause();
+    requestPauseToggle();
     return;
   }
   if ((e.code === 'Enter' || e.code === 'Space') && game.state === 'title') {
@@ -1699,7 +1768,7 @@ if (btnSpecNext) {
     game.cycleSpectateTarget(1);
   });
 }
-btnResume.addEventListener('click', () => { btnResume.blur(); game.togglePause(); });
+btnResume.addEventListener('click', () => { btnResume.blur(); requestPauseToggle(); });
 if (btnGotoCheckpoint) {
   btnGotoCheckpoint.addEventListener('click', () => {
     btnGotoCheckpoint.blur();
@@ -1737,9 +1806,7 @@ if (btnTopMenu) {
 if (btnIgPause) {
   btnIgPause.addEventListener('click', () => {
     btnIgPause.blur();
-    if (game.state === 'playing' || game.state === 'paused') {
-      game.togglePause();
-    }
+    requestPauseToggle();
   });
 }
 if (btnIgRoomOpen) {

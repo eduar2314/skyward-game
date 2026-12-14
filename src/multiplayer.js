@@ -15,6 +15,7 @@ export class MultiplayerClient {
     this.onRoomError = callbacks.onRoomError || (() => {});
     this.onMatchStart = callbacks.onMatchStart || (() => {});
     this.onReturnLobby = callbacks.onReturnLobby || (() => {});
+    this.onRoomPause = callbacks.onRoomPause || (() => {});
     this.onEvent = callbacks.onEvent || (() => {});
 
     this.ws = null;
@@ -144,6 +145,11 @@ export class MultiplayerClient {
     this.sendRaw({ type: 'return_to_lobby' });
   }
 
+  sendPause(paused) {
+    if (!this.roomCode || this.roomStatus !== 'playing') return;
+    this.sendRaw({ type: 'set_pause', paused: Boolean(paused) });
+  }
+
   emitRoomChange() {
     this.onRoomChange({
       roomCode: this.roomCode,
@@ -229,6 +235,11 @@ export class MultiplayerClient {
           mode: this.roomMode || 'free'
         });
       }
+    } else if (t === 'room_pause') {
+      this.onRoomPause({
+        paused: Boolean(msg.paused),
+        by: msg.by || 'Jugador'
+      });
     } else if (t === 'room_error') {
       this.onRoomError(msg.error || 'No se pudo completar la acción en la sala.');
     } else if (t === 'room_left') {
