@@ -1068,14 +1068,15 @@ function updateHud(data) {
 
   // Pill inferior izquierda: Checkpoint (modos con bandera) o Estado de Lava / Vivos!
   if (igCheckpointPill && igCpMeters) {
+    const inOnlineRoom = Boolean(multiplayer && multiplayer.roomCode);
     if (data.gameMode === 'lava') {
       igCheckpointPill.classList.toggle('saved', false);
-      igCheckpointPill.innerHTML = `🌋 LAVA: <strong>${data.lavaMeters || 0}m</strong>${game.isInMultiplayerRoom() ? ` · 👥 ${data.aliveCount}` : ''}`;
+      igCheckpointPill.innerHTML = `🌋 LAVA: <strong>${data.lavaMeters || 0}m</strong>${inOnlineRoom ? ` · 👥 ${data.aliveCount}` : ''}`;
     } else if (data.gameMode === 'elimination') {
       igCheckpointPill.classList.toggle('saved', !data.elimInDanger && !data.eliminated);
       igCheckpointPill.innerHTML = data.eliminated
         ? `👻 ${currentLang === 'en' ? 'ELIMINATED' : 'ELIMINADO'}`
-        : `⏳ ${currentLang === 'en' ? 'TARGET' : 'META'}: <strong>${data.elimTargetMeters || 0}m</strong>${game.isInMultiplayerRoom() ? ` · 👥 ${data.aliveCount}` : ''}`;
+        : `⏳ ${currentLang === 'en' ? 'TARGET' : 'META'}: <strong>${data.elimTargetMeters || 0}m</strong>${inOnlineRoom ? ` · 👥 ${data.aliveCount}` : ''}`;
     } else {
       const cpM = data.checkpointMeters || 0;
       igCheckpointPill.classList.toggle('saved', cpM > 0);
