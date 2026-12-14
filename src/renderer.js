@@ -8320,38 +8320,41 @@ export class NightHawkRenderer {
       ctx.restore();
     }
 
-    // 5. Pedestal Dorado #1 del Campeón + Aura luminosa temática!
-    const pedY = H - 44;
+    // 5. Pedestal Dorado #1 del Campeón + Aura luminosa temática (escalado limpio al alto del canvas!)
+    const stageFit = Math.min(1, H / 215);
+    const pedH = Math.round(42 * stageFit);
+    const pedY = H - pedH;
     const auraCol = (victory.colors && victory.colors[0]) || '#FFE066';
     ctx.save();
-    const pedAura = ctx.createRadialGradient(W / 2, pedY - 6, 8, W / 2, pedY - 6, 86);
+    const pedAura = ctx.createRadialGradient(W / 2, pedY - 6, 8, W / 2, pedY - 6, 86 * stageFit);
     pedAura.addColorStop(0, auraCol);
     pedAura.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.globalAlpha = 0.35 + Math.sin(elapsedSec * 5) * 0.12;
     ctx.fillStyle = pedAura;
-    ctx.beginPath(); ctx.ellipse(W / 2, pedY - 4, 86, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(W / 2, pedY - 4, 86 * stageFit, 18 * stageFit, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
     ctx.save();
+    const pedW = Math.round(146 * stageFit);
     const pedGrad = ctx.createLinearGradient(0, pedY, 0, H);
     pedGrad.addColorStop(0, '#FFF09E');
     pedGrad.addColorStop(0.45, '#F5B82E');
     pedGrad.addColorStop(1, '#B8720C');
     ctx.fillStyle = pedGrad;
     ctx.strokeStyle = '#5E3606';
-    ctx.lineWidth = 3;
-    this.roundRect(ctx, W / 2 - 74, pedY, 148, 50, 14);
+    ctx.lineWidth = 2.6;
+    this.roundRect(ctx, W / 2 - pedW / 2, pedY, pedW, pedH + 8, 12);
     ctx.fill(); ctx.stroke();
 
     ctx.fillStyle = '#FFF9D6';
-    this.roundRect(ctx, W / 2 - 80, pedY - 6, 160, 12, 6);
+    this.roundRect(ctx, W / 2 - pedW / 2 - 5, pedY - 5, pedW + 10, 10, 5);
     ctx.fill(); ctx.stroke();
 
     ctx.fillStyle = '#5E3606';
-    ctx.font = '900 19px "Trebuchet MS", system-ui, sans-serif';
+    ctx.font = `900 ${Math.round(18 * stageFit)}px "Trebuchet MS", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('👑 #1', W / 2, pedY + 23);
+    ctx.fillText('👑 #1', W / 2, pedY + pedH * 0.54);
     ctx.restore();
 
     // 6. Coreografía personalizada del Personaje según la Victoria equipada!
@@ -8368,7 +8371,7 @@ export class NightHawkRenderer {
 
     if (isLevitate) {
       // ¡Levitación heroica con brazos en alto y aura orbital bajo los pies!
-      hopHeight = 20 + Math.sin(elapsedSec * 3.4) * 9;
+      hopHeight = (16 + Math.sin(elapsedSec * 3.4) * 7) * stageFit;
       squash = 1.04 + Math.sin(elapsedSec * 3.4) * 0.03;
       heroTilt = Math.sin(elapsedSec * 2.2) * 0.08;
       heroVy = -240;
@@ -8376,36 +8379,36 @@ export class NightHawkRenderer {
       // Aro mágico luminoso girando bajo las botas al levitar!
       ctx.save();
       ctx.strokeStyle = auraCol;
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.4;
       ctx.globalAlpha = 0.78;
       ctx.beginPath();
-      ctx.ellipse(W / 2, pedY - 6, 36 + Math.sin(elapsedSec * 6) * 4, 7.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2, pedY - 5, (34 + Math.sin(elapsedSec * 6) * 4) * stageFit, 6.5 * stageFit, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     } else if (isDisco) {
       // Baile disco rítmico balanceándose de lado a lado!
       const beat = elapsedSec * 4.4;
-      hopHeight = Math.abs(Math.sin(beat)) * 16;
+      hopHeight = Math.abs(Math.sin(beat)) * 14 * stageFit;
       heroTilt = Math.sin(beat * 0.5) * 0.16;
       squash = 0.94 + Math.abs(Math.sin(beat)) * 0.12;
       facing = Math.sin(beat * 0.5) >= 0 ? 1 : -1;
-      heroVy = hopHeight > 6 ? -200 : 0;
+      heroVy = hopHeight > 5 ? -200 : 0;
     } else if (isElectric) {
       // Supercarga eléctrica vibrante sobre el pedestal!
-      hopHeight = 14 + Math.sin(elapsedSec * 5) * 6;
+      hopHeight = (12 + Math.sin(elapsedSec * 5) * 5) * stageFit;
       heroTilt = Math.sin(elapsedSec * 32) * 0.05;
       heroVy = -220;
       ctx.save();
       ctx.strokeStyle = '#FFF475';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(W / 2, pedY - 46 - hopHeight, 44 + Math.sin(elapsedSec * 22) * 4, 0, Math.PI * 2);
+      ctx.arc(W / 2, pedY - 40 * stageFit - hopHeight, (40 + Math.sin(elapsedSec * 22) * 4) * stageFit, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     } else {
       const hopSpeed = isFastHop ? 3.1 : 2.15;
       const hopCycle = (elapsedSec * hopSpeed) % 1;
-      hopHeight = Math.sin(hopCycle * Math.PI) * (isFastHop ? 30 : 32);
+      hopHeight = Math.sin(hopCycle * Math.PI) * (isFastHop ? 24 : 26) * stageFit;
       squash = hopCycle < 0.14 ? 0.88 : (hopCycle > 0.86 ? 0.90 : 1.0 + Math.sin(hopCycle * Math.PI) * 0.1);
       heroVy = hopCycle < 0.5 ? -220 : 180;
     }
@@ -8416,21 +8419,22 @@ export class NightHawkRenderer {
       ctx.save();
       for (let k = 0; k < 10; k++) {
         const a = elapsedSec * 3.5 + (k * Math.PI * 2) / 10;
-        const rx = W / 2 + Math.cos(a) * (44 + Math.sin(elapsedSec * 5 + k) * 8);
-        const ry = (pedY - 42 - hopHeight * 0.65) + Math.sin(a) * 18;
+        const rx = W / 2 + Math.cos(a) * (42 + Math.sin(elapsedSec * 5 + k) * 7) * stageFit;
+        const ry = (pedY - 38 * stageFit - hopHeight * 0.65) + Math.sin(a) * 16 * stageFit;
         ctx.fillStyle = tCols[k % tCols.length];
         ctx.globalAlpha = 0.72;
-        ctx.beginPath(); ctx.arc(rx, ry, 3.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(rx, ry, 3.6 * stageFit, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
 
-    // 7. Personaje del Ganador en GRANDE (2.15x) con su traje y accesorios exactos celebrando!
+    // 7. Personaje del Ganador en GRANDE (escalado limpio para 0 recortes tanto en Tienda como en Podio!)
     const stretchX = 1 / Math.sqrt(squash);
+    const heroScale = 2.15 * stageFit;
     ctx.save();
-    ctx.translate(W / 2, pedY - 5 - hopHeight);
+    ctx.translate(W / 2, pedY - 4 - hopHeight);
     ctx.rotate(heroTilt);
-    ctx.scale(2.15, 2.15);
+    ctx.scale(heroScale, heroScale);
     this.drawHero(ctx, {
       x: -17,
       y: -44,
