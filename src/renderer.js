@@ -362,7 +362,7 @@ export class NightHawkRenderer {
       if (core.y < camTop - 50 || core.y > camTop + H + 50) continue;
       this.drawStarCollectible(ctx, core, i);
     }
-    if ((game.gameMode === 'survival' || game.gameMode === 'lava') && game.level.heals) {
+    if ((game.hasHealsActive ? game.hasHealsActive() : (game.gameMode === 'survival' || game.gameMode === 'lava')) && game.level.heals) {
       for (const heal of game.level.heals) {
         if (heal.collected) continue;
         if (heal.y < camTop - 55 || heal.y > camTop + H + 55) continue;
@@ -486,14 +486,29 @@ export class NightHawkRenderer {
       this.drawHero(ctx, game.player, game.time, game.nightFactor || 0, game.flyMode, localSkinId, null, localHatId, localBootsId, localShirtId, localBackpackId);
     }
 
-    // Mini barra de vida flotante sobre el héroe al recibir daño o curarse en Supervivencia / Lava
-    if (!game.eliminated && (game.gameMode === 'survival' || game.gameMode === 'lava') && game.hpBarTimer > 0 && game.maxHp > 0) {
+    // Mini barra de vida flotante sobre el héroe al recibir daño o curarse
+    if (!game.eliminated && (game.hasHealsActive ? game.hasHealsActive() : (game.gameMode === 'survival' || game.gameMode === 'lava')) && game.hpBarTimer > 0 && game.maxHp > 0) {
       this.drawHeroMiniHp(ctx, game.player, game.hp, game.maxHp, game.hpBarTimer);
     }
 
     // 10B. MODO EL SUELO ES LAVA: Mar de lava ardiente subiendo en tiempo real!
     if (game.lava && game.lava.active) {
       this.drawRisingLava(ctx, game.lava, camTop, H, game.time);
+    }
+
+    // 10B-2. MODO INUNDACIÓN / BUCEO: Agua cristalina subiendo + burbujas de oxígeno!
+    if (game.water && game.water.active) {
+      this.drawRisingWater(ctx, game.water, game, camTop, H, game.time);
+    }
+
+    // 10B-3. MODO PERSECUCIÓN DE JEFE: Leviatán del Abismo gigante + esferas de fuego!
+    if (game.boss && game.boss.active) {
+      this.drawAbyssBoss(ctx, game.boss, camTop, H, game.time);
+    }
+
+    // 10B-4. MODO TORMENTA TÓXICA: Manto de niebla ácida ascendente en la base!
+    if (game.storm && game.storm.active) {
+      this.drawStormToxicFloor(ctx, game.storm, camTop, H, game.time);
     }
 
     // 10C. MODO ELIMINACIÓN (solo): Línea brillante de ritmo ascendente!
@@ -520,9 +535,19 @@ export class NightHawkRenderer {
 
     ctx.restore();
 
-    // 13B. Capa de iluminación nocturna + cono de luz de la lámpara frontal del explorador!
-    if (game.nightFactor > 0.02) {
+    // 13B. Capa de iluminación nocturna + cono de luz de la lámpara frontal del explorador (y Modo Apagón 🔦)!
+    if (game.nightFactor > 0.02 || game.gameMode === 'darkness') {
       this.drawNightLighting(ctx, game, W, H, camLeft, camTop);
+    }
+
+    // 13B-2. Oleadas de visibilidad y arena/esporas en Modo Tormenta Tóxica 🌪️
+    if (game.storm && game.storm.active) {
+      this.drawStormScreenOverlay(ctx, game, W, H, camLeft, camTop);
+    }
+
+    // 13B-3. Manchas viscosas en pantalla del Cañón de Lodo 💩 (duran 3s y escurren!)
+    if (game.mudTimer > 0 && game.mudSplats && game.mudSplats.length > 0) {
+      this.drawMudSplats(ctx, game, W, H);
     }
 
     // 13C. Avisos en el borde superior para Bolas de Fuego que van a caer en vertical!
@@ -3404,6 +3429,30 @@ export class NightHawkRenderer {
       this.drawPlatformSpikes(ctx, drawX, drawY, p.w, p.spikeState, time);
     }
 
+    // ⚡ Superficie electrificada temporalmente por el Cañón Eléctrico Tesla!
+    if (p.electrifiedTimer && p.electrifiedTimer > 0) {
+      ctx.save();
+      const pulse = 0.65 + Math.sin(time * 28) * 0.35;
+      ctx.strokeStyle = `rgba(92, 242, 255, ${0.85 * pulse})`;
+      ctx.lineWidth = 3;
+      this.roundRect(ctx, drawX - 2, drawY - 2, p.w + 4, p.h + 4, 9);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFF36B';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      const bolts = Math.max(3, Math.floor(p.w / 26));
+      for (let i = 0; i <= bolts; i++) {
+        const bx = drawX + 6 + ((p.w - 12) * i) / bolts;
+        const jag = (i === 0 || i === bolts) ? 0 : (((i + Math.floor(time * 22)) % 2 === 0 ? -1 : 1) * 6);
+        const by = drawY - 2 + jag;
+        if (i === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -3716,7 +3765,11 @@ export class NightHawkRenderer {
       sticky: '#F5B82E',
       bubble: '#FF85D8',
       fan: '#FF7B3B',
-      confuse: '#9C5CFF'
+      confuse: '#9C5CFF',
+      warp: '#3CE8FF',
+      mud: '#8B5428',
+      tesla: '#29B6F6',
+      windblast: '#B8DCE8'
     }[variant] || PALETTE.goldMain;
 
     const kickX = -dir * Math.cos(ang) * t.recoil * 6;
@@ -3755,6 +3808,32 @@ export class NightHawkRenderer {
       this.roundRect(ctx, dir > 0 ? 20 : -26, -13, 6, 26, 3);
       ctx.fill();
       ctx.stroke();
+    } else if (variant === 'windblast') {
+      // Boquilla ancha de turbina de aire comprimido 💨
+      ctx.fillStyle = '#5B768A';
+      ctx.beginPath();
+      ctx.moveTo(dir * 4, -8);
+      ctx.lineTo(dir * 25, -14);
+      ctx.lineTo(dir * 25, 14);
+      ctx.lineTo(dir * 4, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#E6FBFF';
+      this.roundRect(ctx, dir > 0 ? 21 : -26, -14, 5, 28, 2.5);
+      ctx.fill();
+      ctx.stroke();
+    } else if (variant === 'tesla') {
+      // Cañón Bobina Tesla con anillos conductores ⚡
+      this.roundRect(ctx, dir > 0 ? 4 : -25, -8, 21, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#5CF2FF';
+      for (const rx of [9, 15, 21]) {
+        this.roundRect(ctx, dir > 0 ? rx : -rx - 3, -11, 3, 22, 1.5);
+        ctx.fill();
+        ctx.stroke();
+      }
     } else {
       this.roundRect(ctx, dir > 0 ? 4 : -24, -9, 20, 18, 4);
       ctx.fill();
@@ -3764,7 +3843,9 @@ export class NightHawkRenderer {
         diagonal: PALETTE.sparkCyan,
         freeze: '#C8FCFF',
         sticky: '#FFE066',
-        confuse: '#D9A8FF'
+        confuse: '#D9A8FF',
+        warp: '#B86BFF',
+        mud: '#C4844A'
       }[variant];
       if (bandCol) {
         ctx.fillStyle = bandCol;
@@ -3808,6 +3889,26 @@ export class NightHawkRenderer {
         ctx.strokeStyle = PALETTE.crystalPurple;
         ctx.lineWidth = 1.8;
         ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 1.35); ctx.stroke();
+      } else if (variant === 'warp') {
+        ctx.strokeStyle = '#9C4DFF';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(0, 0, 3.6, 0.3, Math.PI * 1.8); ctx.stroke();
+      } else if (variant === 'mud') {
+        ctx.fillStyle = '#6E3F19';
+        ctx.beginPath(); ctx.arc(0, 0.5, 3.5, 0, Math.PI * 2); ctx.fill();
+      } else if (variant === 'tesla') {
+        ctx.strokeStyle = '#0095E8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(1.5, -4); ctx.lineTo(-2, 0); ctx.lineTo(1, 0); ctx.lineTo(-1.5, 4);
+        ctx.stroke();
+      } else if (variant === 'windblast') {
+        ctx.strokeStyle = '#2498D8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, -2); ctx.lineTo(3.5, -2);
+        ctx.moveTo(-4, 1.5); ctx.lineTo(3, 1.5);
+        ctx.stroke();
       }
     }
 
@@ -3830,7 +3931,11 @@ export class NightHawkRenderer {
         sticky: '#FFE066',
         bubble: '#FFC4F2',
         fan: '#FFB26B',
-        confuse: '#D6A8FF'
+        confuse: '#D6A8FF',
+        warp: '#7AF6FF',
+        mud: '#9E6230',
+        tesla: '#68F6FF',
+        windblast: '#E4FAFF'
       }[variant] || '#FFF6C8';
       ctx.save();
       for (let i = 0; i < b.trail.length; i++) {
@@ -3910,6 +4015,87 @@ export class NightHawkRenderer {
       ctx.arc(0, 0, b.r - 4, 0, Math.PI * 1.45);
       ctx.stroke();
       ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    if (variant === 'warp') {
+      // 🌀 Orbe Vórtice de Portal Teletransportador (espiral cian-violeta!)
+      ctx.save();
+      ctx.rotate(b.spin || 0);
+      const wg = ctx.createRadialGradient(0, 0, 2, 0, 0, b.r);
+      wg.addColorStop(0, '#FFFFFF');
+      wg.addColorStop(0.45, '#58F5FF');
+      wg.addColorStop(1, '#8E3DFF');
+      ctx.fillStyle = wg;
+      ctx.strokeStyle = '#3B1878';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath(); ctx.arc(0, 0, b.r * 0.62, 0, Math.PI * 1.25); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, b.r * 0.34, Math.PI, Math.PI * 2.2); ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
+
+    if (variant === 'mud') {
+      // 💩 Bola de Lodo Viscoso con gotitas y brillo húmedo!
+      ctx.fillStyle = '#7A471E';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+      ctx.arc(-b.r * 0.48, b.r * 0.28, b.r * 0.42, 0, Math.PI * 2);
+      ctx.arc(b.r * 0.45, -b.r * 0.25, b.r * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#A86A38';
+      ctx.beginPath(); ctx.ellipse(-3.5, -4, 4.5, 2.5, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (variant === 'tesla') {
+      // ⚡ Esfera Eléctrica Tesla con rayos chispeantes alrededor!
+      const tg = ctx.createRadialGradient(0, 0, 2, 0, 0, b.r);
+      tg.addColorStop(0, '#FFFFFF');
+      tg.addColorStop(0.55, '#68F6FF');
+      tg.addColorStop(1, '#1488E8');
+      ctx.fillStyle = tg;
+      ctx.strokeStyle = '#0E3B6E';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      ctx.strokeStyle = '#FFF36B';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 4; k++) {
+        const a = (b.spin || 0) + (k * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (b.r * 0.5), Math.sin(a) * (b.r * 0.5));
+        ctx.lineTo(Math.cos(a + 0.25) * (b.r + 4), Math.sin(a + 0.25) * (b.r + 4));
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (variant === 'windblast') {
+      // 💨 Ráfaga de Aire Comprimido Retropropulsor (ondas sónicas blancas/cian!)
+      const d = b.dir || 1;
+      ctx.scale(d, 1);
+      ctx.strokeStyle = 'rgba(235, 252, 255, 0.95)';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      for (let w = 0; w < 3; w++) {
+        const ox = 5 - w * 6;
+        const rad = b.r - w * 2.5;
+        ctx.globalAlpha = 1 - w * 0.24;
+        ctx.beginPath();
+        ctx.arc(ox - 4, 0, Math.max(4, rad), -0.82, 0.82);
+        ctx.stroke();
+      }
       ctx.restore();
       return;
     }
@@ -5448,16 +5634,56 @@ export class NightHawkRenderer {
       return;
     }
 
-    // 1. Aviso de cuenta regresiva inicial de la Lava (3..2..1)
+    // 1. Aviso de cuenta regresiva inicial de la Lava / Agua / Jefe / Tormenta (3..2..1)
     if (game.lava && game.lava.active && game.lava.graceTimer > 0) {
       const sec = Math.ceil(game.lava.graceTimer);
       this.drawCenterAlertPill(ctx, W, 86, `🌋 ¡LA LAVA SUBE EN ${sec}... ¡SUBE YA!`, '#FF5722', '#FFF3D6');
+      return;
+    }
+    if (game.water && game.water.active && game.water.graceTimer > 0) {
+      const sec = Math.ceil(game.water.graceTimer);
+      this.drawCenterAlertPill(ctx, W, 86, `🌊 ¡INUNDACIÓN EN ${sec}... ¡TOMA ALTURA!`, '#1488D8', '#E8FBFF');
+      return;
+    }
+    if (game.boss && game.boss.active && game.boss.graceTimer > 0) {
+      const sec = Math.ceil(game.boss.graceTimer);
+      this.drawCenterAlertPill(ctx, W, 86, `🐉 ¡EL LEVIATÁN DEL ABISMO DESPIERTA EN ${sec}!`, '#8E1C4A', '#FFE8F2');
+      return;
+    }
+    if (game.storm && game.storm.active && game.storm.graceTimer > 0) {
+      const sec = Math.ceil(game.storm.graceTimer);
+      this.drawCenterAlertPill(ctx, W, 86, `🌪️ ¡TORMENTA TÓXICA EN ${sec}... ¡CORRE ARRIBA!`, '#5B7A18', '#F4FFD8');
       return;
     }
 
     // 2. En Modo Espectador la barra interactiva inferior (#spectator-bar) muestra los controles ◀/▶
     if (game.eliminated) {
       return;
+    }
+
+    // 2B. Alertas dinámicas de Oxígeno, Rugido del Jefe y Ráfagas de Tormenta!
+    if (game.water && game.water.active && game.water.submerged && game.water.oxygen <= 42) {
+      const oxy = Math.ceil(game.water.oxygen);
+      const urgent = oxy <= 18;
+      this.drawCenterAlertPill(
+        ctx,
+        W,
+        88,
+        `🫧 ¡OXÍGENO BAJO (${oxy}%)! ¡NADA ARRIBA O TOMA BURBUJAS!`,
+        urgent ? '#D91438' : '#0E78C8',
+        '#FFFFFF'
+      );
+    } else if (game.boss && game.boss.active && (game.boss.roarWarn > 0 || game.boss.surgeActive)) {
+      const msg = game.boss.surgeActive
+        ? '🐉🔥 ¡EMBESTIDA Y LLAMAS DEL LEVIATÁN! ¡ESQUIVA!'
+        : `🐉⚠️ ¡EL JEFE VA A RUGIR EN ${game.boss.roarWarn.toFixed(1)}s!`;
+      this.drawCenterAlertPill(ctx, W, 88, msg, game.boss.surgeActive ? '#C9184A' : '#7A2458', '#FFF0F6');
+    } else if (game.storm && game.storm.active && (game.storm.gustWarn > 0 || game.storm.gustActive)) {
+      const arrow = game.storm.gustDir > 0 ? '▶▶ DERECHA ▶▶' : '◀◀ IZQUIERDA ◀◀';
+      const msg = game.storm.gustActive
+        ? `💨 ¡VENDAVAL ACTIVO HACIA ${arrow}! (AGÁCHATE)`
+        : `🌪️ ¡VIENTO HURACANADO (${arrow}) EN ${game.storm.gustWarn.toFixed(1)}s!`;
+      this.drawCenterAlertPill(ctx, W, 88, msg, game.storm.gustActive ? '#B86E14' : '#6A7A18', '#FFFBE6');
     }
 
     // 3. Cuenta regresiva dramática en Modo ELIMINACIÓN cuando vas en último lugar!
@@ -5501,6 +5727,369 @@ export class NightHawkRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, W / 2, y + pillH / 2 + 0.5, pillW - 16);
+    ctx.restore();
+  }
+
+  /**
+   * 🌊 MODO INUNDACIÓN / BUCEO: Agua cristalina ascendente, olas espumosas, burbujas de aire O₂
+   * y medidor flotante de oxígeno junto al explorador cuando bucea!
+   */
+  drawRisingWater(ctx, water, game, camTop, H, time) {
+    const surfaceY = water.y;
+    const botY = camTop + H + 120;
+    const L = WORLD.wallThickness;
+    const R = WORLD.width - WORLD.wallThickness;
+
+    if (surfaceY <= botY) {
+      ctx.save();
+      const topY = Math.max(camTop - 40, surfaceY);
+
+      // Cuerpo de agua oceánica traslúcida
+      ctx.beginPath();
+      ctx.moveTo(L, botY);
+      ctx.lineTo(L, surfaceY);
+      const segs = 28;
+      for (let i = 0; i <= segs; i++) {
+        const px = L + ((R - L) * i) / segs;
+        const wave = Math.sin(time * 3.8 + i * 0.6) * 5.5 + Math.cos(time * 5.6 - i * 0.95) * 2.5;
+        ctx.lineTo(px, surfaceY + wave);
+      }
+      ctx.lineTo(R, botY);
+      ctx.closePath();
+
+      const wGrad = ctx.createLinearGradient(0, topY, 0, topY + 380);
+      wGrad.addColorStop(0, 'rgba(42, 198, 255, 0.46)');
+      wGrad.addColorStop(0.35, 'rgba(18, 138, 224, 0.56)');
+      wGrad.addColorStop(1, 'rgba(10, 68, 148, 0.72)');
+      ctx.fillStyle = wGrad;
+      ctx.fill();
+
+      // Cresta espumosa blanca/cian en la superficie
+      ctx.strokeStyle = 'rgba(225, 252, 255, 0.92)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const px = L + ((R - L) * i) / segs;
+        const wave = Math.sin(time * 3.8 + i * 0.6) * 5.5 + Math.cos(time * 5.6 - i * 0.95) * 2.5;
+        if (i === 0) ctx.moveTo(px, surfaceY + wave);
+        else ctx.lineTo(px, surfaceY + wave);
+      }
+      ctx.stroke();
+
+      // Burbujas grandes de aire respirable (O₂)
+      if (water.bubbles) {
+        for (const bb of water.bubbles) {
+          if (bb.y < camTop - 40 || bb.y > botY) continue;
+          const bg = ctx.createRadialGradient(bb.x - 4, bb.y - 4, 2, bb.x, bb.y, bb.r);
+          bg.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+          bg.addColorStop(0.55, 'rgba(145, 244, 255, 0.55)');
+          bg.addColorStop(1, 'rgba(40, 195, 255, 0.85)');
+          ctx.fillStyle = bg;
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(bb.x, bb.y, bb.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#0A4B78';
+          ctx.font = '900 9px "Trebuchet MS", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('O₂', bb.x, bb.y + 0.5);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Mini barra flotante de Oxígeno sobre el héroe cuando está sumergido o recuperando aire
+    if (!game.eliminated && (water.submerged || water.oxygen < water.maxOxygen - 0.5)) {
+      const p = game.player;
+      const bw = 48;
+      const bh = 8;
+      const bx = p.x + p.w / 2 - bw / 2;
+      const by = p.y - 22;
+      const frac = Math.max(0, Math.min(1, water.oxygen / Math.max(1, water.maxOxygen)));
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 34, 62, 0.88)';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      this.roundRect(ctx, bx, by, bw, bh, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = frac <= 0.25 ? '#FF4B6E' : '#3CE8FF';
+      if (frac > 0) {
+        this.roundRect(ctx, bx + 1.5, by + 1.5, (bw - 3) * frac, bh - 3, 3);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
+   * 🐉 MODO PERSECUCIÓN DE JEFE: Colosal Leviatán / Dragón del Abismo ascendiendo desde abajo
+   * con tentáculos acorazados laterales, cuernos, ojos incandescentes, fauces dentadas y bolas de fuego!
+   */
+  drawAbyssBoss(ctx, boss, camTop, H, time) {
+    const L = WORLD.wallThickness;
+    const R = WORLD.width - WORLD.wallThickness;
+    const midX = (L + R) / 2;
+    const jawY = boss.y;
+    const botY = camTop + H + 160;
+
+    // Esferas volcánicas escupidas por el Jefe
+    if (boss.fireballs && boss.fireballs.length > 0) {
+      ctx.save();
+      for (const bf of boss.fireballs) {
+        if (bf.y < camTop - 60 || bf.y > botY) continue;
+        const fg = ctx.createRadialGradient(bf.x, bf.y, 2, bf.x, bf.y, bf.r * 1.35);
+        fg.addColorStop(0, '#FFF8B8');
+        fg.addColorStop(0.5, '#FF4D79');
+        fg.addColorStop(1, 'rgba(158, 18, 84, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(bf.x, bf.y, bf.r * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#FF2E63';
+        ctx.strokeStyle = '#3B0822';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(bf.x, bf.y, bf.r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (jawY > botY + 60) return;
+
+    ctx.save();
+    // Niebla oscura abismal debajo del Jefe
+    const abyssGrad = ctx.createLinearGradient(0, jawY - 70, 0, jawY + 260);
+    abyssGrad.addColorStop(0, 'rgba(92, 16, 56, 0)');
+    abyssGrad.addColorStop(0.32, 'rgba(110, 18, 68, 0.72)');
+    abyssGrad.addColorStop(0.65, '#2E0B2C');
+    abyssGrad.addColorStop(1, '#140418');
+    ctx.fillStyle = abyssGrad;
+    ctx.fillRect(L, jawY - 70, R - L, Math.max(280, botY - jawY + 90));
+
+    // Tentáculos / espirales acorazadas a izquierda y derecha
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 2; k++) {
+        const baseX = midX + side * (175 + k * 125);
+        const sway = Math.sin(time * 3.6 + k * 1.7 + side) * 26;
+        ctx.strokeStyle = '#4E164B';
+        ctx.lineWidth = 26 - k * 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(baseX, jawY + 180);
+        ctx.quadraticCurveTo(baseX + sway, jawY + 60, baseX - sway * 0.7, jawY - 12 + k * 14);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FF3E78';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+      }
+    }
+
+    // Cabeza colosal del Dragón / Leviatán del Abismo en el centro
+    const roarOpen = (boss.surgeActive ? 22 : (boss.roarWarn > 0 ? 14 + Math.sin(time * 24) * 5 : 5 + Math.sin(time * 4) * 3));
+    const headW = 250;
+
+    // Cuernos curvos laterales
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#2A0B28';
+      ctx.strokeStyle = '#FF4D79';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(midX + side * 88, jawY + 28);
+      ctx.quadraticCurveTo(midX + side * 168, jawY - 10, midX + side * 148, jawY - 54);
+      ctx.quadraticCurveTo(midX + side * 116, jawY - 12, midX + side * 62, jawY + 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Cráneo / mandíbula superior acorazada
+    const headGrad = ctx.createLinearGradient(0, jawY - 26, 0, jawY + 110);
+    headGrad.addColorStop(0, '#6B1D5C');
+    headGrad.addColorStop(0.5, '#3D0F3B');
+    headGrad.addColorStop(1, '#1F0622');
+    ctx.fillStyle = headGrad;
+    ctx.strokeStyle = '#18031A';
+    ctx.lineWidth = 4;
+    this.roundRect(ctx, midX - headW / 2, jawY - 14 - roarOpen * 0.4, headW, 118, 34);
+    ctx.fill();
+    ctx.stroke();
+
+    // Fauces incandescentes abiertas en el centro
+    const mouthW = 176;
+    const mouthH = 26 + roarOpen;
+    const mouthY = jawY + 26;
+    const mGrad = ctx.createRadialGradient(midX, mouthY + mouthH / 2, 6, midX, mouthY + mouthH / 2, mouthW * 0.6);
+    mGrad.addColorStop(0, '#FFF59E');
+    mGrad.addColorStop(0.45, '#FF3870');
+    mGrad.addColorStop(1, '#5E0B2E');
+    ctx.fillStyle = mGrad;
+    this.roundRect(ctx, midX - mouthW / 2, mouthY, mouthW, mouthH, 12);
+    ctx.fill();
+
+    // Colmillos afilados superiores e inferiores
+    ctx.fillStyle = '#FFF6E5';
+    ctx.strokeStyle = '#2B0820';
+    ctx.lineWidth = 2;
+    const teeth = 7;
+    for (let i = 0; i < teeth; i++) {
+      const tx = midX - mouthW / 2 + 16 + (i * (mouthW - 32)) / (teeth - 1);
+      ctx.beginPath();
+      ctx.moveTo(tx - 7, mouthY);
+      ctx.lineTo(tx, mouthY + 14);
+      ctx.lineTo(tx + 7, mouthY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(tx - 6, mouthY + mouthH);
+      ctx.lineTo(tx, mouthY + mouthH - 12);
+      ctx.lineTo(tx + 6, mouthY + mouthH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Ojos brillantes furiosos del Leviatán
+    for (const side of [-1, 1]) {
+      const ex = midX + side * 62;
+      const ey = jawY + 8 - roarOpen * 0.3;
+      ctx.fillStyle = boss.surgeActive || boss.roarWarn > 0 ? '#FFF36B' : '#FF4D79';
+      ctx.beginPath();
+      ctx.moveTo(ex - side * 24, ey - 4);
+      ctx.quadraticCurveTo(ex, ey - 16, ex + side * 20, ey + 4);
+      ctx.quadraticCurveTo(ex, ey + 12, ex - side * 24, ey - 4);
+      ctx.fill();
+
+      ctx.fillStyle = '#1F0418';
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 3.5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 🌪️ MODO TORMENTA TÓXICA: Manto inferior de niebla ácida ascendente + oleada de visibilidad en pantalla!
+   */
+  drawStormToxicFloor(ctx, storm, camTop, H, time) {
+    const surfaceY = storm.y;
+    const botY = camTop + H + 120;
+    if (surfaceY > botY) return;
+    const L = WORLD.wallThickness;
+    const R = WORLD.width - WORLD.wallThickness;
+
+    ctx.save();
+    const fGrad = ctx.createLinearGradient(0, surfaceY - 65, 0, surfaceY + 210);
+    fGrad.addColorStop(0, 'rgba(168, 240, 50, 0)');
+    fGrad.addColorStop(0.28, 'rgba(154, 224, 42, 0.45)');
+    fGrad.addColorStop(0.6, 'rgba(84, 152, 24, 0.82)');
+    fGrad.addColorStop(1, 'rgba(34, 72, 16, 0.95)');
+    ctx.fillStyle = fGrad;
+    ctx.fillRect(L, surfaceY - 65, R - L, Math.max(260, botY - surfaceY + 80));
+
+    // Nubes burbujeantes tóxicas en la cresta
+    for (let i = 0; i <= 14; i++) {
+      const px = L + ((R - L) * i) / 14;
+      const py = surfaceY + Math.sin(time * 3.2 + i * 0.9) * 9;
+      ctx.fillStyle = 'rgba(196, 255, 92, 0.36)';
+      ctx.beginPath();
+      ctx.arc(px, py, 28 + (i % 3) * 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawStormScreenOverlay(ctx, game, W, H, camLeft, camTop) {
+    const storm = game.storm;
+    const hz = Math.max(0.18, Math.min(0.86, storm.hazeIntensity || 0.45));
+    const p = (game.eliminated && game.getSpectateTarget && game.getSpectateTarget()) || game.player;
+    const px = (p.x + p.w / 2) - camLeft;
+    const py = (p.y + p.h / 2) - camTop;
+
+    ctx.save();
+    // Velo de tormenta de arena/esporas que cierra el rango de visión alrededor del jugador por oleadas
+    const visInner = 95 + (1 - hz) * 120;
+    const visOuter = 235 + (1 - hz) * 260;
+    const sg = ctx.createRadialGradient(px, py, visInner, px, py, visOuter);
+    sg.addColorStop(0, 'rgba(176, 148, 64, 0.04)');
+    sg.addColorStop(0.55, `rgba(156, 132, 52, ${(hz * 0.55).toFixed(3)})`);
+    sg.addColorStop(1, `rgba(112, 96, 36, ${(hz * 0.88).toFixed(3)})`);
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Ráfagas de partículas de arena y esporas cruzando la pantalla
+    const windDir = storm.gustActive ? storm.gustDir : (storm.gustDir || 1);
+    const speedMult = storm.gustActive ? 780 : 280;
+    ctx.strokeStyle = storm.gustActive ? 'rgba(255, 240, 175, 0.58)' : 'rgba(220, 238, 130, 0.32)';
+    ctx.lineWidth = storm.gustActive ? 2.4 : 1.6;
+    for (let i = 0; i < 26; i++) {
+      const seed = i * 137.5;
+      const sx = (((seed + game.time * speedMult * windDir) % (W + 120)) + (W + 120)) % (W + 120) - 60;
+      const sy = ((seed * 3.1 + game.time * 55) % (H + 40)) - 20;
+      const len = storm.gustActive ? 38 : 16;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + windDir * len, sy + 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * 💩 Manchas viscosas de barro en la pantalla del jugador (duran 3 segundos y escurren!)
+   */
+  drawMudSplats(ctx, game, W, H) {
+    const fade = Math.min(1, game.mudTimer / 0.75);
+    ctx.save();
+    ctx.globalAlpha = 0.88 * fade;
+
+    for (let idx = 0; idx < game.mudSplats.length; idx++) {
+      const sp = game.mudSplats[idx];
+      const cx = sp.nx * W;
+      const cy = sp.ny * H + (sp.drip || 0);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(sp.rot || 0);
+
+      ctx.fillStyle = '#5C3314';
+      ctx.strokeStyle = '#381D0A';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sp.rx, sp.ry, 0, 0, Math.PI * 2);
+      ctx.ellipse(-sp.rx * 0.55, sp.ry * 0.25, sp.rx * 0.48, sp.ry * 0.44, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(sp.rx * 0.52, -sp.ry * 0.22, sp.rx * 0.44, sp.ry * 0.40, 0.4, 0, Math.PI * 2);
+      ctx.ellipse(sp.rx * 0.15, sp.ry * 0.65, sp.rx * 0.36, sp.ry * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gotas escurriendo hacia abajo
+      ctx.fillStyle = '#5C3314';
+      const dripLen = 18 + (sp.drip || 0) * 0.85;
+      this.roundRect(ctx, -12, sp.ry * 0.55, 11, dripLen, 5.5);
+      ctx.fill();
+      this.roundRect(ctx, 22, sp.ry * 0.45, 9, dripLen * 0.75, 4.5);
+      ctx.fill();
+
+      // Brillo húmedo viscoso
+      ctx.fillStyle = 'rgba(186, 124, 72, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(-sp.rx * 0.28, -sp.ry * 0.3, sp.rx * 0.36, sp.ry * 0.18, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -8889,7 +9478,10 @@ export class NightHawkRenderer {
    */
   drawNightLighting(ctx, game, W, H, camLeft, camTop) {
     const lctx = this.lightCtx;
-    const nf = Math.max(0, Math.min(0.72, game.nightFactor));
+    const isDarknessMode = game.gameMode === 'darkness';
+    const nf = isDarknessMode
+      ? Math.max(0.94, Math.min(0.96, game.nightFactor || 0.95))
+      : Math.max(0, Math.min(0.72, game.nightFactor));
     const p = (game.eliminated && game.getSpectateTarget && game.getSpectateTarget()) || game.player;
     const cb = p.crouchBlend || 0;
 
@@ -8899,10 +9491,10 @@ export class NightHawkRenderer {
     const lampX = px + p.facing * 12;
     const lampY = footY - (42 - cb * 16);
 
-    // 1. Velo azul noche semitransparente (lo demás se ve menos, pero nunca negro total!)
+    // 1. Velo nocturno (en Modo Apagón 🔦 es oscuridad profunda real!)
     lctx.globalCompositeOperation = 'source-over';
     lctx.clearRect(0, 0, W, H);
-    lctx.fillStyle = `rgba(11, 18, 46, ${nf})`;
+    lctx.fillStyle = isDarknessMode ? `rgba(5, 8, 22, ${nf})` : `rgba(11, 18, 46, ${nf})`;
     lctx.fillRect(0, 0, W, H);
 
     // 2. Recortar luces suaves con destination-out
@@ -8919,14 +9511,14 @@ export class NightHawkRenderer {
       lctx.fill();
     };
 
-    // Halo cercano alrededor del explorador para ver siempre dónde pisas
-    punchGlow(px, footY - 18, 28, 138, 0.96);
+    // Halo cercano alrededor del explorador (más compacto en Modo Apagón para depender del cono!)
+    punchGlow(px, footY - 18, isDarknessMode ? 18 : 28, isDarknessMode ? 88 : 138, 0.97);
 
     // Cono direccional de la lámpara de la frente!
     const aimTilt = p.vy < -180 ? -0.22 : (p.vy > 220 ? 0.22 : (p.crouching ? 0.08 : -0.06));
     const baseAngle = p.facing > 0 ? aimTilt : Math.PI - aimTilt;
-    const beamLen = 375;
-    const spread = 0.46; // ~26 grados a cada lado
+    const beamLen = isDarknessMode ? 410 : 375;
+    const spread = isDarknessMode ? 0.44 : 0.46;
 
     lctx.save();
     lctx.beginPath();
@@ -8936,28 +9528,48 @@ export class NightHawkRenderer {
 
     const coneGrad = lctx.createRadialGradient(lampX, lampY, 10, lampX, lampY, beamLen);
     coneGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
-    coneGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.92)');
-    coneGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.45)');
+    coneGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.94)');
+    coneGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.5)');
     coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     lctx.fillStyle = coneGrad;
     lctx.fill();
     lctx.restore();
 
-    // Pequeños halos de luz en elementos luminosos (estrellas, rayos, láseres, orbes, trampolines)
+    // Pequeños halos de luz en elementos luminosos (estrellas, rayos, láseres, orbes, balas y banderas)
     for (const c of game.level.cores) {
       if (c.collected) continue;
       const sx = c.x - camLeft;
       const sy = c.y - camTop;
       if (sy < -60 || sy > H + 60) continue;
-      punchGlow(sx, sy, 6, 56, 0.72);
+      punchGlow(sx, sy, 8, isDarknessMode ? 64 : 56, 0.82);
     }
-    if ((game.gameMode === 'survival' || game.gameMode === 'lava') && game.level.heals) {
+    if ((game.hasHealsActive ? game.hasHealsActive() : (game.gameMode === 'survival' || game.gameMode === 'lava')) && game.level.heals) {
       for (const h of game.level.heals) {
         if (h.collected) continue;
         const sx = h.x - camLeft;
         const sy = h.y - camTop;
         if (sy < -60 || sy > H + 60) continue;
         punchGlow(sx, sy, 8, 66, 0.8);
+      }
+    }
+    if (isDarknessMode) {
+      // En Modo Apagón, las balas, sierras y banderas emiten destellos guía!
+      for (const b of game.projectiles) {
+        const sx = b.x - camLeft;
+        const sy = b.y - camTop;
+        if (sy < -60 || sy > H + 60) continue;
+        punchGlow(sx, sy, 6, 52, 0.85);
+      }
+      for (const s of game.level.saws) {
+        const sx = s.x - camLeft;
+        const sy = s.y - camTop;
+        if (sy < -60 || sy > H + 60) continue;
+        punchGlow(sx, sy, 5, 44, 0.55);
+      }
+      for (const m of game.level.milestones || []) {
+        const sy = m.y - camTop;
+        if (sy < -80 || sy > H + 80) continue;
+        punchGlow((m.x + m.w / 2) - camLeft, sy - 24, 14, 96, 0.88);
       }
     }
 

@@ -47,8 +47,8 @@ export class NightHawkGame {
     this.flyMode = false;
     this.usedFlyThisRun = false;
 
-    // Modos de juego: 'free' | 'survival' | 'hardcore' | 'lava' | 'elimination'
-    const validModes = ['free', 'survival', 'hardcore', 'lava', 'elimination'];
+    // Modos de juego: 'free' | 'survival' | 'hardcore' | 'lava' | 'water' | 'boss' | 'darkness' | 'storm' | 'elimination'
+    const validModes = ['free', 'survival', 'hardcore', 'lava', 'water', 'boss', 'darkness', 'storm', 'elimination'];
     const savedMode = localStorage.getItem('skyward_game_mode_v1');
     this.gameMode = validModes.includes(savedMode) ? savedMode : 'free';
     this.maxHp = 0;
@@ -68,7 +68,12 @@ export class NightHawkGame {
     this.playerBumpCooldowns = new Map();
     this.hadRoomOpponents = false;
     this.matchResult = null;
+    this.mudTimer = 0;
+    this.mudSplats = [];
     this.lava = { active: false, y: 64, graceTimer: 3.2, speed: 48 };
+    this.water = { active: false, y: 64, graceTimer: 3.0, speed: 42, oxygen: 100, maxOxygen: 100, submerged: false, bubbles: [], bubbleSpawnTimer: 0.6, drownTick: 0 };
+    this.boss = { active: false, y: 115, graceTimer: 3.2, speed: 44, roarWarn: 0, surgeActive: false, fireballs: [], lastCycleIdx: -1 };
+    this.storm = { active: false, y: 76, graceTimer: 3.2, speed: 40, hazeIntensity: 0.25, gustDir: 0, gustWarn: 0, gustActive: false, lastGustIdx: -1, toxicTick: 0 };
     this.elim = {
       active: false,
       graceTimer: 5.0,
@@ -91,16 +96,42 @@ export class NightHawkGame {
     return Boolean(this.multiplayer && this.multiplayer.roomCode);
   }
 
+  isBattleRoyaleMode(mode = this.gameMode) {
+    return mode === 'lava' || mode === 'water' || mode === 'boss' || mode === 'storm' || mode === 'elimination';
+  }
+
   hasHealthBar() {
-    return this.gameMode === 'survival' || this.gameMode === 'hardcore' || this.gameMode === 'lava';
+    return (
+      this.gameMode === 'survival' ||
+      this.gameMode === 'hardcore' ||
+      this.gameMode === 'lava' ||
+      this.gameMode === 'water' ||
+      this.gameMode === 'boss' ||
+      this.gameMode === 'storm'
+    );
+  }
+
+  hasHealsActive() {
+    return (
+      this.gameMode === 'survival' ||
+      this.gameMode === 'lava' ||
+      this.gameMode === 'water' ||
+      this.gameMode === 'boss' ||
+      this.gameMode === 'storm'
+    );
   }
 
   hasCheckpoints() {
-    return this.gameMode === 'free' || this.gameMode === 'survival' || this.gameMode === 'hardcore';
+    return (
+      this.gameMode === 'free' ||
+      this.gameMode === 'survival' ||
+      this.gameMode === 'hardcore' ||
+      this.gameMode === 'darkness'
+    );
   }
 
   getSavedSoloCheckpoint(mode = this.gameMode) {
-    if (mode === 'lava' || mode === 'elimination') return 0;
+    if (this.isBattleRoyaleMode(mode)) return 0;
     try {
       const raw = localStorage.getItem(`skyward_checkpoint_${mode}_v1`);
       const m = parseInt(raw || '0', 10);
@@ -111,7 +142,7 @@ export class NightHawkGame {
   }
 
   saveSoloCheckpoint(meters, mode = this.gameMode) {
-    if (mode === 'lava' || mode === 'elimination') return;
+    if (this.isBattleRoyaleMode(mode)) return;
     try {
       if (meters > 0) {
         localStorage.setItem(`skyward_checkpoint_${mode}_v1`, String(meters));
@@ -122,7 +153,7 @@ export class NightHawkGame {
   }
 
   setGameMode(mode) {
-    const validModes = ['free', 'survival', 'hardcore', 'lava', 'elimination'];
+    const validModes = ['free', 'survival', 'hardcore', 'lava', 'water', 'boss', 'darkness', 'storm', 'elimination'];
     const valid = validModes.includes(mode) ? mode : 'free';
     this.gameMode = valid;
     try { localStorage.setItem('skyward_game_mode_v1', valid); } catch {}
@@ -132,7 +163,13 @@ export class NightHawkGame {
   }
 
   initModeHealth() {
-    if (this.gameMode === 'survival' || this.gameMode === 'lava') {
+    if (
+      this.gameMode === 'survival' ||
+      this.gameMode === 'lava' ||
+      this.gameMode === 'water' ||
+      this.gameMode === 'boss' ||
+      this.gameMode === 'storm'
+    ) {
       this.maxHp = 100;
       this.hp = 100;
       this.displayHp = 100;
@@ -158,11 +195,47 @@ export class NightHawkGame {
     this.lastStartBeepSec = 10;
     this.playerBumpCooldowns = new Map();
     this.matchResult = null;
+    this.mudTimer = 0;
+    this.mudSplats = [];
     this.lava = {
       active: this.gameMode === 'lava',
       y: 64,
       graceTimer: 3.2,
       speed: 48
+    };
+    this.water = {
+      active: this.gameMode === 'water',
+      y: 64,
+      graceTimer: 3.0,
+      speed: 42,
+      oxygen: 100,
+      maxOxygen: 100,
+      submerged: false,
+      bubbles: [],
+      bubbleSpawnTimer: 0.6,
+      drownTick: 0
+    };
+    this.boss = {
+      active: this.gameMode === 'boss',
+      y: 115,
+      graceTimer: 3.2,
+      speed: 44,
+      roarWarn: 0,
+      surgeActive: false,
+      fireballs: [],
+      lastCycleIdx: -1
+    };
+    this.storm = {
+      active: this.gameMode === 'storm',
+      y: 76,
+      graceTimer: 3.2,
+      speed: 40,
+      hazeIntensity: 0.28,
+      gustDir: 0,
+      gustWarn: 0,
+      gustActive: false,
+      lastGustIdx: -1,
+      toxicTick: 0
     };
     this.elim = {
       active: this.gameMode === 'elimination',
@@ -486,6 +559,8 @@ export class NightHawkGame {
     p.scaleX = 0.85;
     p.scaleY = 1.2;
     this.respawnTimer = 0;
+    this.mudTimer = 0;
+    this.mudSplats = [];
     this.projectiles = [];
     this.fireballs = [];
 
@@ -533,9 +608,21 @@ export class NightHawkGame {
         gravity: 240
       });
 
-      // En EL SUELO ES LAVA no hay respawn: mueres (o quedas espectando hasta el último vivo en sala!)
+      // En modos Battle Royale (Lava, Agua, Jefe del Abismo, Tormenta) no hay respawn: mueres o quedas espectando hasta el último vivo!
       if (this.gameMode === 'lava') {
         this.eliminateLocalPlayer('🌋 ¡TE CONSUMIÓ LA LAVA!');
+        return true;
+      }
+      if (this.gameMode === 'water') {
+        this.eliminateLocalPlayer('🌊 ¡TE QUEDASTE SIN OXÍGENO!');
+        return true;
+      }
+      if (this.gameMode === 'boss') {
+        this.eliminateLocalPlayer('🐉 ¡DEVORADO POR EL ABISMO!');
+        return true;
+      }
+      if (this.gameMode === 'storm') {
+        this.eliminateLocalPlayer('🌪️ ¡CONSUMIDO POR LA TORMENTA!');
         return true;
       }
 
@@ -845,6 +932,387 @@ export class NightHawkGame {
     }
   }
 
+  /**
+   * 🌊 MODO INUNDACIÓN / BUCEO (water):
+   * - El nivel se inunda desde abajo (sincronizado al milisegundo con el reloj del servidor en salas!).
+   * - Bajo el agua no mueres al instante: nadas con flotabilidad suave, gastas barra de Oxígeno (🫧 100%)
+   *   y puedes recoger Burbujas de Aire ascendentes o salir a la superficie para respirar!
+   */
+  updateWaterMode(dt) {
+    if (!this.water || !this.water.active) return;
+
+    if (this.syncGoAt && this.isInMultiplayerRoom()) {
+      const elapsed = Math.max(0, this.multiplayer.getMatchElapsed());
+      const grace = 3.0;
+      if (elapsed < grace) {
+        const prevSec = Math.ceil(this.water.graceTimer);
+        this.water.graceTimer = Math.max(0, grace - elapsed);
+        const curSec = Math.ceil(this.water.graceTimer);
+        if (curSec > 0 && curSec < prevSec) this.sfx.countdownTick(curSec <= 1);
+        this.water.y = 64;
+        return;
+      }
+      if (this.water.graceTimer > 0) {
+        this.water.graceTimer = 0;
+        this.sfx.splash();
+        if (!this.eliminated) {
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌊 ¡LA INUNDACIÓN SUBE!', '#28B8FF');
+        }
+      }
+      const t = elapsed - grace;
+      const tCap = 50 / 0.48;
+      const dist = t <= tCap
+        ? (43 * t + 0.24 * t * t)
+        : (43 * tCap + 0.24 * tCap * tCap + 93 * (t - tCap));
+      this.water.speed = 43 + Math.min(50, t * 0.48);
+      this.water.y = 64 - dist;
+    } else {
+      if (this.water.graceTimer > 0) {
+        const prevSec = Math.ceil(this.water.graceTimer);
+        this.water.graceTimer = Math.max(0, this.water.graceTimer - dt);
+        const curSec = Math.ceil(this.water.graceTimer);
+        if (curSec > 0 && curSec < prevSec) this.sfx.countdownTick(curSec <= 1);
+        if (this.water.graceTimer <= 0) {
+          this.sfx.splash();
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌊 ¡LA INUNDACIÓN SUBE!', '#28B8FF');
+        }
+        return;
+      }
+      const baseSpeed = 43 + Math.min(50, this.runTime * 0.48);
+      const gap = this.water.y - (this.player.y + this.player.h);
+      const catchUp = (!this.eliminated && gap > 380) ? 1.55 : 1.0;
+      this.water.speed = baseSpeed * catchUp;
+      this.water.y -= this.water.speed * dt;
+    }
+
+    // Generar burbujas grandes de aire respirable bajo la superficie!
+    this.water.bubbleSpawnTimer -= dt;
+    if (this.water.bubbleSpawnTimer <= 0 && this.water.bubbles.length < 12) {
+      this.water.bubbleSpawnTimer = 0.75 + Math.random() * 0.55;
+      const minX = WORLD.wallThickness + 45;
+      const maxX = WORLD.width - WORLD.wallThickness - 45;
+      this.water.bubbles.push({
+        x: minX + Math.random() * (maxX - minX),
+        y: Math.max(this.water.y + 80, this.camera.y + 340),
+        r: 13 + Math.random() * 4,
+        vy: -(75 + Math.random() * 35),
+        wobble: Math.random() * Math.PI * 2
+      });
+    }
+
+    const p = this.player;
+    const px = p.x + p.w / 2;
+    const py = p.y + p.h / 2;
+
+    for (let i = this.water.bubbles.length - 1; i >= 0; i--) {
+      const bb = this.water.bubbles[i];
+      bb.wobble += dt * 4.2;
+      bb.y += bb.vy * dt;
+      bb.x += Math.sin(bb.wobble) * 24 * dt;
+
+      if (bb.y <= this.water.y + 6) {
+        this.water.bubbles.splice(i, 1);
+        continue;
+      }
+
+      if (!this.eliminated && !this.flyMode) {
+        const dx = px - bb.x;
+        const dy = py - bb.y;
+        if (dx * dx + dy * dy <= (bb.r + 20) * (bb.r + 20)) {
+          this.water.bubbles.splice(i, 1);
+          this.water.oxygen = Math.min(this.water.maxOxygen, this.water.oxygen + 38);
+          this.sfx.bubbleAir();
+          this.spawnParticles(bb.x, bb.y, 10, {
+            color: '#9EF8FF',
+            speedMin: 35,
+            speedMax: 130,
+            gravity: -90
+          });
+          this.spawnPopup(px, p.y - 16, '🫧 +38% OXÍGENO', '#38D9FF');
+        }
+      }
+    }
+
+    if (!this.eliminated && !this.flyMode) {
+      const headSubmerged = (p.y + p.h * 0.38) > this.water.y;
+      if (headSubmerged !== this.water.submerged) {
+        this.water.submerged = headSubmerged;
+        this.sfx.splash();
+        this.spawnParticles(px, this.water.y, 12, {
+          color: '#7CEEFF',
+          speedMin: 50,
+          speedMax: 190,
+          angleMin: -Math.PI,
+          angleMax: 0,
+          gravity: 320
+        });
+      }
+
+      if (headSubmerged) {
+        this.water.oxygen = Math.max(0, this.water.oxygen - 13.5 * dt);
+        if (this.water.oxygen <= 0) {
+          this.water.drownTick += dt;
+          if (this.water.drownTick >= 0.78) {
+            this.water.drownTick = 0;
+            this.sfx.hit();
+            this.triggerShake(7);
+            const died = this.takeDamage(25, '🫧 ¡SIN OXÍGENO!');
+            if (!died) {
+              this.spawnPopup(px, p.y - 16, '🫧 ¡SIN OXÍGENO! -25 ❤️', '#28B8FF');
+            }
+          }
+        }
+      } else {
+        this.water.drownTick = 0;
+        if (this.water.oxygen < this.water.maxOxygen) {
+          this.water.oxygen = Math.min(this.water.maxOxygen, this.water.oxygen + 48 * dt);
+        }
+      }
+    }
+  }
+
+  /**
+   * 🐉 MODO PERSECUCIÓN DEL JEFE DEL ABISMO (boss):
+   * - Un colosal Leviatán del Abismo asciende desde las profundidades (sincronizado por reloj en sala!).
+   * - Cada 8 segundos ruge, embiste con acelerón y escupe esferas volcánicas hacia arriba!
+   */
+  updateBossMode(dt) {
+    if (!this.boss || !this.boss.active) return;
+
+    let t = 0;
+    if (this.syncGoAt && this.isInMultiplayerRoom()) {
+      const elapsed = Math.max(0, this.multiplayer.getMatchElapsed());
+      const grace = 3.2;
+      if (elapsed < grace) {
+        const prevSec = Math.ceil(this.boss.graceTimer);
+        this.boss.graceTimer = Math.max(0, grace - elapsed);
+        const curSec = Math.ceil(this.boss.graceTimer);
+        if (curSec > 0 && curSec < prevSec) this.sfx.countdownTick(curSec <= 1);
+        this.boss.y = 115;
+        return;
+      }
+      if (this.boss.graceTimer > 0) {
+        this.boss.graceTimer = 0;
+        this.sfx.bossRoar();
+        this.triggerShake(10);
+        if (!this.eliminated) {
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🐉 ¡EL LEVIATÁN TE PERSIGUE!', '#FF4B6E');
+        }
+      }
+      t = elapsed - grace;
+      const tCap = 52 / 0.5;
+      const baseDist = t <= tCap
+        ? (44 * t + 0.25 * t * t)
+        : (44 * tCap + 0.25 * tCap * tCap + 96 * (t - tCap));
+      const cyc = t % 8.0;
+      const surgeBonus = cyc > 6.2 ? Math.sin(((cyc - 6.2) / 1.8) * Math.PI) * 38 : 0;
+      this.boss.speed = 44 + Math.min(52, t * 0.5);
+      this.boss.y = 115 - baseDist - surgeBonus;
+    } else {
+      if (this.boss.graceTimer > 0) {
+        const prevSec = Math.ceil(this.boss.graceTimer);
+        this.boss.graceTimer = Math.max(0, this.boss.graceTimer - dt);
+        const curSec = Math.ceil(this.boss.graceTimer);
+        if (curSec > 0 && curSec < prevSec) this.sfx.countdownTick(curSec <= 1);
+        if (this.boss.graceTimer <= 0) {
+          this.sfx.bossRoar();
+          this.triggerShake(10);
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🐉 ¡EL LEVIATÁN TE PERSIGUE!', '#FF4B6E');
+        }
+        return;
+      }
+      t = Math.max(0, this.runTime - 3.2);
+      const cyc = t % 8.0;
+      const surgeMult = cyc >= 6.2 ? 1.65 : 1.0;
+      const baseSpeed = 44 + Math.min(52, t * 0.5);
+      const gap = this.boss.y - (this.player.y + this.player.h);
+      const catchUp = (!this.eliminated && gap > 360) ? 1.55 : 1.0;
+      this.boss.speed = baseSpeed * surgeMult * catchUp;
+      this.boss.y -= this.boss.speed * dt;
+    }
+
+    // Ciclo determinista de Rugido y Disparo de Esferas del Abismo cada 8.0s!
+    const cycleIdx = Math.floor(t / 8.0);
+    const cyc = t % 8.0;
+    this.boss.roarWarn = (cyc >= 5.0 && cyc < 6.2) ? (6.2 - cyc) : 0;
+    this.boss.surgeActive = cyc >= 6.2;
+
+    if (cyc >= 6.2 && this.boss.lastCycleIdx !== cycleIdx) {
+      this.boss.lastCycleIdx = cycleIdx;
+      this.sfx.bossRoar();
+      this.triggerShake(8);
+      const center = WORLD.width / 2;
+      const spreadX = [-155, 0, 155];
+      const pickA = spreadX[cycleIdx % 3];
+      const pickB = spreadX[(cycleIdx + 1) % 3];
+      for (const ox of [pickA, pickB]) {
+        this.boss.fireballs.push({
+          x: center + ox,
+          y: this.boss.y - 18,
+          vx: ox * -0.28,
+          vy: -390,
+          r: 16,
+          life: 2.8
+        });
+      }
+    }
+
+    const p = this.player;
+    for (let i = this.boss.fireballs.length - 1; i >= 0; i--) {
+      const bf = this.boss.fireballs[i];
+      bf.life -= dt;
+      bf.x += bf.vx * dt;
+      bf.y += bf.vy * dt;
+      if (bf.life <= 0) {
+        this.boss.fireballs.splice(i, 1);
+        continue;
+      }
+      if (!this.eliminated && !this.flyMode && p.invulnTimer <= 0) {
+        const cx = Math.max(p.x + 3, Math.min(bf.x, p.x + p.w - 3));
+        const cy = Math.max(p.y + 3, Math.min(bf.y, p.y + p.h - 3));
+        const dx = bf.x - cx;
+        const dy = bf.y - cy;
+        if (dx * dx + dy * dy <= bf.r * bf.r) {
+          this.boss.fireballs.splice(i, 1);
+          const pushDir = (p.x + p.w / 2) < bf.x ? -1 : 1;
+          this.applyKnockback(pushDir * 290, -340, '🔥 ¡LLAMA DEL JEFE!', 20);
+        }
+      }
+    }
+
+    // Colisión con las fauces del Leviatán del Abismo!
+    if (!this.eliminated && !this.flyMode) {
+      if (p.y + p.h >= this.boss.y + 6) {
+        p.y = this.boss.y - p.h + 2;
+        p.vy = -850;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.springBoost = true;
+        p.fallPeakY = p.y;
+        p.scaleX = 0.76;
+        p.scaleY = 1.34;
+        if (p.invulnTimer <= 0) {
+          p.invulnTimer = 1.0;
+          this.sfx.bossRoar();
+          this.triggerShake(12);
+          this.spawnParticles(p.x + p.w / 2, this.boss.y, 26, {
+            color: '#FF3870',
+            speedMin: 90,
+            speedMax: 300,
+            angleMin: -Math.PI,
+            angleMax: 0,
+            gravity: 300
+          });
+          const died = this.takeDamage(34, '🐉 ¡MORDIDA DEL ABISMO!');
+          if (!died) {
+            this.spawnPopup(p.x + p.w / 2, p.y - 18, '🐉 ¡MORDIDA! -34 ❤️', '#FF3870');
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * 🌪️ MODO TORMENTA TÓXICA / ARENA (storm):
+   * - Oleadas dinámicas de polvo/niebla reducen y abren el rango de visibilidad por pulsos.
+   * - Ráfagas huracanadas laterales periódicas empujan a los escaladores (¡agáchate para resistir!).
+   * - Un manto denso de Niebla Tóxica sube desde abajo drenando vida a los rezagados.
+   */
+  updateStormMode(dt) {
+    if (!this.storm || !this.storm.active) return;
+
+    let t = 0;
+    if (this.syncGoAt && this.isInMultiplayerRoom()) {
+      const elapsed = Math.max(0, this.multiplayer.getMatchElapsed());
+      const grace = 3.2;
+      if (elapsed < grace) {
+        const prevSec = Math.ceil(this.storm.graceTimer);
+        this.storm.graceTimer = Math.max(0, grace - elapsed);
+        const curSec = Math.ceil(this.storm.graceTimer);
+        if (curSec > 0 && curSec < prevSec) this.sfx.countdownTick(curSec <= 1);
+        this.storm.y = 76;
+        return;
+      }
+      if (this.storm.graceTimer > 0) {
+        this.storm.graceTimer = 0;
+        this.sfx.windBlast();
+        if (!this.eliminated) {
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌪️ ¡TORMENTA TÓXICA EN ASCENSO!', '#C8E638');
+        }
+      }
+      t = elapsed - grace;
+      const tCap = 46 / 0.45;
+      const dist = t <= tCap
+        ? (40 * t + 0.225 * t * t)
+        : (40 * tCap + 0.225 * tCap * tCap + 86 * (t - tCap));
+      this.storm.speed = 40 + Math.min(46, t * 0.45);
+      this.storm.y = 76 - dist;
+    } else {
+      if (this.storm.graceTimer > 0) {
+        const prevSec = Math.ceil(this.storm.graceTimer);
+        this.storm.graceTimer = Math.max(0, this.storm.graceTimer - dt);
+        const curSec = Math.ceil(this.storm.graceTimer);
+        if (curSec > 0 && curSec < prevSec) this.sfx.countdownTick(curSec <= 1);
+        if (this.storm.graceTimer <= 0) {
+          this.sfx.windBlast();
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌪️ ¡TORMENTA TÓXICA EN ASCENSO!', '#C8E638');
+        }
+        return;
+      }
+      t = Math.max(0, this.runTime - 3.2);
+      const baseSpeed = 40 + Math.min(46, t * 0.45);
+      const gap = this.storm.y - (this.player.y + this.player.h);
+      const catchUp = (!this.eliminated && gap > 380) ? 1.55 : 1.0;
+      this.storm.speed = baseSpeed * catchUp;
+      this.storm.y -= this.storm.speed * dt;
+    }
+
+    // Oleada de visibilidad (se cierra hasta 0.84 y se despeja a 0.24 rítmicamente)
+    this.storm.hazeIntensity = 0.54 + Math.sin(t * 0.65 - 0.8) * 0.30;
+
+    // Ráfagas laterales deterministas cada 9.5s (sincronizadas para todos en sala!)
+    const gustIdx = Math.floor(t / 9.5);
+    const gCyc = t % 9.5;
+    const dir = (gustIdx % 2 === 0) ? 1 : -1;
+    this.storm.gustDir = dir;
+    this.storm.gustWarn = (gCyc >= 5.2 && gCyc < 6.7) ? (6.7 - gCyc) : 0;
+    this.storm.gustActive = gCyc >= 6.7;
+    if (this.storm.gustActive && this.storm.lastGustIdx !== gustIdx) {
+      this.storm.lastGustIdx = gustIdx;
+      this.sfx.windBlast();
+    }
+
+    // Si caes dentro del manto inferior de Niebla Tóxica: rebote de tos y daño ácido!
+    if (!this.eliminated && !this.flyMode) {
+      const p = this.player;
+      if (p.y + p.h >= this.storm.y + 6) {
+        p.y = this.storm.y - p.h + 2;
+        p.vy = -760;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.springBoost = true;
+        p.fallPeakY = p.y;
+        if (p.invulnTimer <= 0) {
+          p.invulnTimer = 0.95;
+          this.sfx.hit();
+          this.triggerShake(9);
+          this.spawnParticles(p.x + p.w / 2, this.storm.y, 20, {
+            color: '#A8F032',
+            speedMin: 70,
+            speedMax: 240,
+            angleMin: -Math.PI,
+            angleMax: 0,
+            gravity: 220
+          });
+          const died = this.takeDamage(22, '☣️ ¡NIEBLA TÓXICA!');
+          if (!died) {
+            this.spawnPopup(p.x + p.w / 2, p.y - 16, '☣️ ¡NIEBLA TÓXICA! -22 ❤️', '#A8F032');
+          }
+        }
+      }
+    }
+  }
+
   updateEliminationMode(dt) {
     if (!this.elim.active) return;
 
@@ -1075,10 +1543,20 @@ export class NightHawkGame {
     const step = Math.min(dt, 0.033);
     this.time += step;
 
-    // Transición suave de oscuridad nocturna incluso en pausa/menú/espectador según el mundo visible
+    // Transición suave de oscuridad nocturna incluso en pausa/menú/espectador según el mundo visible (o Modo Apagón 🔦!)
     const curSec = getSectorForMeters(this.getViewMeters());
-    const targetNightNow = this.nightModeOverride ? Math.max(0.66, curSec.night || 0) : (curSec.night || 0);
-    this.nightFactor += (targetNightNow - this.nightFactor) * Math.min(1, step * 3.5);
+    const targetNightNow = this.gameMode === 'darkness'
+      ? 0.95
+      : (this.nightModeOverride ? Math.max(0.66, curSec.night || 0) : (curSec.night || 0));
+    this.nightFactor += (targetNightNow - this.nightFactor) * Math.min(1, step * (this.gameMode === 'darkness' ? 6.0 : 3.5));
+
+    if (this.mudTimer > 0 && this.state === 'playing') {
+      this.mudTimer = Math.max(0, this.mudTimer - step);
+      for (const sp of this.mudSplats) {
+        sp.drip = (sp.drip || 0) + step * 22;
+      }
+      if (this.mudTimer <= 0) this.mudSplats = [];
+    }
 
     if (this.player.emoteTimer > 0) {
       this.player.emoteTimer = Math.max(0, this.player.emoteTimer - step);
@@ -1241,8 +1719,11 @@ export class NightHawkGame {
       this.checkBattleRoyaleEnd();
     }
 
-    // 4B. Actualizar Lava Ascendente y Modo Eliminación!
+    // 4B. Actualizar Lava Ascendente, Inundación, Jefe del Abismo, Tormenta y Eliminación!
     this.updateRisingLava(step);
+    this.updateWaterMode(step);
+    this.updateBossMode(step);
+    this.updateStormMode(step);
     this.updateEliminationMode(step);
     this.checkBattleRoyaleEnd();
 
@@ -1337,9 +1818,11 @@ export class NightHawkGame {
       this.currentSectorId = sector.id;
     }
 
-    // Transición suave de oscuridad nocturna (o modo noche activado manualmente)
-    const targetNight = this.nightModeOverride ? Math.max(0.66, sector.night || 0) : (sector.night || 0);
-    this.nightFactor += (targetNight - this.nightFactor) * Math.min(1, step * 2.8);
+    // Transición suave de oscuridad nocturna (o modo noche activado manualmente / Modo Apagón 🔦)
+    const targetNight = this.gameMode === 'darkness'
+      ? 0.95
+      : (this.nightModeOverride ? Math.max(0.66, sector.night || 0) : (sector.night || 0));
+    this.nightFactor += (targetNight - this.nightFactor) * Math.min(1, step * (this.gameMode === 'darkness' ? 6.0 : 2.8));
 
     this.keys.jumpJustPressed = false;
     this.emitHud();
@@ -1418,6 +1901,29 @@ export class NightHawkGame {
           p.tilt = Math.max(-0.42, Math.min(0.42, p.tilt));
         } else {
           p.tilt += (0 - p.tilt) * Math.min(1, dt * 4.5);
+        }
+      }
+
+      // ⚡ Plataforma temporalmente electrificada por un Cañón Eléctrico Tesla!
+      if (p.electrifiedTimer && p.electrifiedTimer > 0) {
+        p.electrifiedTimer = Math.max(0, p.electrifiedTimer - dt);
+        if (
+          p.electrifiedTimer > 0 &&
+          !this.eliminated &&
+          !this.flyMode &&
+          this.player.grounded &&
+          this.player.onPlatform === p &&
+          this.player.invulnTimer <= 0
+        ) {
+          const pushDir = (this.player.x + this.player.w / 2) < (p.x + p.w / 2) ? -1 : 1;
+          this.sfx.zap();
+          this.spawnParticles(this.player.x + this.player.w / 2, p.y, 16, {
+            color: '#5CF2FF',
+            speedMin: 65,
+            speedMax: 220,
+            gravity: 160
+          });
+          this.applyKnockback(pushDir * 235, -345, '⚡ ¡SUPERFICIE ELECTRIFICADA!', 15);
         }
       }
     }
@@ -1581,9 +2087,21 @@ export class NightHawkGame {
           vx = dir * 165;
         } else if (t.variant === 'confuse') {
           vx = dir * 205;
+        } else if (t.variant === 'warp') {
+          vx = dir * 198;
+        } else if (t.variant === 'mud') {
+          vx = dir * 196;
+          vy = -34;
+          ay = 62;
+        } else if (t.variant === 'tesla') {
+          vx = dir * 210;
+        } else if (t.variant === 'windblast') {
+          vx = dir * 275;
         }
 
-        const pRadius = t.variant === 'bubble' ? 15 : (t.variant === 'freeze' || t.variant === 'sticky' ? 13 : 12);
+        const pRadius = t.variant === 'windblast'
+          ? 16
+          : (t.variant === 'bubble' ? 15 : (t.variant === 'warp' ? 14 : (t.variant === 'freeze' || t.variant === 'sticky' || t.variant === 'mud' || t.variant === 'tesla' ? 13 : 12)));
         this.projectiles.push({
           x: sx,
           y: sy,
@@ -1605,7 +2123,11 @@ export class NightHawkGame {
           freeze: '#98F5FF',
           sticky: '#FFD24D',
           bubble: '#FFB8F0',
-          confuse: '#C48CFF'
+          confuse: '#C48CFF',
+          warp: '#7CF5FF',
+          mud: '#8F582A',
+          tesla: '#5CF2FF',
+          windblast: '#E8FCFF'
         }[t.variant] || PALETTE.cream;
         this.spawnParticles(sx, sy, 8, {
           color: muzzleColor,
@@ -1643,7 +2165,26 @@ export class NightHawkGame {
 
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      b.spin += dt * (b.variant === 'curve' ? 14 : 6) * b.dir;
+      b.spin += dt * (b.variant === 'curve' || b.variant === 'warp' ? 14 : 6) * b.dir;
+
+      // ⚡ Cañón Eléctrico Encadenado: al rozar cerca de plataformas (o del agua), electrifica temporalmente la superficie!
+      if (b.variant === 'tesla') {
+        for (const plat of this.level.platforms) {
+          if (plat.type === 'crumble' && plat.crumbleState === 'gone') continue;
+          if (plat.type === 'blink' && !plat.blinkSolid) continue;
+          if (b.x >= plat.x - 18 && b.x <= plat.x + plat.w + 18 && Math.abs(b.y - plat.y) <= 34) {
+            if (!plat.electrifiedTimer || plat.electrifiedTimer < 0.4) {
+              this.spawnParticles(Math.max(plat.x, Math.min(plat.x + plat.w, b.x)), plat.y, 5, {
+                color: '#5CF2FF',
+                speedMin: 35,
+                speedMax: 115,
+                gravity: 80
+              });
+            }
+            plat.electrifiedTimer = 3.0;
+          }
+        }
+      }
 
       const outBounds =
         b.life <= 0 ||
@@ -2105,8 +2646,37 @@ export class NightHawkGame {
       }
     }
 
+    // 🌪️ Ráfaga global de Modo Tormenta Tóxica / Arena (¡agacharse reduce 75% el vendaval!)
+    if (this.storm && this.storm.active && this.storm.gustActive) {
+      p.sideWindDir = this.storm.gustDir;
+      const stormPush = (isSticky && p.grounded) ? 0.1 : (p.grounded ? (p.crouching ? 0.22 : 0.58) : 0.95);
+      p.vx += this.storm.gustDir * 440 * stormPush * dt;
+      const cap = ph.maxSpeed + 150;
+      if (Math.abs(p.vx) > cap) p.vx = Math.sign(p.vx) * cap;
+    }
+
+    const inWater = Boolean(this.water && this.water.active && (p.y + p.h * 0.55 > this.water.y));
+
     if (p.jumpBufferTimer > 0 && p.stunTimer <= 0 && p.freezeTimer <= 0) {
-      if (p.coyoteTimer > 0) {
+      if (inWater && p.coyoteTimer <= 0) {
+        // 🌊 Brazada de nado bajo el agua: puedes nadar hacia arriba en cualquier momento para buscar aire!
+        p.vy = -335;
+        p.grounded = false;
+        p.onPlatform = null;
+        p.jumpBufferTimer = 0;
+        p.wallJumpsUsed = 0;
+        p.scaleX = 0.84;
+        p.scaleY = 1.18;
+        this.sfx.bubblePop();
+        this.spawnParticles(p.x + p.w / 2, p.y + p.h - 4, 6, {
+          color: '#9EF8FF',
+          speedMin: 25,
+          speedMax: 90,
+          gravity: -110,
+          lifeMin: 0.18,
+          lifeMax: 0.36
+        });
+      } else if (p.coyoteTimer > 0) {
         if (p.crouching) {
           const feetY = p.y + p.h;
           p.crouching = false;
@@ -2198,10 +2768,17 @@ export class NightHawkGame {
     // Vórtices / Imanes aéreos 🌀 (atraen suavemente al jugador cuando salta cerca!)
     this.applyVortexForces(dt);
 
-    // Gravedad (mantener ↓ en el aire permite bajar ligeramente más rápido!)
+    // Gravedad (mantener ↓ en el aire permite bajar ligeramente más rápido; bajo el agua flotas y nadas más lento!)
     const fastFallMult = (!p.grounded && this.keys.down && p.vy > 0 && !p.inWind) ? 1.45 : 1.0;
-    p.vy += ph.gravity * fastFallMult * dt;
-    if (p.vy > ph.maxFallSpeed) p.vy = ph.maxFallSpeed;
+    if (inWater) {
+      p.vx *= Math.pow(0.86, dt * 10);
+      p.vy += ph.gravity * 0.36 * fastFallMult * dt;
+      const waterMaxFall = this.keys.down ? 245 : 170;
+      if (p.vy > waterMaxFall) p.vy = waterMaxFall;
+    } else {
+      p.vy += ph.gravity * fastFallMult * dt;
+      if (p.vy > ph.maxFallSpeed) p.vy = ph.maxFallSpeed;
+    }
 
     if (p.grounded || p.vy <= 0) {
       p.fallPeakY = p.y;
@@ -2344,8 +2921,8 @@ export class NightHawkGame {
               ? `¡HASTA EL NÚCLEO! -${dropM}m`
               : `¡UPS! -${dropM}m`;
             this.spawnPopup(p.x + p.w / 2, p.y - 12, msg, PALETTE.roofRed);
-            // Daño leve por caída muy grande (45m+) en Modo Supervivencia o Lava
-            if ((this.gameMode === 'survival' || this.gameMode === 'lava') && fallPixels >= 360 && p.invulnTimer <= 0) {
+            // Daño leve por caída muy grande (45m+) en modos con barra de 100 HP
+            if (this.hasHealsActive() && fallPixels >= 360 && p.invulnTimer <= 0) {
               this.takeDamage(15, '💥 CAÍDA');
               if (this.hp > 0) {
                 this.spawnPopup(p.x + p.w / 2, p.y - 34, '-15 ❤️', '#FF4B5C');
@@ -2717,6 +3294,102 @@ export class NightHawkGame {
             speedMax: 170
           });
           this.spawnPopup(p.x + p.w / 2, p.y - 16, '🧲 ¡CONTROLES INVERTIDOS!', '#8E48E8');
+        } else if (b.variant === 'warp') {
+          // 🌀 Cañón Teletransportador: CERO daño, te teletransporta a una plataforma cercana en la misma pantalla!
+          const origX = p.x + p.w / 2;
+          const origY = p.y + p.h / 2;
+          const candidates = this.level.platforms.filter((plat) => {
+            if (plat.type === 'crumble' && plat.crumbleState === 'gone') return false;
+            if (plat.type === 'blink' && !plat.blinkSolid) return false;
+            if (plat.hasSpikes && plat.spikeState === 'out') return false;
+            const dyPlat = plat.y - (p.y + p.h);
+            if (dyPlat < -195 || dyPlat > 155) return false;
+            const cxPlat = plat.x + plat.w / 2;
+            return Math.hypot(cxPlat - origX, plat.y - origY) >= 85;
+          });
+          this.spawnParticles(origX, origY, 20, {
+            color: '#6CF6FF',
+            speedMin: 60,
+            speedMax: 210
+          });
+          if (candidates.length > 0) {
+            const pick = candidates[Math.floor(Math.random() * candidates.length)];
+            p.x = Math.max(WORLD.wallThickness + 4, Math.min(WORLD.width - WORLD.wallThickness - p.w - 4, pick.x + pick.w / 2 - p.w / 2));
+            p.y = pick.y - p.h - 4;
+          } else {
+            const shiftX = origX < WORLD.width / 2 ? 190 : -190;
+            p.x = Math.max(WORLD.wallThickness + 8, Math.min(WORLD.width - WORLD.wallThickness - p.w - 8, p.x + shiftX));
+            p.y -= 36;
+          }
+          p.vx = 0;
+          p.vy = -85;
+          p.grounded = false;
+          p.onPlatform = null;
+          p.invulnTimer = 0.7;
+          p.fallPeakY = p.y;
+          p.scaleX = 0.75;
+          p.scaleY = 1.28;
+          this.sfx.warp();
+          this.triggerShake(6);
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 22, {
+            color: '#B66CFF',
+            speedMin: 60,
+            speedMax: 220
+          });
+          this.spawnPopup(p.x + p.w / 2, p.y - 18, '🌀 ¡TELETRANSPORTE!', '#4EE2FF');
+        } else if (b.variant === 'mud') {
+          // 💩 Cañón de Lodo / Viscoso: mancha la pantalla 3 segundos limitando la visibilidad sin quitar vida!
+          p.invulnTimer = 0.55;
+          p.vx *= 0.65;
+          this.mudTimer = 3.0;
+          this.mudSplats = [
+            { nx: 0.23, ny: 0.26, rx: 118, ry: 88, rot: -0.3, drip: 0 },
+            { nx: 0.77, ny: 0.25, rx: 124, ry: 92, rot: 0.35, drip: 0 },
+            { nx: 0.20, ny: 0.72, rx: 128, ry: 94, rot: 0.2, drip: 0 },
+            { nx: 0.79, ny: 0.70, rx: 122, ry: 90, rot: -0.28, drip: 0 },
+            { nx: 0.50, ny: 0.20, rx: 108, ry: 74, rot: 0.12, drip: 0 }
+          ];
+          this.sfx.mudSplat();
+          this.triggerShake(5);
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 18, {
+            color: '#8F582A',
+            speedMin: 50,
+            speedMax: 175
+          });
+          this.spawnPopup(p.x + p.w / 2, p.y - 16, '💩 ¡LODO EN PANTALLA! (3s)', '#8F582A');
+        } else if (b.variant === 'tesla') {
+          // ⚡ Cañón Eléctrico Encadenado: electrifica las plataformas cercanas y da descarga!
+          for (const plat of this.level.platforms) {
+            const cxPlat = Math.max(plat.x, Math.min(b.x, plat.x + plat.w));
+            if (Math.hypot(cxPlat - b.x, plat.y - (p.y + p.h)) <= 165) {
+              plat.electrifiedTimer = 3.4;
+            }
+          }
+          this.sfx.zap();
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 20, {
+            color: '#5CF2FF',
+            speedMin: 70,
+            speedMax: 240
+          });
+          this.applyKnockback(b.dir * 255, -275, '⚡ ¡DESCARGA TESLA!', 15);
+        } else if (b.variant === 'windblast') {
+          // 💨 Cañón Retropropulsor: CERO daño de vida, pero knockback horizontal enorme que te saca de la plataforma!
+          p.vx = b.dir * 650;
+          p.vy = -215;
+          p.grounded = false;
+          p.onPlatform = null;
+          p.stunTimer = 0.24;
+          p.invulnTimer = 0.5;
+          p.scaleX = 1.34;
+          p.scaleY = 0.74;
+          this.sfx.windBlast();
+          this.triggerShake(7);
+          this.spawnParticles(p.x + p.w / 2, p.y + p.h / 2, 20, {
+            color: '#E6FBFF',
+            speedMin: 90,
+            speedMax: 290
+          });
+          this.spawnPopup(p.x + p.w / 2, p.y - 16, '💨 ¡RETROPROPULSOR!', '#38C8FF');
         } else {
           this.applyKnockback(b.dir * 320, -310, '¡CAÑONAZO!');
         }
@@ -3258,7 +3931,7 @@ export class NightHawkGame {
   }
 
   checkHeals(dt) {
-    if (this.gameMode !== 'survival' && this.gameMode !== 'lava') return;
+    if (!this.hasHealsActive()) return;
     const p = this.player;
     const px = p.x + p.w / 2;
     const py = p.y + p.h / 2;
@@ -3570,6 +4243,18 @@ export class NightHawkGame {
       lavaActive: this.lava.active,
       lavaMeters: Math.max(0, Math.round(-this.lava.y / WORLD.pixelsPerMeter)),
       lavaGrace: this.lava.graceTimer,
+      waterActive: this.water.active,
+      waterMeters: Math.max(0, Math.round(-this.water.y / WORLD.pixelsPerMeter)),
+      waterGrace: this.water.graceTimer,
+      waterSubmerged: this.water.submerged,
+      oxygen: this.water.oxygen,
+      maxOxygen: this.water.maxOxygen,
+      bossActive: this.boss.active,
+      bossMeters: Math.max(0, Math.round(-this.boss.y / WORLD.pixelsPerMeter)),
+      bossGrace: this.boss.graceTimer,
+      stormActive: this.storm.active,
+      stormMeters: Math.max(0, Math.round(-this.storm.y / WORLD.pixelsPerMeter)),
+      stormGrace: this.storm.graceTimer,
       elimActive: this.elim.active,
       elimInDanger: this.elim.inDanger,
       elimCountdown: this.elim.countdown,

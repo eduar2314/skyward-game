@@ -86,12 +86,24 @@ const I18N = {
     modeHardTag: '1 solo golpe',
     modeLavaTitle: 'SUELO ES LAVA',
     modeLavaTag: '¡Sube o quémate!',
+    modeWaterTitle: 'INUNDACIÓN',
+    modeWaterTag: 'Buceo + Oxígeno',
+    modeBossTitle: 'JEFE ABISMO',
+    modeBossTag: '¡Huye del monstruo!',
+    modeDarkTitle: 'APAGÓN',
+    modeDarkTag: 'Solo tu linterna',
+    modeStormTitle: 'TORMENTA',
+    modeStormTag: 'Niebla + Vendaval',
     modeElimTitle: 'ELIMINACIÓN',
     modeElimTag: '¡No quedes último!',
     modeFreeDesc: '🧗 Escalada clásica sin barra de vida · Checkpoints en cada bandera.',
     modeSurvDesc: '❤️ Barra de 100 HP · Monstruos dañan · Recoge corazones y revive en banderas.',
     modeHardDesc: '💀 1 solo golpe te regresa a tu última bandera checkpoint, sin curaciones.',
     modeLavaDesc: '🌋 La lava sube desde el suelo: si te toca brincas y pierdes vida. ¡Sube hasta el último sobreviviente!',
+    modeWaterDesc: '🌊 El nivel se inunda: bajo el agua nadas y gastas Oxígeno. ¡Toma burbujas O₂ o sal a la superficie para no ahogarte!',
+    modeBossDesc: '🐉 Un colosal Leviatán del Abismo asciende rugiendo y escupiendo llamas. ¡No dejes que te devore!',
+    modeDarkDesc: '🔦 Todo el mapa está a oscuras salvo el haz de luz de tu casco y el brillo de estrellas y trampas.',
+    modeStormDesc: '🌪️ Oleadas de tormenta reducen tu visión, ráfagas huracanadas te empujan y una niebla tóxica sube desde abajo.',
     modeElimDesc: '⏳ El jugador más abajo tiene 20s para alcanzar al siguiente o queda eliminado (hasta 8 en sala).',
     goMaxHeight: '📏 TU ALTURA',
     goYourTime: '⏱️ TU TIEMPO',
@@ -228,12 +240,24 @@ const I18N = {
     modeHardTag: '1-hit challenge',
     modeLavaTitle: 'FLOOR IS LAVA',
     modeLavaTag: 'Climb or burn!',
+    modeWaterTitle: 'FLOOD DIVE',
+    modeWaterTag: 'Swim + Oxygen',
+    modeBossTitle: 'ABYSS BOSS',
+    modeBossTag: 'Outrun the beast!',
+    modeDarkTitle: 'BLACKOUT',
+    modeDarkTag: 'Flashlight only',
+    modeStormTitle: 'TOXIC STORM',
+    modeStormTag: 'Fog + Gale gusts',
     modeElimTitle: 'ELIMINATION',
     modeElimTag: 'Don’t be last!',
     modeFreeDesc: '🧗 Classic endless climb with no HP bar · Checkpoints at every flag.',
     modeSurvDesc: '❤️ 100 HP bar · Monsters deal damage · Collect hearts and respawn at flags.',
     modeHardDesc: '💀 One hit sends you back to your last checkpoint flag, with zero heals.',
     modeLavaDesc: '🌋 Molten lava rises from below: touching it launches you up and hurts HP. Last climber standing wins!',
+    modeWaterDesc: '🌊 Rising floodwaters! Swim underwater using your Oxygen bar — grab O₂ bubbles or surface to breathe!',
+    modeBossDesc: '🐉 A giant Abyss Leviathan rises from below, roaring and spitting fireballs. Last survivor wins!',
+    modeDarkDesc: '🔦 Pitch-black tower lit only by your helmet flashlight cone and glowing traps & stars.',
+    modeStormDesc: '🌪️ Pulsing sandstorm waves limit visibility, gale gusts push you sideways, and toxic fog rises below!',
     modeElimDesc: '⏳ Lowest climber gets a 20s countdown to catch up or get eliminated (up to 8 players per room).',
     goMaxHeight: '📏 YOUR HEIGHT',
     goYourTime: '⏱️ YOUR TIME',
@@ -527,7 +551,7 @@ const modeDotsEl = document.getElementById('mode-dots');
 const btnModePrev = document.getElementById('btn-mode-prev');
 const btnModeNext = document.getElementById('btn-mode-next');
 const modeDescEl = document.getElementById('mode-desc');
-const MODE_ORDER = ['free', 'survival', 'hardcore', 'lava', 'elimination'];
+const MODE_ORDER = ['free', 'survival', 'hardcore', 'lava', 'water', 'boss', 'darkness', 'storm', 'elimination'];
 const btnResume = document.getElementById('btn-resume');
 const btnGotoCheckpoint = document.getElementById('btn-goto-checkpoint');
 const btnCheckpointLabel = document.getElementById('btn-checkpoint-label');
@@ -1064,9 +1088,9 @@ const multiplayer = new MultiplayerClient({
         btnCloseOnline.classList.toggle('hidden', !isPlaying);
       }
 
-      // Al entrar a una sala ya iniciada en Lava/Eliminación -> modo espectador limpio con reloj sincronizado!
+      // Al entrar a una sala ya iniciada en modo Battle Royale -> modo espectador limpio con reloj sincronizado!
       if (enteredNewRoom && typeof game !== 'undefined' && game) {
-        if (isPlaying && (activeMode === 'lava' || activeMode === 'elimination')) {
+        if (isPlaying && ['lava', 'water', 'boss', 'storm', 'elimination'].includes(activeMode)) {
           closeModal();
           game.enterLateSpectator(activeMode, multiplayer.goAt);
         } else if (!isPlaying) {
@@ -1821,12 +1845,38 @@ function updateHud(data) {
   if (igAvatarIcon) igAvatarIcon.textContent = cosmetics.getEquippedIcon().icon || cosmetics.getEquippedSkin().icon || '🧭';
   if (igPlayerName) igPlayerName.textContent = data.playerName;
   if (igModeIcon) {
-    const icons = { free: '🧗', survival: '❤️', hardcore: '💀', lava: '🌋', elimination: '⏳' };
+    const icons = {
+      free: '🧗',
+      survival: '❤️',
+      hardcore: '💀',
+      lava: '🌋',
+      water: '🌊',
+      boss: '🐉',
+      darkness: '🔦',
+      storm: '🌪️',
+      elimination: '⏳'
+    };
     igModeIcon.textContent = icons[data.gameMode] || '🧗';
   }
   if (igHpFill && igHpText) {
-    igHpFill.classList.remove('mode-free', 'hp-warn', 'hp-low', 'mode-hard', 'mode-lava', 'mode-elim');
-    if (data.gameMode === 'survival' || data.gameMode === 'lava') {
+    igHpFill.classList.remove('mode-free', 'hp-warn', 'hp-low', 'mode-hard', 'mode-lava', 'mode-water', 'mode-boss', 'mode-darkness', 'mode-storm', 'mode-elim');
+    if (data.gameMode === 'water') {
+      const oxy = Math.ceil(data.oxygen ?? 100);
+      const hp = Math.ceil(data.hp ?? 100);
+      if (data.waterSubmerged || oxy < 99) {
+        igHpFill.style.width = `${Math.max(0, Math.min(100, oxy))}%`;
+        if (oxy <= 25) igHpFill.classList.add('hp-low');
+        else igHpFill.classList.add('mode-water');
+        igHpText.textContent = `🫧 ${oxy}% O₂ · ❤️ ${hp}`;
+      } else {
+        const maxHp = Math.max(1, data.maxHp || 100);
+        const frac = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+        igHpFill.style.width = `${frac}%`;
+        if (frac <= 25) igHpFill.classList.add('hp-low');
+        else igHpFill.classList.add('mode-water');
+        igHpText.textContent = `${hp} / ${maxHp} HP · 🫧 100%`;
+      }
+    } else if (data.gameMode === 'survival' || data.gameMode === 'lava' || data.gameMode === 'boss' || data.gameMode === 'storm') {
       const hp = Math.ceil(data.hp ?? 100);
       const maxHp = Math.max(1, data.maxHp || 100);
       const frac = Math.max(0, Math.min(100, (hp / maxHp) * 100));
@@ -1834,12 +1884,18 @@ function updateHud(data) {
       if (frac <= 25) igHpFill.classList.add('hp-low');
       else if (frac <= 55) igHpFill.classList.add('hp-warn');
       else if (data.gameMode === 'lava') igHpFill.classList.add('mode-lava');
+      else if (data.gameMode === 'boss') igHpFill.classList.add('mode-boss');
+      else if (data.gameMode === 'storm') igHpFill.classList.add('mode-storm');
       igHpText.textContent = `${hp} / ${maxHp} HP`;
     } else if (data.gameMode === 'hardcore') {
       const alive = (data.hp ?? 1) > 0;
       igHpFill.style.width = alive ? '100%' : '0%';
       igHpFill.classList.add('mode-hard');
       igHpText.textContent = alive ? '💀 1 / 1 ❤️' : '💔 0 / 1';
+    } else if (data.gameMode === 'darkness') {
+      igHpFill.style.width = '100%';
+      igHpFill.classList.add('mode-darkness');
+      igHpText.textContent = currentLang === 'en' ? '🔦 FLASHLIGHT ON' : '🔦 LINTERNA ACTIVA';
     } else if (data.gameMode === 'elimination') {
       if (data.elimInDanger) {
         const frac = Math.max(0, Math.min(100, ((data.elimCountdown || 0) / 20) * 100));
@@ -1860,12 +1916,21 @@ function updateHud(data) {
     }
   }
 
-  // Pill inferior izquierda: Checkpoint (modos con bandera) o Estado de Lava / Vivos!
+  // Pill inferior izquierda: Checkpoint (modos con bandera) o Estado de Peligro Ascendente / Vivos!
   if (igCheckpointPill && igCpMeters) {
     const inOnlineRoom = Boolean(multiplayer && multiplayer.roomCode);
     if (data.gameMode === 'lava') {
       igCheckpointPill.classList.toggle('saved', false);
       igCheckpointPill.innerHTML = `🌋 LAVA: <strong>${data.lavaMeters || 0}m</strong>${inOnlineRoom ? ` · 👥 ${data.aliveCount}` : ''}`;
+    } else if (data.gameMode === 'water') {
+      igCheckpointPill.classList.toggle('saved', false);
+      igCheckpointPill.innerHTML = `🌊 ${currentLang === 'en' ? 'WATER' : 'AGUA'}: <strong>${data.waterMeters || 0}m</strong>${inOnlineRoom ? ` · 👥 ${data.aliveCount}` : ''}`;
+    } else if (data.gameMode === 'boss') {
+      igCheckpointPill.classList.toggle('saved', false);
+      igCheckpointPill.innerHTML = `🐉 ${currentLang === 'en' ? 'BOSS' : 'JEFE'}: <strong>${data.bossMeters || 0}m</strong>${inOnlineRoom ? ` · 👥 ${data.aliveCount}` : ''}`;
+    } else if (data.gameMode === 'storm') {
+      igCheckpointPill.classList.toggle('saved', false);
+      igCheckpointPill.innerHTML = `🌪️ ${currentLang === 'en' ? 'TOXIC FOG' : 'NIEBLA'}: <strong>${data.stormMeters || 0}m</strong>${inOnlineRoom ? ` · 👥 ${data.aliveCount}` : ''}`;
     } else if (data.gameMode === 'elimination') {
       igCheckpointPill.classList.toggle('saved', !data.elimInDanger && !data.eliminated);
       igCheckpointPill.innerHTML = data.eliminated
@@ -1878,7 +1943,7 @@ function updateHud(data) {
     }
   }
 
-  // Barra interactiva de Modo Espectador (cuando pierdes en Sala Lava / Eliminación y siguen amigos vivos!)
+  // Barra interactiva de Modo Espectador (cuando pierdes en Sala Battle Royale y siguen amigos vivos!)
   if (spectatorBar) {
     const showSpec = Boolean(data.eliminated && data.state === 'playing' && data.spectateTarget);
     spectatorBar.classList.toggle('hidden', !showSpec);
@@ -1886,7 +1951,8 @@ function updateHud(data) {
       const target = data.spectateTarget;
       if (specTargetName) specTargetName.textContent = target.name;
       if (specTargetMeta) {
-        const hpPart = data.gameMode === 'lava' ? ` · ❤️ ${Math.max(0, Math.round(target.hp ?? 100))} HP` : '';
+        const hasTargetHp = ['lava', 'water', 'boss', 'storm'].includes(data.gameMode);
+        const hpPart = hasTargetHp ? ` · ❤️ ${Math.max(0, Math.round(target.hp ?? 100))} HP` : '';
         const aliveLabel = currentLang === 'en'
           ? `${data.aliveCount} alive`
           : `Quedan ${data.aliveCount} vivos`;
@@ -1919,6 +1985,10 @@ function updateModeSelectorUi(scrollCard = false) {
       survival: 'modeSurvDesc',
       hardcore: 'modeHardDesc',
       lava: 'modeLavaDesc',
+      water: 'modeWaterDesc',
+      boss: 'modeBossDesc',
+      darkness: 'modeDarkDesc',
+      storm: 'modeStormDesc',
       elimination: 'modeElimDesc'
     };
     modeDescEl.textContent = t(descMap[mode] || 'modeFreeDesc');
@@ -1956,9 +2026,7 @@ function updateModeSelectorUi(scrollCard = false) {
     }
   }
   if (pauseModeInfo) {
-    const namesEs = { free: '🧗 Escalada Libre', survival: '❤️ Supervivencia', hardcore: '💀 Extremo', lava: '🌋 El Suelo es Lava', elimination: '⏳ Eliminación' };
-    const namesEn = { free: '🧗 Free Climb', survival: '❤️ Survival', hardcore: '💀 Hardcore', lava: '🌋 Floor is Lava', elimination: '⏳ Elimination' };
-    const modeName = (currentLang === 'en' ? namesEn : namesEs)[mode] || '🧗 Escalada Libre';
+    const modeName = getModeDisplayName(mode);
     const cpTag = activeCp > 0 ? ` · 🚩 Checkpoint ${activeCp}m` : '';
     if (roomPausedBy && multiplayer.roomCode) {
       pauseModeInfo.textContent = currentLang === 'en'
@@ -1982,9 +2050,21 @@ function renderGameOverOverlay() {
     gameoverTitle.textContent = r.winnerName ? `🏆 ${r.winnerName}` : (currentLang === 'en' ? 'MATCH OVER' : 'FIN DE PARTIDA');
     gameoverSub.textContent = r.reason || '';
   } else {
-    gameoverRibbon.textContent = r.mode === 'lava'
-      ? (currentLang === 'en' ? '🌋 THE FLOOR IS LAVA 🌋' : '🌋 EL SUELO ES LAVA 🌋')
-      : (currentLang === 'en' ? '⏳ ELIMINATION MODE ⏳' : '⏳ MODO ELIMINACIÓN ⏳');
+    const ribbonsEs = {
+      lava: '🌋 EL SUELO ES LAVA 🌋',
+      water: '🌊 INUNDACIÓN · MODO BUCEO 🌊',
+      boss: '🐉 JEFE DEL ABISMO 🐉',
+      storm: '🌪️ TORMENTA TÓXICA 🌪️',
+      elimination: '⏳ MODO ELIMINACIÓN ⏳'
+    };
+    const ribbonsEn = {
+      lava: '🌋 THE FLOOR IS LAVA 🌋',
+      water: '🌊 FLOOD DIVE MODE 🌊',
+      boss: '🐉 ABYSS BOSS CHASE 🐉',
+      storm: '🌪️ TOXIC STORM MODE 🌪️',
+      elimination: '⏳ ELIMINATION MODE ⏳'
+    };
+    gameoverRibbon.textContent = (currentLang === 'en' ? ribbonsEn : ribbonsEs)[r.mode] || (currentLang === 'en' ? '🏁 MATCH OVER 🏁' : '🏁 FIN DE PARTIDA 🏁');
     gameoverTitle.textContent = currentLang === 'en' ? 'ELIMINATED!' : '¡ELIMINADO!';
     gameoverSub.textContent = r.reason || (currentLang === 'en' ? 'Climb higher next round!' : '¡Vuelve a subir para romper tu marca!');
   }
@@ -2067,8 +2147,28 @@ function renderGameOverOverlay() {
 }
 
 function getModeDisplayName(mode) {
-  const namesEs = { free: '🧗 Escalada Libre', survival: '❤️ Supervivencia', hardcore: '💀 Extremo', lava: '🌋 El Suelo es Lava', elimination: '⏳ Eliminación' };
-  const namesEn = { free: '🧗 Free Climb', survival: '❤️ Survival', hardcore: '💀 Hardcore', lava: '🌋 Floor is Lava', elimination: '⏳ Elimination' };
+  const namesEs = {
+    free: '🧗 Escalada Libre',
+    survival: '❤️ Supervivencia',
+    hardcore: '💀 Extremo',
+    lava: '🌋 El Suelo es Lava',
+    water: '🌊 Inundación / Buceo',
+    boss: '🐉 Jefe del Abismo',
+    darkness: '🔦 Modo Apagón',
+    storm: '🌪️ Tormenta Tóxica',
+    elimination: '⏳ Eliminación'
+  };
+  const namesEn = {
+    free: '🧗 Free Climb',
+    survival: '❤️ Survival',
+    hardcore: '💀 Hardcore',
+    lava: '🌋 Floor is Lava',
+    water: '🌊 Flood Dive',
+    boss: '🐉 Abyss Boss',
+    darkness: '🔦 Blackout',
+    storm: '🌪️ Toxic Storm',
+    elimination: '⏳ Elimination'
+  };
   return (currentLang === 'en' ? namesEn : namesEs)[mode] || '🧗 Escalada Libre';
 }
 

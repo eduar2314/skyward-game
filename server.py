@@ -16,7 +16,7 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 ROOM_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_PLAYERS_PER_ROOM = 8
-VALID_MODES = ("free", "survival", "hardcore", "lava", "elimination")
+VALID_MODES = ("free", "survival", "hardcore", "lava", "water", "boss", "darkness", "storm", "elimination")
 
 # Estado en memoria del servidor multijugador
 ROOMS = {}       # code -> { "clients": { client_id: client_dict }, "created": ts, "mode": str }
@@ -355,7 +355,7 @@ async def evaluate_room_match_end(code):
     if not room or room.get("status") != "playing":
         return
     mode = room.get("mode", "free")
-    if mode not in ("lava", "elimination"):
+    if mode not in ("lava", "water", "boss", "storm", "elimination"):
         return
 
     clients = list(room["clients"].values())
@@ -364,8 +364,8 @@ async def evaluate_room_match_end(code):
     alive = [c for c in clients if c.get("alive", True)]
     had_multi = room.get("started_players", 1) >= 2
 
-    if mode == "lava":
-        # En El Suelo es Lava multijugador: los eliminados observan hasta que muera EL ÚLTIMO sobreviviente!
+    if mode in ("lava", "water", "boss", "storm"):
+        # En modos Battle Royale ascendentes (Lava, Agua, Jefe del Abismo, Tormenta): observan hasta el ÚLTIMO sobreviviente!
         if len(alive) == 1 and had_multi and not room.get("last_survivor_announced"):
             room["last_survivor_announced"] = True
             room["last_survivor_id"] = alive[0]["id"]
@@ -415,6 +415,18 @@ async def evaluate_room_match_end(code):
             w_trail = (w_live.get("trail") if w_live else None) or w_part.get("trail") or "classic"
             w_victory = (w_live.get("victory") if w_live else None) or w_part.get("victory") or "classic"
             room["status"] = "ended"
+            win_reasons = {
+                "lava": f"🌋 ¡ÚLTIMO SOBREVIVIENTE: {winner_name}!",
+                "water": f"🌊 ¡SOBREVIVIENTE DE LA INUNDACIÓN: {winner_name}!",
+                "boss": f"🐉 ¡ESCAPÓ DEL LEVIATÁN: {winner_name}!",
+                "storm": f"🌪️ ¡DOMINÓ LA TORMENTA: {winner_name}!",
+            }
+            solo_reasons = {
+                "lava": "🌋 ¡TE CONSUMIÓ LA LAVA!",
+                "water": "🌊 ¡TE QUEDASTE SIN OXÍGENO!",
+                "boss": "🐉 ¡DEVORADO POR EL ABISMO!",
+                "storm": "🌪️ ¡CONSUMIDO POR LA TORMENTA!",
+            }
             await broadcast_room(code, {
                 "type": "match_over",
                 "mode": mode,
@@ -430,7 +442,7 @@ async def evaluate_room_match_end(code):
                 "winnerTrail": w_trail if had_multi else None,
                 "winnerVictory": w_victory if had_multi else None,
                 "standings": standings,
-                "reason": f"🌋 ¡ÚLTIMO SOBREVIVIENTE: {winner_name}!" if had_multi else "🌋 ¡TE CONSUMIÓ LA LAVA!",
+                "reason": win_reasons.get(mode, win_reasons["lava"]) if had_multi else solo_reasons.get(mode, solo_reasons["lava"]),
                 "serverNow": now,
             }, flush=True)
     elif mode == "elimination":

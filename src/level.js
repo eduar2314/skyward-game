@@ -459,6 +459,7 @@ export function createTowerLevel() {
   addSideWind(-1, -990, 145, 580);
   addPlat(690, -840, 165, 24, 'armor');
   addPlat(220, -842, 145, 24, 'crate');
+  addTurret(1, -868, 4.3, 1.5, 'windblast', 0); // ¡Primer Cañón Retropropulsor 💨!
   addPlat(475, -935, 155, 24, 'armor');
   // ¡Primera Trampa de Rayo sobre la plataforma central de ~117m!
   addLightning(552, -1125, 190, 3.9, 0.9);
@@ -485,6 +486,8 @@ export function createTowerLevel() {
   addPlat(105, -1510, 155, 24, 'armor');
   addPlat(725, -1518, 140, 26, 'bounce');
   addCore(180, -1552);
+  addTurret(1, -1545, 4.5, 1.3, 'warp', 0);     // ¡Primer Cañón Teletransportador 🌀!
+  addTurret(-1, -1622, 4.4, 2.1, 'mud', 0);     // ¡Primer Cañón de Lodo 💩!
 
   // Corriente ascendente (Izquierda) + Péndulo con bola en el centro-derecha
   addWind(295, -1755, 115, 245, 2380);
@@ -495,6 +498,7 @@ export function createTowerLevel() {
   addThwomp(210, -1930, 135);
   addPlat(695, -1790, 155, 24, 'armor');
   addPlat(110, -1795, 145, 24, 'armor');
+  addTurret(1, -1825, 4.3, 1.1, 'tesla', 0);    // ¡Primer Cañón Eléctrico Tesla ⚡!
   addPlat(465, -1890, 165, 24, 'conveyor', { beltSpeed: -105 });
 
   // Balcón de entrada a la ZONA ESPECIAL DE TRAMPOLINES Y BOLAS DE FUEGO (250m = -2000px!)
@@ -862,27 +866,35 @@ export function createTowerLevel() {
         if (placedHazardHere) gen.stepsSinceHazard = 0;
       }
 
-      // Cañones laterales ultra variados (8 tipos: recto, diagonal, curvo, congelador, pegajoso, burbuja, abanico, confusión!)
+      // Cañones laterales ultra variados (12 tipos: recto, diagonal, curvo, congelador, pegajoso, burbuja, abanico, confusión, portal warp, lodo, eléctrico tesla y retropropulsor!)
       gen.stepsSinceTurret += 1;
-      if (!placedHazardHere && gen.stepsSinceTurret >= 10 && gen.stepsSinceHazard >= 2 && rng() < 0.30 + difficulty * 0.12) {
+      if (!placedHazardHere && gen.stepsSinceTurret >= 10 && gen.stepsSinceHazard >= 2 && rng() < 0.32 + difficulty * 0.12) {
         const side = rng() < 0.5 ? -1 : 1;
         const vRoll = rng();
         let variant = 'straight';
         let angle = 0;
-        if (vRoll < 0.16) {
+        if (vRoll < 0.09) {
           variant = 'freeze';
-        } else if (vRoll < 0.32) {
+        } else if (vRoll < 0.18) {
           variant = 'sticky';
-        } else if (vRoll < 0.46) {
+        } else if (vRoll < 0.27) {
           variant = 'bubble';
-        } else if (vRoll < 0.58) {
+        } else if (vRoll < 0.35) {
           variant = 'fan';
-        } else if (vRoll < 0.70) {
+        } else if (vRoll < 0.43) {
           variant = 'confuse';
-        } else if (vRoll < 0.82) {
+        } else if (vRoll < 0.52) {
+          variant = 'warp';
+        } else if (vRoll < 0.61) {
+          variant = 'mud';
+        } else if (vRoll < 0.70) {
+          variant = 'tesla';
+        } else if (vRoll < 0.79) {
+          variant = 'windblast';
+        } else if (vRoll < 0.87) {
           variant = 'diagonal';
           angle = rng() < 0.55 ? -(0.42 + rng() * 0.18) : (0.36 + rng() * 0.16);
-        } else if (vRoll < 0.92) {
+        } else if (vRoll < 0.94) {
           variant = 'curve';
         }
         addTurret(side, y - 44, Math.max(3.0, 4.1 - difficulty * 0.75), rng() * 3.0, variant, angle);

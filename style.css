@@ -2871,6 +2871,22 @@ input {
   background: linear-gradient(180deg, #ff9f38 0%, #e03a14 100%);
 }
 
+.ig-hp-fill.mode-water {
+  background: linear-gradient(180deg, #56ecff 0%, #0d8ae0 100%);
+}
+
+.ig-hp-fill.mode-boss {
+  background: linear-gradient(180deg, #ff5e8e 0%, #a8124e 100%);
+}
+
+.ig-hp-fill.mode-darkness {
+  background: linear-gradient(180deg, #8e78ff 0%, #3d2c9e 100%);
+}
+
+.ig-hp-fill.mode-storm {
+  background: linear-gradient(180deg, #b8f238 0%, #589414 100%);
+}
+
 .ig-hp-fill.mode-elim {
   background: linear-gradient(180deg, #68a4ff 0%, #2a5bd6 100%);
 }

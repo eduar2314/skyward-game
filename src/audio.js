@@ -264,4 +264,35 @@ export class SoundFX {
       gain: urgent ? 0.12 : 0.08
     });
   }
+
+  warp() {
+    this.playTone({ type: 'sine', freqStart: 320, freqEnd: 1180, duration: 0.16, gain: 0.15 });
+    this.playTone({ type: 'triangle', freqStart: 1180, freqEnd: 460, duration: 0.18, gain: 0.13, delay: 0.11 });
+  }
+
+  mudSplat() {
+    this.playNoise({ duration: 0.18, gain: 0.16, filterFreq: 460 });
+    this.playTone({ type: 'sine', freqStart: 195, freqEnd: 78, duration: 0.19, gain: 0.16 });
+  }
+
+  windBlast() {
+    this.playNoise({ duration: 0.22, gain: 0.17, filterFreq: 1850 });
+    this.playTone({ type: 'triangle', freqStart: 420, freqEnd: 150, duration: 0.18, gain: 0.11 });
+  }
+
+  splash() {
+    this.playNoise({ duration: 0.2, gain: 0.13, filterFreq: 950 });
+    this.playTone({ type: 'sine', freqStart: 280, freqEnd: 520, duration: 0.14, gain: 0.1 });
+  }
+
+  bubbleAir() {
+    this.playTone({ type: 'sine', freqStart: 540, freqEnd: 1120, duration: 0.11, gain: 0.14 });
+    this.playTone({ type: 'triangle', freqStart: 880, freqEnd: 1420, duration: 0.12, gain: 0.11, delay: 0.06 });
+  }
+
+  bossRoar() {
+    this.playNoise({ duration: 0.42, gain: 0.18, filterFreq: 520 });
+    this.playTone({ type: 'sawtooth', freqStart: 135, freqEnd: 48, duration: 0.44, gain: 0.17 });
+    this.playTone({ type: 'square', freqStart: 92, freqEnd: 38, duration: 0.36, gain: 0.1, delay: 0.05 });
+  }
 }

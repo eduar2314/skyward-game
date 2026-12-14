@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=39" />
+  <link rel="stylesheet" href="./style.css?v=40" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -186,6 +186,30 @@
                     <strong data-i18n="modeLavaTitle">SUELO ES LAVA</strong>
                     <small data-i18n="modeLavaTag">¡Sube o quémate!</small>
                   </button>
+                  <button type="button" class="mode-card" data-mode="water">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">🌊</span>
+                    <strong data-i18n="modeWaterTitle">INUNDACIÓN</strong>
+                    <small data-i18n="modeWaterTag">Buceo + Oxígeno</small>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="boss">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">🐉</span>
+                    <strong data-i18n="modeBossTitle">JEFE ABISMO</strong>
+                    <small data-i18n="modeBossTag">¡Huye del monstruo!</small>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="darkness">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">🔦</span>
+                    <strong data-i18n="modeDarkTitle">APAGÓN</strong>
+                    <small data-i18n="modeDarkTag">Solo tu linterna</small>
+                  </button>
+                  <button type="button" class="mode-card" data-mode="storm">
+                    <span class="mode-badge-star" aria-hidden="true">★</span>
+                    <span class="mode-icon">🌪️</span>
+                    <strong data-i18n="modeStormTitle">TORMENTA</strong>
+                    <small data-i18n="modeStormTag">Niebla + Vendaval</small>
+                  </button>
                   <button type="button" class="mode-card" data-mode="elimination">
                     <span class="mode-badge-star" aria-hidden="true">★</span>
                     <span class="mode-icon">⏳</span>
@@ -201,6 +225,10 @@
                 <button type="button" class="mode-dot" data-dot="survival"></button>
                 <button type="button" class="mode-dot" data-dot="hardcore"></button>
                 <button type="button" class="mode-dot" data-dot="lava"></button>
+                <button type="button" class="mode-dot" data-dot="water"></button>
+                <button type="button" class="mode-dot" data-dot="boss"></button>
+                <button type="button" class="mode-dot" data-dot="darkness"></button>
+                <button type="button" class="mode-dot" data-dot="storm"></button>
                 <button type="button" class="mode-dot" data-dot="elimination"></button>
               </div>
 
@@ -560,6 +588,30 @@
                       <strong data-i18n="modeLavaTitle">SUELO ES LAVA</strong>
                       <small data-i18n="modeLavaTag">¡Sube o quémate!</small>
                     </button>
+                    <button type="button" class="mode-card" data-mode="water" data-lobby-mode="water">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">🌊</span>
+                      <strong data-i18n="modeWaterTitle">INUNDACIÓN</strong>
+                      <small data-i18n="modeWaterTag">Buceo + Oxígeno</small>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="boss" data-lobby-mode="boss">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">🐉</span>
+                      <strong data-i18n="modeBossTitle">JEFE ABISMO</strong>
+                      <small data-i18n="modeBossTag">¡Huye del monstruo!</small>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="darkness" data-lobby-mode="darkness">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">🔦</span>
+                      <strong data-i18n="modeDarkTitle">APAGÓN</strong>
+                      <small data-i18n="modeDarkTag">Solo tu linterna</small>
+                    </button>
+                    <button type="button" class="mode-card" data-mode="storm" data-lobby-mode="storm">
+                      <span class="mode-badge-star" aria-hidden="true">★</span>
+                      <span class="mode-icon">🌪️</span>
+                      <strong data-i18n="modeStormTitle">TORMENTA</strong>
+                      <small data-i18n="modeStormTag">Niebla + Vendaval</small>
+                    </button>
                     <button type="button" class="mode-card" data-mode="elimination" data-lobby-mode="elimination">
                       <span class="mode-badge-star" aria-hidden="true">★</span>
                       <span class="mode-icon">⏳</span>
@@ -574,6 +626,10 @@
                   <button type="button" class="mode-dot" data-lobby-dot="survival"></button>
                   <button type="button" class="mode-dot" data-lobby-dot="hardcore"></button>
                   <button type="button" class="mode-dot" data-lobby-dot="lava"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="water"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="boss"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="darkness"></button>
+                  <button type="button" class="mode-dot" data-lobby-dot="storm"></button>
                   <button type="button" class="mode-dot" data-lobby-dot="elimination"></button>
                 </div>
 
@@ -725,6 +781,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=32"></script>
+  <script type="module" src="./src/main.js?v=33"></script>
 </body>
 </html>
