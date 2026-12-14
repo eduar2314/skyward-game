@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=37" />
+  <link rel="stylesheet" href="./style.css?v=38" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -689,12 +689,14 @@
         <div id="overlay-confirm" class="overlay overlay-confirm hidden">
           <div class="panel panel-standard confirm-panel">
             <div id="confirm-ribbon" class="panel-ribbon online-ribbon-compact">👑 CONFIRMACIÓN</div>
-            <h1 id="confirm-title" class="embossed-title online-title-compact">¿CONFIRMAR?</h1>
+            <h1 id="confirm-title" class="embossed-title confirm-title-compact">¿CONFIRMAR?</h1>
             <div class="sky-modal-box">
-              <p id="confirm-message" class="account-sub-compact">¿Seguro que deseas continuar?</p>
+              <div class="lobby-section">
+                <p id="confirm-message" class="confirm-msg-text">¿Seguro que deseas continuar?</p>
+              </div>
               <div class="confirm-actions">
-                <button id="btn-confirm-yes" class="btn-primary" type="button">✓ SÍ, CONFIRMAR</button>
-                <button id="btn-confirm-no" class="btn-pill pill-terra" type="button">✕ CANCELAR</button>
+                <button id="btn-confirm-no" class="btn-confirm-cancel" type="button">✕ Cancelar</button>
+                <button id="btn-confirm-yes" class="btn-confirm-ok" type="button">✓ Confirmar</button>
               </div>
             </div>
           </div>

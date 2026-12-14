@@ -1399,7 +1399,7 @@ if (shopItemsGrid) {
       message: currentLang === 'en'
         ? `${item.name} (${rarLabel}) costs ⭐ ${item.cost}. You will have ⭐ ${balanceAfter} left.`
         : `${item.name} (${rarLabel}) cuesta ⭐ ${item.cost}. Te quedarán ⭐ ${balanceAfter} estrellas.`,
-      confirmText: currentLang === 'en' ? `✓ BUY NOW (⭐ ${item.cost})` : `✓ SÍ, COMPRAR (⭐ ${item.cost})`,
+      confirmText: currentLang === 'en' ? `✓ Buy · ⭐ ${item.cost}` : `✓ Comprar · ⭐ ${item.cost}`,
       onConfirm: executeBuyOrEquip
     });
   });
@@ -2002,8 +2002,8 @@ function openConfirmModal({ ribbon, title, message, confirmText, onConfirm }) {
   if (confirmRibbon) confirmRibbon.textContent = ribbon || (currentLang === 'en' ? '👑 LEADER CONFIRMATION' : '👑 CONFIRMACIÓN DEL LÍDER');
   if (confirmTitle) confirmTitle.textContent = title || (currentLang === 'en' ? 'CONFIRM ACTION' : 'CONFIRMAR');
   if (confirmMessage) confirmMessage.textContent = message || '';
-  if (btnConfirmYes) btnConfirmYes.textContent = confirmText || (currentLang === 'en' ? '✓ YES, CONFIRM' : '✓ SÍ, CONFIRMAR');
-  if (btnConfirmNo) btnConfirmNo.textContent = currentLang === 'en' ? '✕ CANCEL' : '✕ CANCELAR';
+  if (btnConfirmYes) btnConfirmYes.textContent = confirmText || (currentLang === 'en' ? '✓ Confirm' : '✓ Confirmar');
+  if (btnConfirmNo) btnConfirmNo.textContent = currentLang === 'en' ? '✕ Cancel' : '✕ Cancelar';
   overlayConfirm.classList.remove('hidden');
 }
 
