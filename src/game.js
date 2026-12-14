@@ -430,6 +430,10 @@ export class NightHawkGame {
           this.currentMeters = savedM;
           this.maxMeters = savedM;
           while (this.nextMilestoneM <= savedM) {
+            if (this.nextMilestoneM >= 16000) {
+              this.nextMilestoneM = Infinity;
+              break;
+            }
             this.nextMilestoneM += this.nextMilestoneM >= 7000 ? 1500 : 500;
           }
           // Marcar banderas anteriores como ya pasadas
@@ -1766,20 +1770,25 @@ export class NightHawkGame {
         this.commitCurrentScore();
       }
 
-      // Celebración central épica: cada 500m hasta 7000m (Transbordador, ISS, Luna, Hubble, Webb, Challenger, Constelaciones),
-      // y cada 1500m en el Espacio Profundo (7000m 3 Soles, 8500m Vía Láctea, 10000m Andrómeda...)
+      // Celebración central épica: cada 500m hasta 7000m, y cada 1500m en el Espacio Profundo hasta 16000m (Agujero Negro = zona final; después de 16000m ya no anuncia más zonas!)
       while (meters >= this.nextMilestoneM) {
         const reachedM = this.nextMilestoneM;
-        const stepM = reachedM >= 7000 ? 1500 : 500;
-        this.nextMilestoneM += stepM;
+        if (reachedM >= 16000) {
+          this.nextMilestoneM = Infinity;
+        } else {
+          const stepM = reachedM >= 7000 ? 1500 : 500;
+          this.nextMilestoneM += stepM;
+        }
         const sec = getSectorForMeters(reachedM);
 
         this.triggerMilestoneCelebration({
           badge: `★ ¡ROMPIENDO RÉCORDS · ${reachedM} METROS! ★`,
           title: sec.name,
-          subtitle: reachedM >= 7000
-            ? `¡Nueva maravilla cósmica! Próxima maravilla: ${reachedM + 1500}m`
-            : `¡Nuevo mundo desbloqueado! Próxima meta: ${reachedM + 500}m`,
+          subtitle: reachedM >= 16000
+            ? '¡Última zona cósmica alcanzada! Ascenso infinito'
+            : (reachedM >= 7000
+              ? `¡Nueva maravilla cósmica! Próxima maravilla: ${reachedM + 1500}m`
+              : `¡Nuevo mundo desbloqueado! Próxima meta: ${reachedM + 500}m`),
           accent: sec.accent
         });
       }

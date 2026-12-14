@@ -1832,14 +1832,19 @@ function updateHud(data) {
   if (igStarsVal) igStarsVal.textContent = String(starsVal);
   if (elTime) elTime.textContent = formatTime(data.time);
 
-  // Progreso hacia la siguiente meta (500m o 1500m en espacio profundo)
+  // Progreso hacia la siguiente meta (500m, 1500m en espacio profundo, o infinito al llegar a 16000m Agujero Negro!)
   const m = data.meters || 0;
-  const span = m >= 7000 ? 1500 : 500;
-  const baseM = m >= 7000 ? 7000 + Math.floor((m - 7000) / 1500) * 1500 : Math.floor(m / 500) * 500;
-  const goalM = baseM + span;
-  const pct = Math.max(0, Math.min(100, ((m - baseM) / span) * 100));
-  if (igGoalFill) igGoalFill.style.width = `${pct.toFixed(1)}%`;
-  if (igGoalText) igGoalText.textContent = `${currentLang === 'en' ? 'Goal' : 'Meta'}: ${goalM}m`;
+  if (m >= 16000) {
+    if (igGoalFill) igGoalFill.style.width = '100%';
+    if (igGoalText) igGoalText.textContent = currentLang === 'en' ? '🕳️ ∞ ENDLESS' : '🕳️ ∞ INFINITO';
+  } else {
+    const span = m >= 7000 ? 1500 : 500;
+    const baseM = m >= 7000 ? 7000 + Math.floor((m - 7000) / 1500) * 1500 : Math.floor(m / 500) * 500;
+    const goalM = baseM + span;
+    const pct = Math.max(0, Math.min(100, ((m - baseM) / span) * 100));
+    if (igGoalFill) igGoalFill.style.width = `${pct.toFixed(1)}%`;
+    if (igGoalText) igGoalText.textContent = `${currentLang === 'en' ? 'Goal' : 'Meta'}: ${goalM}m`;
+  }
 
   // Tarjeta de jugador + avatar + barra de vida / modo
   if (igAvatarIcon) igAvatarIcon.textContent = cosmetics.getEquippedIcon().icon || cosmetics.getEquippedSkin().icon || '🧭';

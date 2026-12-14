@@ -598,14 +598,15 @@ export function createTowerLevel() {
         const w = 390;
         const x = Math.max(L + 35, Math.min(R - w - 35, gen.lastCenterX - w / 2));
 
+        const isGate = gen.nextWorldM <= 16000;
         addPlat(x, y, w, 32, 'armor', {
           milestoneM: gen.nextWorldM,
-          isWorldGate: true
+          isWorldGate: isGate
         });
         addCore(x + w / 2, y - 48);
         addCore(x + 76, y - 40);
         addCore(x + w - 76, y - 40);
-        milestones.push({ meters: gen.nextWorldM, y, x, w, isWorldGate: true });
+        milestones.push({ meters: gen.nextWorldM, y, x, w, isWorldGate: isGate });
 
         gen.lastY = y;
         gen.lastCenterX = x + w / 2;
