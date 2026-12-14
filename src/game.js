@@ -58,6 +58,7 @@ export class NightHawkGame {
     this.respawnTimer = 0;
     this.eliminated = false;
     this.spectateTargetId = null;
+    this.lastViewMeters = 0;
     this.startCountdown = 0;
     this.startGoFlash = 0;
     this.syncGoAt = null;
@@ -145,6 +146,7 @@ export class NightHawkGame {
     this.respawnTimer = 0;
     this.eliminated = false;
     this.spectateTargetId = null;
+    this.lastViewMeters = 0;
     this.startCountdown = 0;
     this.startGoFlash = 0;
     this.syncGoAt = null;
@@ -571,6 +573,24 @@ export class NightHawkGame {
     return target;
   }
 
+  /**
+   * Altura actual que está viendo la cámara:
+   * si estás en Modo Observador, devuelve la altura del amigo al que estás observando
+   * (o de la cámara al finalizar la partida) para que el cielo, los cristales, el espacio
+   * y la iluminación nocturna coincidan 100% con el mundo que estás mirando!
+   */
+  getViewMeters() {
+    if (this.eliminated) {
+      const target = this.getSpectateTarget();
+      if (target && typeof target.meters === 'number') {
+        return Math.max(0, Math.round(target.meters));
+      }
+      if (this.lastViewMeters > 0) return this.lastViewMeters;
+      return Math.max(0, Math.round(-(this.camera.y + 60) / WORLD.pixelsPerMeter));
+    }
+    return this.currentMeters;
+  }
+
   cycleSpectateTarget(delta = 1) {
     const alive = this.getAliveRemotePlayers();
     if (alive.length === 0) return null;
@@ -915,8 +935,8 @@ export class NightHawkGame {
     const step = Math.min(dt, 0.033);
     this.time += step;
 
-    // Transición suave de oscuridad nocturna incluso en pausa/menú si el jugador pulsa el botón Noche
-    const curSec = getSectorForMeters(this.currentMeters);
+    // Transición suave de oscuridad nocturna incluso en pausa/menú/espectador según el mundo visible
+    const curSec = getSectorForMeters(this.getViewMeters());
     const targetNightNow = this.nightModeOverride ? Math.max(0.66, curSec.night || 0) : (curSec.night || 0);
     this.nightFactor += (targetNightNow - this.nightFactor) * Math.min(1, step * 3.5);
 
@@ -1064,6 +1084,7 @@ export class NightHawkGame {
       if (target) {
         this.camera.y += (Math.min(-215, target.y - 60) - this.camera.y) * Math.min(1, step * 6);
         this.level.ensureGeneratedUpTo(target.y - 2400);
+        this.lastViewMeters = Math.max(0, Math.round(target.meters || (-(target.y + 44) / WORLD.pixelsPerMeter)));
       }
       this.checkBattleRoyaleEnd();
     }
@@ -1135,7 +1156,8 @@ export class NightHawkGame {
       }
     }
 
-    const sector = getSectorForMeters(meters);
+    const viewM = this.getViewMeters();
+    const sector = getSectorForMeters(viewM);
     if (sector.id !== this.currentSectorId) {
       this.currentSectorId = sector.id;
     }
@@ -3221,10 +3243,11 @@ export class NightHawkGame {
   }
 
   emitHud() {
-    const sector = getSectorForMeters(this.currentMeters);
+    const viewM = this.getViewMeters();
+    const sector = getSectorForMeters(viewM);
     this.onHudUpdate({
       playerName: this.ranking.getPlayerName(),
-      meters: this.currentMeters,
+      meters: viewM,
       maxMeters: this.maxMeters,
       bestMeters: Math.max(this.maxMeters, this.ranking.getPlayerBest()),
       globalBest: Math.max(this.maxMeters, this.ranking.getGlobalBest()),

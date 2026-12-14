@@ -549,7 +549,7 @@ export class NightHawkRenderer {
    * ciudad con grúas y edificios, arcoíris con globos, nebulosas y satélites!).
    */
   drawWorldSky(ctx, game, W, H, camTop) {
-    const sector = getSectorForMeters(game.currentMeters);
+    const sector = getSectorForMeters(game.getViewMeters ? game.getViewMeters() : game.currentMeters);
     const biome = sector.biome;
     const t = game.time;
     const grad = ctx.createLinearGradient(0, 0, 0, H);
@@ -6311,7 +6311,7 @@ export class NightHawkRenderer {
   drawNightLighting(ctx, game, W, H, camLeft, camTop) {
     const lctx = this.lightCtx;
     const nf = Math.max(0, Math.min(0.72, game.nightFactor));
-    const p = game.player;
+    const p = (game.eliminated && game.getSpectateTarget && game.getSpectateTarget()) || game.player;
     const cb = p.crouchBlend || 0;
 
     // Coordenadas de la lámpara frontal en pantalla
