@@ -5502,13 +5502,21 @@ export class NightHawkRenderer {
     ctx.restore();
   }
 
+  /**
+   * Personaje Base Modular en 5 Capas con Cel-Shading en 2 tonos:
+   *  1. Espalda / Mochila / Jetpack / Alas / Capa (según arquetipo de Skin)
+   *  2. Botas con suela gruesa, sombreado y FX cosméticos visibles
+   *  3. Torso / Chaleco modular + Cinturón con hebilla + Bufanda + Manitas flotantes animadas
+   *  4. Cabeza Chibi expresiva (~54% proporción), mejillas, ojos brillantes y expresiones vivas
+   *  5. Casco con visera + Lámpara frontal + Accesorio de Tienda limpio sin solapamientos
+   */
   drawHero(ctx, p, time, nightFactor = 0, flyMode = false, skinId = 'classic', remoteName = null, hatId = 'none', bootsId = 'classic') {
     const skin = getSkinById(skinId);
     const bootsObj = getBootsById(bootsId);
     ctx.save();
 
     if (remoteName) {
-      ctx.globalAlpha = 0.90;
+      ctx.globalAlpha = 0.92;
     } else if (p.invulnTimer > 0 && Math.floor(time * 20) % 2 === 0) {
       ctx.globalAlpha = 0.5;
     }
@@ -5528,430 +5536,85 @@ export class NightHawkRenderer {
     }
     ctx.rotate(tilt);
 
-    const f = p.facing;
+    const f = p.facing || 1;
     const cb = Math.max(0, Math.min(1, p.crouchBlend || (p.crouching ? 1 : 0)));
     const isCrouch = cb > 0.35;
+    const isRunning = p.grounded && Math.abs(p.vx || 0) > 15;
+    const runPhase = p.runCycle || 0;
 
-    // Animación clara y suave de agacharse:
-    // baja el torso y la cabeza 19px, ensancha la postura, inclina hacia adelante
-    // y hace un pequeño balanceo al caminar agachado!
-    const waddle = (p.grounded && cb > 0.5 && Math.abs(p.vx) > 10) ? Math.sin(p.runCycle * 1.4) * 2.2 : 0;
-    const bodyDrop = cb * 19 + Math.abs(waddle) * 0.5;
-    const headLean = f * cb * 3.5;
+    // Animación clara y suave de agacharse + ligero rebote al correr
+    const waddle = (p.grounded && cb > 0.5 && Math.abs(p.vx) > 10) ? Math.sin(runPhase * 1.4) * 2.2 : 0;
+    const runBob = (isRunning && !isCrouch) ? Math.abs(Math.sin(runPhase)) * 1.4 : 0;
+    const bodyDrop = cb * 18.5 + Math.abs(waddle) * 0.45 - runBob * 0.5;
+    const headLean = f * cb * 3.2;
 
     ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.15;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
-    // Sombra ovalada en el suelo (se ensancha al agacharse)
+    // Sombra ovalada suave en el suelo
     if (p.grounded) {
-      ctx.fillStyle = 'rgba(54, 34, 18, 0.22)';
+      ctx.fillStyle = 'rgba(54, 34, 18, 0.24)';
       ctx.beginPath();
-      ctx.ellipse(0, 0, 12 + cb * 6, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0.5, 13.5 + cb * 6, 3.8, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Alitas brillantes animadas cuando el Modo Volar (Test) está activo!
+    // Alitas brillantes animadas cuando el Modo Volar (Test) está activo
     if (flyMode) {
       const flap = Math.sin(time * 24) * 0.48;
       ctx.save();
-      ctx.translate(0, -20);
+      ctx.translate(0, -21);
       ctx.fillStyle = '#E8FCFF';
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 2;
-      // Ala izquierda
-      ctx.save();
-      ctx.translate(-12, 0);
-      ctx.rotate(-0.25 + flap);
-      ctx.beginPath();
-      ctx.ellipse(-9, 0, 12, 6, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      // Ala derecha
-      ctx.save();
-      ctx.translate(12, 0);
-      ctx.rotate(0.25 - flap);
-      ctx.beginPath();
-      ctx.ellipse(9, 0, 12, 6, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      ctx.restore();
-    }
-
-    // Mochilita de explorador (color según Skin equipada)
-    ctx.save();
-    ctx.translate(f > 0 ? -12 : 12, -18 + bodyDrop * 0.72);
-    ctx.rotate(f * cb * 0.38);
-    ctx.fillStyle = skin.pack;
-    this.roundRect(ctx, f > 0 ? -7 : -3, -8, 10, 14 - cb * 3, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = skin.accent;
-    this.roundRect(ctx, f > 0 ? -8 : -3, -12, 11, 5.5, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // Botitas (personalizadas por Botas equipadas o por Skin!)
-    const stride = p.grounded ? Math.sin(p.runCycle || 0) * (6 - cb * 3.2) : (p.vy < 0 ? -4 : 4);
-    const bootH = 10 - cb * 3;
-    const bootSpread = cb * 3;
-    const bootColor = (bootsObj && bootsObj.color) ? bootsObj.color : skin.boots;
-    const bx1 = -10 - bootSpread - stride * 0.6;
-    const bx2 = 1 + bootSpread * 0.6 + stride * 0.6;
-    const bw = 10 + cb * 1.5;
-
-    ctx.fillStyle = bootColor;
-    this.roundRect(ctx, bx1, -bootH, bw, bootH, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    this.roundRect(ctx, bx2, -bootH, bw, bootH, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    if (bootsObj && bootsObj.trim) {
-      ctx.fillStyle = bootsObj.trim;
-      ctx.fillRect(bx1 + 1.5, -bootH + 1.2, bw - 3, 2.8);
-      ctx.fillRect(bx2 + 1.5, -bootH + 1.2, bw - 3, 2.8);
-    }
-    if (bootsObj && bootsObj.fx) {
-      ctx.save();
-      if (bootsObj.fx === 'wings') {
-        const wFlap = Math.sin(time * 18) * 2.5;
-        ctx.fillStyle = '#FFFDF0';
-        ctx.strokeStyle = '#C98A12';
-        ctx.lineWidth = 1.4;
+      for (const s of [-1, 1]) {
+        ctx.save();
+        ctx.translate(s * 12, 0);
+        ctx.rotate(s * (0.25 - flap));
         ctx.beginPath();
-        ctx.moveTo(bx1, -bootH + 4);
-        ctx.lineTo(bx1 - 8, -bootH - 2 + wFlap);
-        ctx.lineTo(bx1 - 5, -bootH + 6);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(bx2 + bw, -bootH + 4);
-        ctx.lineTo(bx2 + bw + 8, -bootH - 2 + wFlap);
-        ctx.lineTo(bx2 + bw + 5, -bootH + 6);
-        ctx.closePath();
-        ctx.fill(); ctx.stroke();
-      } else if (bootsObj.fx === 'jet' && !p.grounded) {
-        const flameH = 6 + Math.sin(time * 36) * 3;
-        ctx.fillStyle = '#38E8FF';
-        ctx.beginPath();
-        ctx.moveTo(bx1 + 2, 0); ctx.lineTo(bx1 + bw / 2, flameH); ctx.lineTo(bx1 + bw - 2, 0);
-        ctx.moveTo(bx2 + 2, 0); ctx.lineTo(bx2 + bw / 2, flameH); ctx.lineTo(bx2 + bw - 2, 0);
+        ctx.ellipse(s * 9, 0, 12, 6, s * 0.2, 0, Math.PI * 2);
         ctx.fill();
-      } else if (bootsObj.fx === 'gold_buckle') {
-        ctx.fillStyle = '#FFD54F';
-        ctx.fillRect(bx1 + 3, -bootH + 4.5, 4, 3);
-        ctx.fillRect(bx2 + 3, -bootH + 4.5, 4, 3);
-      } else if (bootsObj.fx === 'spark' || bootsObj.fx === 'flame' || bootsObj.fx === 'prism' || bootsObj.fx === 'cosmic') {
-        ctx.fillStyle = bootsObj.trim || '#FFE047';
-        ctx.globalAlpha = 0.55 + Math.sin(time * 14) * 0.35;
-        ctx.beginPath();
-        ctx.arc(bx1 + bw / 2, -2, 3.2, 0, Math.PI * 2);
-        ctx.arc(bx2 + bw / 2, -2, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.restore();
     }
 
-    // Torso / Traje según Skin equipada
-    const torsoW = 24 + cb * 8;
-    const torsoH = 18 - cb * 9;
-    const torsoY = -26 + cb * 12;
-    ctx.fillStyle = skin.tunic;
-    this.roundRect(ctx, -torsoW / 2, torsoY, torsoW, torsoH, 6);
-    ctx.fill();
-    ctx.stroke();
+    // =========================================================================
+    // CAPA 1: ESPALDA (Mochila Explorador con saco, Jetpack, Alas, Saco Navideño o Capa)
+    // =========================================================================
+    this.drawHeroBackLayer(ctx, p, skin, time, f, cb, bodyDrop);
 
-    if (cb < 0.55) {
-      ctx.fillStyle = skin.accent;
-      ctx.fillRect(-3.5, torsoY + 2, 7, Math.max(2, torsoH - 5));
-      ctx.fillStyle = skin.gogglesFrame;
-      ctx.beginPath();
-      ctx.arc(0, torsoY + 6, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // =========================================================================
+    // BRAZO / MANITA TRASERA (detrás del torso para profundidad real 2.5D!)
+    // =========================================================================
+    const armSwing = isRunning ? Math.sin(runPhase) * 6.5 : Math.sin(time * 2.8) * 1.1;
+    this.drawHeroHand(ctx, p, skin, f, cb, bodyDrop, waddle, armSwing, true);
 
-    // Manitas/guantes apoyándose cerca de las rodillas cuando se agacha!
-    if (cb > 0.25) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (cb - 0.25) * 1.5);
-      ctx.fillStyle = skin.style === 'astronaut' ? '#FFFFFF' : PALETTE.heroSkin;
-      ctx.strokeStyle = PALETTE.outline;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(f * 12, -5.5 + waddle * 0.5, 3.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
+    // =========================================================================
+    // CAPA 2: BOTAS MODULARES CON SUELA, CEL-SHADING Y FX COSMÉTICOS
+    // =========================================================================
+    this.drawHeroBootsLayer(ctx, p, skin, bootsObj, time, f, cb, runPhase);
 
-    // Bufanda ondeando (color según Skin)
-    ctx.fillStyle = skin.scarf;
-    this.roundRect(ctx, -12 - cb * 2, -26 + bodyDrop * 0.78, 24 + cb * 4, 5.5, 3);
-    ctx.fill();
-    ctx.stroke();
+    // =========================================================================
+    // CAPA 3: TORSO / CHALECO MODULAR + CINTURÓN + TIRANTES + BUFANDA
+    // =========================================================================
+    this.drawHeroTorsoLayer(ctx, p, skin, time, f, cb, bodyDrop);
 
-    ctx.save();
-    ctx.translate(f > 0 ? -10 - cb * 2 : 10 + cb * 2, -23 + bodyDrop * 0.78);
-    ctx.rotate((p.antennaAngle || 0) * 0.85 - f * (0.25 + cb * 0.45));
-    ctx.fillStyle = skin.scarf;
-    this.roundRect(ctx, f > 0 ? -10 : 0, -2, 10, 5, 2.5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    // =========================================================================
+    // BRAZO / MANITA DELANTERA (delante del chaleco, animada al correr/saltar/agacharse)
+    // =========================================================================
+    this.drawHeroHand(ctx, p, skin, f, cb, bodyDrop, waddle, armSwing, false);
 
-    // Cabeza Chibi redonda (baja hasta pegarse al pecho y se inclina al frente!)
-    ctx.save();
-    ctx.translate(headLean, bodyDrop);
-    ctx.rotate(f * cb * 0.1 + waddle * 0.02);
-
-    ctx.fillStyle = skin.style === 'penguin' ? '#FFFFFF' : PALETTE.heroSkin;
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.ellipse(0, -35, 14.5 + cb * 1.5, 12.8 - cb * 2.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Flequillo según Skin
-    ctx.fillStyle = skin.hair;
-    ctx.beginPath();
-    ctx.arc(0, -39 + cb * 1.5, 14 + cb, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.lineTo(9, -35 + cb * 1.5);
-    ctx.lineTo(3, -38.5 + cb * 1.5);
-    ctx.lineTo(-4, -35 + cb * 1.5);
-    ctx.lineTo(-9, -38.5 + cb * 1.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Gorrito / Casco según Skin + detalle característico!
-    ctx.fillStyle = skin.hat;
-    ctx.beginPath();
-    ctx.ellipse(0, -42.5 + cb * 2, 15.2 + cb, 7.5 - cb * 0.8, 0, Math.PI, 0, false);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
-    ctx.beginPath();
-    ctx.ellipse(-4, -46.5 + cb * 2, 5, 1.8, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Accesorio especial arriba del casco según la Skin (16 skins únicas!)
-    ctx.save();
-    ctx.translate(f * cb * 2, -49.5 + cb * 2.5);
-    ctx.rotate((p.antennaAngle || 0) + f * cb * 0.45);
-    if (skin.style === 'golden') {
-      // Coronita real dorada 👑
-      ctx.fillStyle = '#FFE45E';
-      ctx.beginPath();
-      ctx.moveTo(-7, 2); ctx.lineTo(-8, -7); ctx.lineTo(-3, -3);
-      ctx.lineTo(0, -9); ctx.lineTo(3, -3); ctx.lineTo(8, -7); ctx.lineTo(7, 2);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-    } else if (skin.style === 'crystal') {
-      // Punta de sombrero mágico cristalino 💎
-      ctx.fillStyle = '#6E4EE8';
-      ctx.beginPath();
-      ctx.moveTo(-8, 2); ctx.lineTo(0, -14); ctx.lineTo(8, 2);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-    } else if (skin.style === 'volcano') {
-      // Cresta de fuego volcánico 🔥
-      ctx.fillStyle = '#FF7B29';
-      ctx.beginPath();
-      ctx.moveTo(-5, 2); ctx.lineTo(0, -11); ctx.lineTo(5, 2);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-    } else if (skin.style === 'cat') {
-      // Orejitas triangulares de gatito 🐱
-      ctx.fillStyle = '#FFF2E6';
-      ctx.beginPath();
-      ctx.moveTo(-12, 4); ctx.lineTo(-9, -8); ctx.lineTo(-3, 2);
-      ctx.moveTo(12, 4); ctx.lineTo(9, -8); ctx.lineTo(3, 2);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#FF9EB8';
-      ctx.beginPath();
-      ctx.moveTo(-10, 2); ctx.lineTo(-8.5, -4.5); ctx.lineTo(-5, 1.5);
-      ctx.moveTo(10, 2); ctx.lineTo(8.5, -4.5); ctx.lineTo(5, 1.5);
-      ctx.fill();
-    } else if (skin.style === 'frog') {
-      // Ojitos tiernos de ranita arriba del gorro 🐸
-      for (const ox of [-7, 7]) {
-        ctx.fillStyle = '#62D94A';
-        ctx.beginPath(); ctx.arc(ox, -1, 5.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath(); ctx.arc(ox, -1.5, 3, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = PALETTE.outline;
-        ctx.beginPath(); ctx.arc(ox + f * 0.8, -1.5, 1.5, 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (skin.style === 'pirate') {
-      // Sombrero tricornio de pirata con emblema dorado 🏴‍☠️
-      ctx.fillStyle = '#222838';
-      ctx.beginPath();
-      ctx.moveTo(-16, 4); ctx.quadraticCurveTo(0, -12, 16, 4);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#FFE066';
-      ctx.beginPath(); ctx.arc(0, -1, 3.2, 0, Math.PI * 2); ctx.fill();
-    } else if (skin.style === 'robot') {
-      // Antena metálica con bombilla neón cian 🤖
-      ctx.strokeStyle = PALETTE.outline;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -8); ctx.stroke();
-      ctx.fillStyle = '#5EEBFF';
-      ctx.beginPath(); ctx.arc(0, -10, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    } else if (skin.style === 'knight') {
-      // Penacho carmesí de caballero ⚔️
-      ctx.fillStyle = '#E63946';
-      ctx.beginPath();
-      ctx.ellipse(-f * 2, -5, 9, 4.5, -f * 0.25, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-    } else if (skin.style === 'samurai') {
-      // Media luna dorada de casco samurái ⛩️
-      ctx.strokeStyle = '#FFD54F';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -5, 8, 0.25, Math.PI - 0.25);
-      ctx.stroke();
-    } else if (skin.style === 'dragon') {
-      // Cuernitos dorados de dragón 🐉
-      ctx.fillStyle = '#FFE066';
-      ctx.beginPath();
-      ctx.moveTo(-10, 3); ctx.lineTo(-14, -9); ctx.lineTo(-4, 1);
-      ctx.moveTo(10, 3); ctx.lineTo(14, -9); ctx.lineTo(4, 1);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-    } else if (skin.style === 'angel') {
-      // Aureola dorada flotando suavemente sobre la cabeza 😇
-      const floatY = Math.sin(time * 5) * 1.5;
-      ctx.strokeStyle = '#FFE45E';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(0, -9 + floatY, 11, 3.5, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = skin.style === 'cosmic' ? '#6EEBFF' : PALETTE.goldBright;
-      ctx.beginPath();
-      ctx.arc(0, -2, 4.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (hatId && hatId !== 'none') {
-      this.drawHatAccessory(ctx, hatId, time, f);
-    }
-    ctx.restore();
-
-    // Piquito naranja para el Pingüino Polar 🐧
-    if (skin.style === 'penguin') {
-      ctx.fillStyle = '#FF982E';
-      ctx.beginPath();
-      ctx.moveTo(f * 4.5, -31); ctx.lineTo(f * 10.5, -29); ctx.lineTo(f * 4.5, -27);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-    }
-
-    // Visor dorado espacial para Astronauta 🚀 o gafas según Skin + LÁMPARA FRONTAL!
-    const gogX = f * 3;
-    const gogY = -45.5 + cb * 3.5;
-    ctx.fillStyle = skin.gogglesFrame;
-    this.roundRect(ctx, gogX - 9, gogY, 18, 6.5, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = skin.goggles;
-    ctx.beginPath();
-    ctx.arc(gogX - 4, gogY + 3.2, 2.5, 0, Math.PI * 2);
-    ctx.arc(gogX + 4, gogY + 3.2, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.white;
-    ctx.beginPath();
-    ctx.arc(gogX - 4.7, gogY + 2.5, 0.9, 0, Math.PI * 2);
-    ctx.arc(gogX + 3.3, gogY + 2.5, 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Foco / Lámpara frontal montada en la frente del casco (se enciende brillante de noche!)
-    const lampX = f * 11;
-    const lampY = gogY + 2.8;
-    const lampOn = nightFactor > 0.08;
-    ctx.save();
-    if (lampOn) {
-      ctx.shadowColor = '#FFF394';
-      ctx.shadowBlur = 14;
-    }
-    ctx.fillStyle = PALETTE.goldDeep;
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 1.6;
-    this.roundRect(ctx, lampX - 3.5, lampY - 3.5, 7, 7, 2.5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = lampOn ? '#FFFCE0' : '#DCEEFF';
-    ctx.beginPath();
-    ctx.arc(lampX + f * 2.5, lampY, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Ojitos expresivos (concentrados y semicerrados en postura agachada!)
-    const eyeCenter = f * 4.5;
-    const eyeY = -33.5 + cb * 1.2;
-    if (p.stunTimer > 0) {
-      ctx.strokeStyle = PALETTE.outline;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(eyeCenter - 5, eyeY - 2); ctx.lineTo(eyeCenter - 2, eyeY + 1);
-      ctx.moveTo(eyeCenter - 2, eyeY - 2); ctx.lineTo(eyeCenter - 5, eyeY + 1);
-      ctx.moveTo(eyeCenter + 2, eyeY - 2); ctx.lineTo(eyeCenter + 5, eyeY + 1);
-      ctx.moveTo(eyeCenter + 5, eyeY - 2); ctx.lineTo(eyeCenter + 2, eyeY + 1);
-      ctx.stroke();
-    } else if (isCrouch) {
-      // Ojitos concentrados mirando de frente mientras está bien agachado
-      ctx.fillStyle = PALETTE.outline;
-      ctx.beginPath();
-      ctx.ellipse(eyeCenter - 3.6, eyeY, 2.2, 2.1, 0, 0, Math.PI * 2);
-      ctx.ellipse(eyeCenter + 3.6, eyeY, 2.2, 2.1, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Cejitas pequeñas decididas
-      ctx.strokeStyle = PALETTE.outline;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(eyeCenter - 6, eyeY - 3.2); ctx.lineTo(eyeCenter - 1.5, eyeY - 2.3);
-      ctx.moveTo(eyeCenter + 6, eyeY - 3.2); ctx.lineTo(eyeCenter + 1.5, eyeY - 2.3);
-      ctx.stroke();
-      ctx.fillStyle = PALETTE.white;
-      ctx.beginPath();
-      ctx.arc(eyeCenter - 4.1, eyeY - 0.8, 0.8, 0, Math.PI * 2);
-      ctx.arc(eyeCenter + 3.1, eyeY - 0.8, 0.8, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = PALETTE.outline;
-      ctx.beginPath();
-      ctx.ellipse(eyeCenter - 3.6, eyeY, 1.9, 3.6, 0, 0, Math.PI * 2);
-      ctx.ellipse(eyeCenter + 3.6, eyeY, 1.9, 3.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = PALETTE.white;
-      ctx.beginPath();
-      ctx.arc(eyeCenter - 4.1, eyeY - 1.4, 0.9, 0, Math.PI * 2);
-      ctx.arc(eyeCenter + 3.1, eyeY - 1.4, 0.9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.fillStyle = 'rgba(255, 128, 148, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(eyeCenter - 7.5, eyeY + 2.5, 2.5, 1.5, 0, 0, Math.PI * 2);
-    ctx.ellipse(eyeCenter + 7.5, eyeY + 2.5, 2.5, 1.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
+    // =========================================================================
+    // CAPA 4 y 5: CABEZA CHIBI EXPRESIVA + ROSTRO + CASCO + LÁMPARA + ACCESORIO
+    // =========================================================================
+    this.drawHeroHeadLayer(ctx, p, skin, time, nightFactor, f, cb, isCrouch, bodyDrop, headLean, waddle, hatId);
 
     // === EFECTOS VISUALES DE ESTADO SOBRE EL EXPLORADOR (HIELO, MIEL, BURBUJA, CONFUSIÓN) ===
     if (p.stickyTimer > 0) {
-      // Botas y suelo cubiertos de miel/slime dorado pegajoso 🍯
       ctx.fillStyle = 'rgba(245, 184, 46, 0.88)';
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 1.8;
@@ -5961,40 +5624,37 @@ export class NightHawkRenderer {
     }
 
     if (p.freezeTimer > 0) {
-      // Cubo de hielo translúcido encerrando al explorador ❄️
       ctx.fillStyle = 'rgba(130, 236, 255, 0.45)';
       ctx.strokeStyle = '#E8FDFF';
       ctx.lineWidth = 2.6;
-      this.roundRect(ctx, -22, -52, 44, 54, 8);
+      this.roundRect(ctx, -22, -55, 44, 57, 8);
       ctx.fill(); ctx.stroke();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(-14, -46); ctx.lineTo(-4, -36);
+      ctx.moveTo(-14, -48); ctx.lineTo(-4, -38);
       ctx.moveTo(6, -18); ctx.lineTo(14, -10);
       ctx.stroke();
     }
 
     if (p.bubbleTimer > 0) {
-      // Gran burbuja iridiscente rodeando al explorador 🫧
-      const bGrad = ctx.createRadialGradient(-10, -34, 4, 0, -24, 34);
+      const bGrad = ctx.createRadialGradient(-10, -35, 4, 0, -25, 35);
       bGrad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
       bGrad.addColorStop(0.65, 'rgba(255, 168, 240, 0.28)');
       bGrad.addColorStop(1, 'rgba(110, 235, 255, 0.55)');
       ctx.fillStyle = bGrad;
       ctx.strokeStyle = '#FFB8F0';
       ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(0, -24, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -25, 35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      ctx.beginPath(); ctx.ellipse(-12, -38, 8, 4, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-12, -39, 8, 4, -0.5, 0, Math.PI * 2); ctx.fill();
     }
 
     if (p.confuseTimer > 0) {
-      // Estrellitas moradas girando sobre el casco (controles invertidos 🧲)
       for (let k = 0; k < 3; k++) {
         const a = time * 6 + (k * Math.PI * 2) / 3;
         const sx = Math.cos(a) * 16;
-        const sy = -58 + Math.sin(a) * 5;
+        const sy = -61 + Math.sin(a) * 5;
         ctx.fillStyle = k % 2 === 0 ? '#D9A8FF' : '#FFE46B';
         ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2); ctx.fill();
       }
@@ -6006,15 +5666,15 @@ export class NightHawkRenderer {
       ctx.globalAlpha = 1;
       ctx.font = '800 10.5px "Trebuchet MS", sans-serif';
       const nw = ctx.measureText(remoteName).width + 14;
-      ctx.fillStyle = 'rgba(255, 253, 244, 0.92)';
+      ctx.fillStyle = 'rgba(255, 253, 244, 0.94)';
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 1.6;
-      this.roundRect(ctx, -nw / 2, -74, nw, 18, 9);
+      this.roundRect(ctx, -nw / 2, -78, nw, 18, 9);
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = PALETTE.outline;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(remoteName, 0, -64.5);
+      ctx.fillText(remoteName, 0, -68.5);
       ctx.restore();
     }
 
@@ -6022,7 +5682,7 @@ export class NightHawkRenderer {
     if (p.emote && p.emoteTimer > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, p.emoteTimer * 1.8);
-      const ey = (remoteName ? -96 : -78) + Math.sin(time * 8) * 3;
+      const ey = (remoteName ? -100 : -82) + Math.sin(time * 8) * 3;
       ctx.fillStyle = '#FFFDF4';
       ctx.strokeStyle = PALETTE.outline;
       ctx.lineWidth = 2;
@@ -6035,6 +5695,838 @@ export class NightHawkRenderer {
     }
 
     ctx.restore();
+  }
+
+  /**
+   * CAPA 1: Mochila / Jetpack / Alas / Capa en la espalda (con cel-shading y silueta por tema)
+   */
+  drawHeroBackLayer(ctx, p, skin, time, f, cb, bodyDrop) {
+    const st = skin.style || 'classic';
+    ctx.save();
+    ctx.translate(-f * (11.5 + cb * 1.8), -18.5 + bodyDrop * 0.72);
+    ctx.rotate(f * cb * 0.34);
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+
+    if (st === 'astronaut' || st === 'galactic' || st === 'robot' || st === 'cosmic') {
+      // Jetpack espacial con tanque metálico, detalles luminosos y propulsor activo en el aire!
+      const px = f > 0 ? -7.5 : -2.5;
+      const ph = 15 - cb * 3.5;
+      ctx.fillStyle = skin.pack;
+      this.roundRect(ctx, px, -8, 10, ph, 3.8);
+      ctx.fill(); ctx.stroke();
+
+      // Brillo metálico + franja neón
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+      this.roundRect(ctx, px + 1.5, -6.5, 3, ph - 4, 1.5);
+      ctx.fill();
+      ctx.fillStyle = skin.goggles;
+      ctx.fillRect(px + 1.4, -2.5, 7.2, 2.8);
+
+      // Boquilla metálica inferior
+      ctx.fillStyle = '#3B4961';
+      this.roundRect(ctx, px + 1.5, -8 + ph - 1, 7, 3.8, 1.5);
+      ctx.fill(); ctx.stroke();
+
+      // Llama propulsora al saltar o caer!
+      if (!p.grounded) {
+        const flame = 6 + Math.sin(time * 36) * 3;
+        ctx.fillStyle = st === 'galactic' || st === 'cosmic' ? '#FF6CE0' : '#4EEBFF';
+        ctx.beginPath();
+        ctx.moveTo(px + 2.5, -8 + ph + 2.5);
+        ctx.lineTo(px + 5, -8 + ph + 3 + flame);
+        ctx.lineTo(px + 7.5, -8 + ph + 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(px + 3.6, -8 + ph + 2.5);
+        ctx.lineTo(px + 5, -8 + ph + 2 + flame * 0.55);
+        ctx.lineTo(px + 6.4, -8 + ph + 2.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (st === 'angel' || st === 'phoenix' || st === 'emperor') {
+      // Alas cel-shaded con aleteo suave (doradas/blancas para Ángel/Emperador, fuego para Fénix)
+      const flap = Math.sin(time * (p.grounded ? 6.5 : 18)) * 0.24;
+      ctx.save();
+      ctx.rotate(-f * (0.28 + flap));
+      const wingMain = st === 'phoenix' ? '#FF6B2B' : (st === 'emperor' ? '#FFF2B2' : '#FFFFFF');
+      const wingTip = st === 'phoenix' ? '#FFE45E' : (st === 'emperor' ? '#FF52B8' : '#BCEBFF');
+      ctx.fillStyle = wingMain;
+      ctx.beginPath();
+      ctx.moveTo(0, -3);
+      ctx.quadraticCurveTo(-f * 15, -14, -f * 18, -3);
+      ctx.quadraticCurveTo(-f * 13, 3, -f * 14, 7);
+      ctx.quadraticCurveTo(-f * 7, 9, 0, 4);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = wingTip;
+      ctx.beginPath();
+      ctx.ellipse(-f * 8, -3, 5.5, 2.5, f * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (st === 'volcano' || st === 'dragon') {
+      // Mochila volcánica / núcleo de magma humeante con brasas
+      const px = f > 0 ? -8.5 : -2.5;
+      const ph = 15 - cb * 3.5;
+      ctx.fillStyle = '#382224';
+      this.roundRect(ctx, px, -7, 11, ph, 4);
+      ctx.fill(); ctx.stroke();
+      // Núcleo incandescente de lava
+      const pulse = 0.72 + Math.sin(time * 9) * 0.28;
+      ctx.fillStyle = `rgba(255, 115, 36, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(px + 5.5, -1, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFE866';
+      ctx.beginPath();
+      ctx.arc(px + 5.5, -1, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      // Chispita / llamita arriba del respiradero
+      const fRise = Math.sin(time * 14) * 1.8;
+      ctx.fillStyle = '#FF7B29';
+      ctx.beginPath();
+      ctx.moveTo(px + 2, -7);
+      ctx.quadraticCurveTo(px + 5.5, -15 + fRise, px + 9, -7);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (st === 'santa' || st === 'reindeer' || st === 'snowman') {
+      // Saco navideño regordete con lazo dorado
+      const px = f > 0 ? -9 : -2.5;
+      const ph = 15.5 - cb * 3.5;
+      ctx.fillStyle = st === 'santa' ? '#2B8E56' : '#C92638';
+      this.roundRect(ctx, px, -8, 11.5, ph, 5);
+      ctx.fill(); ctx.stroke();
+      // Franja/cinta dorada
+      ctx.fillStyle = '#FFD54F';
+      ctx.fillRect(px + 1, -3.5, 9.5, 2.8);
+      // Bulto superior atado
+      ctx.fillStyle = st === 'santa' ? '#36A868' : '#E3394B';
+      ctx.beginPath();
+      ctx.ellipse(px + 5.8, -9.5, 4.8, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (st === 'knight' || st === 'samurai' || st === 'pharaoh' || st === 'pirate' || st === 'ninja') {
+      // Mini capa ondeante de aventurero/héroe con borde contrastante
+      const sway = (p.antennaAngle || 0) * 0.6 + Math.sin(time * 7) * 0.08;
+      ctx.save();
+      ctx.translate(f * 3, -5);
+      ctx.rotate(sway - f * (0.14 + cb * 0.35));
+      ctx.fillStyle = skin.scarf;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-f * 9, 6, -f * 10, 16 - cb * 4);
+      ctx.lineTo(-f * 2, 17 - cb * 4);
+      ctx.quadraticCurveTo(-f * 2, 8, f * 2, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // Borde inferior dorado/acento
+      ctx.strokeStyle = skin.gogglesFrame || '#FFD54F';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-f * 9.5, 14.5 - cb * 4);
+      ctx.lineTo(-f * 2.5, 15.5 - cb * 4);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // MOCHILA DE EXPLORADOR DETALLADA (saco enrollado arriba, solapa, costura y hebilla dorada!)
+      const px = f > 0 ? -8.5 : -2.5;
+      const ph = 15 - cb * 3.5;
+
+      // Saco de dormir enrollado en la parte superior
+      ctx.fillStyle = '#F5DF98';
+      this.roundRect(ctx, px - 0.5, -13, 12, 6, 3);
+      ctx.fill(); ctx.stroke();
+      // Espiral lateral del saco enrollado
+      ctx.strokeStyle = '#9C7338';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(f > 0 ? px + 2 : px + 9, -10, 1.7, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Cuerpo principal de la mochila (cel-shading en 2 tonos)
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      ctx.fillStyle = skin.pack;
+      this.roundRect(ctx, px, -7.5, 11, ph, 4);
+      ctx.fill();
+
+      // Sombra inferior suave de cel-shading
+      ctx.fillStyle = 'rgba(30, 14, 5, 0.22)';
+      this.roundRect(ctx, px + 1, -7.5 + ph * 0.58, 9, ph * 0.38, 2.5);
+      ctx.fill();
+      this.roundRect(ctx, px, -7.5, 11, ph, 4);
+      ctx.stroke();
+
+      // Solapa superior + hebilla dorada brillante
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      this.roundRect(ctx, px + 1, -6.5, 9, 4.5, 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFD54F';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.3;
+      this.roundRect(ctx, px + 3.5, -3.5, 4, 3.4, 1);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * CAPA 2: Botas modulares con suela gruesa, cel-shading, puño de color y FX cosméticos
+   */
+  drawHeroBootsLayer(ctx, p, skin, bootsObj, time, f, cb, runPhase) {
+    const stride = p.grounded ? Math.sin(runPhase) * (5.8 - cb * 3.0) : (p.vy < 0 ? -4.2 : 4.2);
+    const bootH = 10.5 - cb * 3.2;
+    const bootSpread = cb * 3.2;
+    const bootColor = (bootsObj && bootsObj.color) ? bootsObj.color : skin.boots;
+    const bx1 = -10.5 - bootSpread - stride * 0.62;
+    const bx2 = 0.8 + bootSpread * 0.6 + stride * 0.62;
+    const bw = 10.4 + cb * 1.4;
+
+    const drawSingleBoot = (bx, footDir, tiltAngle) => {
+      ctx.save();
+      ctx.translate(bx + bw / 2, -bootH / 2);
+      ctx.rotate(tiltAngle);
+      const lx = -bw / 2;
+      const ly = -bootH / 2;
+
+      // Base de bota redondeada
+      ctx.fillStyle = bootColor;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.1;
+      this.roundRect(ctx, lx, ly, bw, bootH, 4.2);
+      ctx.fill();
+
+      // Suela oscura gruesa en la base para volumen 3D
+      ctx.fillStyle = 'rgba(26, 16, 12, 0.42)';
+      this.roundRect(ctx, lx + 0.8, ly + bootH - 3.2, bw - 1.6, 2.8, 1.4);
+      ctx.fill();
+
+      // Brillo cel-shaded en la puntera
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(footDir * 1.8, ly + bootH * 0.48, 2.4, 1.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Contorno nítido
+      this.roundRect(ctx, lx, ly, bw, bootH, 4.2);
+      ctx.stroke();
+
+      // Puño superior (trim) cuando hay Botas de Tienda con color de borde!
+      if (bootsObj && bootsObj.trim) {
+        ctx.fillStyle = bootsObj.trim;
+        this.roundRect(ctx, lx + 0.6, ly + 0.6, bw - 1.2, 3.3, 1.5);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    const bootTilt = p.grounded ? Math.sin(runPhase) * 0.12 : (p.vy < 0 ? f * 0.14 : -f * 0.12);
+    drawSingleBoot(bx1, f, -bootTilt);
+    drawSingleBoot(bx2, f, bootTilt);
+
+    // Efectos cosméticos especiales de Botas de Tienda (muy visibles!)
+    if (bootsObj && bootsObj.fx) {
+      ctx.save();
+      if (bootsObj.fx === 'wings') {
+        const wFlap = Math.sin(time * 18) * 3.0;
+        ctx.fillStyle = '#FFFDF0';
+        ctx.strokeStyle = '#C98A12';
+        ctx.lineWidth = 1.5;
+        // Ala izquierda
+        ctx.beginPath();
+        ctx.moveTo(bx1 + 1, -bootH + 4);
+        ctx.lineTo(bx1 - 9, -bootH - 3 + wFlap);
+        ctx.lineTo(bx1 - 6.5, -bootH + 3 + wFlap * 0.5);
+        ctx.lineTo(bx1 - 8, -bootH + 6.5 + wFlap * 0.4);
+        ctx.lineTo(bx1 + 1, -bootH + 7.5);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Ala derecha
+        ctx.beginPath();
+        ctx.moveTo(bx2 + bw - 1, -bootH + 4);
+        ctx.lineTo(bx2 + bw + 9, -bootH - 3 + wFlap);
+        ctx.lineTo(bx2 + bw + 6.5, -bootH + 3 + wFlap * 0.5);
+        ctx.lineTo(bx2 + bw + 8, -bootH + 6.5 + wFlap * 0.4);
+        ctx.lineTo(bx2 + bw - 1, -bootH + 7.5);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (bootsObj.fx === 'jet') {
+        const flameH = (!p.grounded ? 8.5 : 3.5) + Math.sin(time * 36) * 2.5;
+        ctx.fillStyle = '#38E8FF';
+        ctx.beginPath();
+        ctx.moveTo(bx1 + 2, 0); ctx.lineTo(bx1 + bw / 2, flameH); ctx.lineTo(bx1 + bw - 2, 0);
+        ctx.moveTo(bx2 + 2, 0); ctx.lineTo(bx2 + bw / 2, flameH); ctx.lineTo(bx2 + bw - 2, 0);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(bx1 + 3.5, 0); ctx.lineTo(bx1 + bw / 2, flameH * 0.5); ctx.lineTo(bx1 + bw - 3.5, 0);
+        ctx.moveTo(bx2 + 3.5, 0); ctx.lineTo(bx2 + bw / 2, flameH * 0.5); ctx.lineTo(bx2 + bw - 3.5, 0);
+        ctx.fill();
+      } else if (bootsObj.fx === 'gold_buckle') {
+        ctx.fillStyle = '#FFD54F';
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 1.1;
+        this.roundRect(ctx, bx1 + 3, -bootH + 4.5, 4.4, 3.2, 0.8); ctx.fill(); ctx.stroke();
+        this.roundRect(ctx, bx2 + 3, -bootH + 4.5, 4.4, 3.2, 0.8); ctx.fill(); ctx.stroke();
+      } else if (bootsObj.fx === 'frost') {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.globalAlpha = 0.72 + Math.sin(time * 10) * 0.25;
+        ctx.beginPath();
+        ctx.arc(bx1 + 2.5, -bootH + 2, 2.2, 0, Math.PI * 2);
+        ctx.arc(bx2 + bw - 2.5, -bootH + 2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (bootsObj.fx === 'spark') {
+        // Rayito eléctrico lateral + destello
+        ctx.fillStyle = '#FFE047';
+        ctx.strokeStyle = PALETTE.outline;
+        ctx.lineWidth = 1;
+        for (const bx of [bx1 + bw / 2, bx2 + bw / 2]) {
+          ctx.beginPath();
+          ctx.moveTo(bx + 1.5, -bootH + 2.5);
+          ctx.lineTo(bx - 2, -bootH + 6);
+          ctx.lineTo(bx + 0.5, -bootH + 6);
+          ctx.lineTo(bx - 1.5, -1.5);
+          ctx.lineTo(bx + 2.5, -bootH + 5);
+          ctx.lineTo(bx, -bootH + 5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (bootsObj.fx === 'flame' || bootsObj.fx === 'prism' || bootsObj.fx === 'cosmic') {
+        const glowCol = bootsObj.fx === 'flame' ? '#FF7B29' : (bootsObj.fx === 'prism' ? '#B8FCFF' : '#FF5CE0');
+        ctx.fillStyle = glowCol;
+        ctx.globalAlpha = 0.65 + Math.sin(time * 14) * 0.3;
+        ctx.beginPath();
+        ctx.arc(bx1 + bw / 2, -2.5, 3.6, 0, Math.PI * 2);
+        ctx.arc(bx2 + bw / 2, -2.5, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
+   * CAPA 3: Torso / Chaleco modular con cel-shading en 2 tonos, tirantes, cinturón con hebilla y bufanda
+   */
+  drawHeroTorsoLayer(ctx, p, skin, time, f, cb, bodyDrop) {
+    const torsoW = 23.5 + cb * 7.5;
+    const torsoH = 18.5 - cb * 8.5;
+    const torsoY = -26.5 + cb * 11.5;
+
+    ctx.save();
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.15;
+
+    // Cuerpo del chaleco / traje base
+    ctx.fillStyle = skin.tunic;
+    this.roundRect(ctx, -torsoW / 2, torsoY, torsoW, torsoH, 6.5);
+    ctx.fill();
+
+    // Sombra inferior cel-shaded en 2 tonos
+    ctx.fillStyle = skin.tunicDark || 'rgba(0, 0, 0, 0.18)';
+    this.roundRect(ctx, -torsoW / 2 + 1, torsoY + torsoH * 0.56, torsoW - 2, torsoH * 0.42, 4.5);
+    ctx.fill();
+
+    // Brillo sutil en hombro delantero
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(f * 4.5, torsoY + 3.5, 4.2, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Franja central de chaleco + tirantes + cinturón con hebilla dorada!
+    if (cb < 0.6) {
+      // Franja/camisa interior
+      ctx.fillStyle = skin.accent;
+      ctx.fillRect(-3.2, torsoY + 1.5, 6.4, Math.max(2, torsoH - 4.5));
+
+      // Tirantes sutiles de la mochila en skins explorador
+      if (skin.style === 'classic' || skin.style === 'volcano' || skin.style === 'golden' || skin.style === 'frog') {
+        ctx.fillStyle = skin.pack;
+        ctx.fillRect(-7.2, torsoY + 1.2, 2.4, Math.max(2, torsoH - 5.5));
+        ctx.fillRect(4.8, torsoY + 1.2, 2.4, Math.max(2, torsoH - 5.5));
+      }
+
+      // Emblema/botón del pecho
+      ctx.fillStyle = skin.gogglesFrame;
+      ctx.beginPath();
+      ctx.arc(0, torsoY + 5.8, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cinturón modular con hebilla dorada brillante!
+      const beltY = torsoY + torsoH - 5.8;
+      ctx.fillStyle = '#4A3020';
+      ctx.fillRect(-torsoW / 2 + 1.2, beltY, torsoW - 2.4, 3.8);
+      ctx.fillStyle = '#FFD54F';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.2;
+      this.roundRect(ctx, -3.2, beltY - 0.5, 6.4, 4.8, 1.2);
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Contorno principal limpio del torso
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.15;
+    this.roundRect(ctx, -torsoW / 2, torsoY, torsoW, torsoH, 6.5);
+    ctx.stroke();
+
+    // Bufanda ondeante con volumen cel-shaded
+    const scarfY = -26.5 + bodyDrop * 0.78;
+    ctx.fillStyle = skin.scarf;
+    this.roundRect(ctx, -12.5 - cb * 2, scarfY, 25 + cb * 4, 5.8, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.fillRect(-11.5 - cb * 2, scarfY + 3.4, 23 + cb * 4, 2.0);
+    this.roundRect(ctx, -12.5 - cb * 2, scarfY, 25 + cb * 4, 5.8, 3);
+    ctx.stroke();
+
+    // Cola flotante de la bufanda
+    ctx.save();
+    ctx.translate(f > 0 ? -10.5 - cb * 2 : 10.5 + cb * 2, scarfY + 3.2);
+    ctx.rotate((p.antennaAngle || 0) * 0.85 - f * (0.24 + cb * 0.42));
+    ctx.fillStyle = skin.scarf;
+    this.roundRect(ctx, f > 0 ? -10.5 : 0, -2.2, 10.5, 5.2, 2.6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  /**
+   * Manitas flotantes/guantes animados (trasera y delantera):
+   * - Se balancean al correr
+   * - Se elevan alegres al saltar o celebrar
+   * - Se apoyan cerca de las rodillas al agacharse
+   */
+  drawHeroHand(ctx, p, skin, f, cb, bodyDrop, waddle, armSwing, isBack) {
+    const st = skin.style || 'classic';
+    const isGloved = st === 'astronaut' || st === 'knight' || st === 'robot' || st === 'santa' || st === 'ninja' || st === 'galactic' || st === 'snowman';
+    const handColor = isGloved
+      ? (st === 'santa' || st === 'astronaut' || st === 'snowman' ? '#FFFFFF'
+        : (st === 'knight' || st === 'robot' ? '#CFDCEB'
+          : (st === 'ninja' ? '#252445' : '#4DFFE0')))
+      : PALETTE.heroSkin;
+
+    const sideSign = isBack ? -f : f;
+    const swingDir = isBack ? -armSwing : armSwing;
+
+    let hx = sideSign * (12.2 + cb * 2.2) + swingDir * 0.55;
+    let hy = -15.5 + bodyDrop * 0.72 + Math.abs(swingDir) * 0.18;
+
+    if (cb > 0.25) {
+      // Manitas apoyadas hacia abajo/rodillas al agacharse
+      hx = sideSign * (12.5 + cb * 1.5);
+      hy = -6.5 + waddle * 0.45;
+    } else if (!p.grounded && (p.vy || 0) < -60) {
+      // ¡Brazos arriba celebrando / saltando con energía!
+      hx = sideSign * 14.2;
+      hy = -22.5 + (isBack ? 1.5 : -1.5);
+    }
+
+    ctx.save();
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.9;
+
+    // Manga cortita conectada suavemente al costado
+    ctx.fillStyle = skin.tunicDark || skin.tunic;
+    ctx.beginPath();
+    ctx.arc(hx - sideSign * 2.4, hy - 1.5, 3.6, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Manita/guante redondeado con brillo suave
+    ctx.fillStyle = handColor;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.beginPath();
+    ctx.arc(hx - 1, hy - 1.1, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(hx, hy, 3.8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
+   * CAPA 4 y 5: Cabeza Chibi (~54% proporción), rostro con cel-shading y expresiones vivas,
+   * flequillo esculpido, casco con visera 3D, lámpara frontal y sombrero cosmético limpio
+   */
+  drawHeroHeadLayer(ctx, p, skin, time, nightFactor, f, cb, isCrouch, bodyDrop, headLean, waddle, hatId) {
+    ctx.save();
+    ctx.translate(headLean, bodyDrop);
+    ctx.rotate(f * cb * 0.1 + waddle * 0.02);
+
+    const headY = -36.2;
+    const headRx = 15.2 + cb * 1.4;
+    const headRy = 13.4 - cb * 2.1;
+
+    // Orejita trasera sutil (detalle de profundidad chibi)
+    if (skin.style !== 'robot' && skin.style !== 'snowman') {
+      ctx.fillStyle = skin.style === 'penguin' ? '#2C3A52' : PALETTE.heroSkin;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(-f * (headRx - 1), headY + 1.5, 3.4, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Cabeza Chibi redonda con cel-shading en 2 tonos
+    const faceBase = (skin.style === 'penguin' || skin.style === 'snowman') ? '#FFFFFF'
+      : (skin.style === 'robot' ? '#D6E4F2' : PALETTE.heroSkin);
+    ctx.fillStyle = faceBase;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, headY, headRx, headRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sombra cálida de cel-shading en la barbilla/borde trasero
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, headY, headRx - 0.8, headRy - 0.8, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = skin.style === 'robot' ? 'rgba(60, 90, 125, 0.18)' : 'rgba(182, 108, 72, 0.17)';
+    ctx.beginPath();
+    ctx.ellipse(-f * 3, headY + 3.5, headRx, headRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.ellipse(0, headY, headRx, headRy, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Flequillo esculpido según Skin (con mecha brillante)
+    if (skin.style !== 'robot' && skin.style !== 'snowman') {
+      ctx.fillStyle = skin.hair;
+      ctx.beginPath();
+      ctx.arc(0, headY - 4.2 + cb * 1.4, headRx - 0.5, Math.PI * 1.04, Math.PI * 1.96);
+      ctx.lineTo(10.5, headY - 0.8 + cb * 1.4);
+      ctx.lineTo(5.5, headY - 3.6 + cb * 1.4);
+      ctx.lineTo(1.2, headY + 0.2 + cb * 1.4);
+      ctx.lineTo(-4.2, headY - 3.6 + cb * 1.4);
+      ctx.lineTo(-9.8, headY - 0.4 + cb * 1.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Casco / Gorro base con cel-shading en 2 tonos + Visera delantera sutil
+    const hatBaseY = -43.5 + cb * 2.0;
+    const hatRx = 16.0 + cb;
+    const hatRy = 8.4 - cb * 0.8;
+
+    ctx.fillStyle = skin.hat;
+    ctx.beginPath();
+    ctx.ellipse(0, hatBaseY, hatRx, hatRy, 0, Math.PI, 0, false);
+    ctx.closePath();
+    ctx.fill();
+
+    // Banda inferior más oscura del casco (cel-shading 2 tonos)
+    ctx.fillStyle = skin.hatDark || 'rgba(0, 0, 0, 0.18)';
+    ctx.fillRect(-hatRx + 1.5, hatBaseY - 2.4, (hatRx - 1.5) * 2, 2.4);
+
+    // Brillo curvo cel-shaded arriba del casco
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.40)';
+    ctx.beginPath();
+    ctx.ellipse(-f * 4.5, hatBaseY - 4.5, 5.6, 2.0, -f * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Contorno del casco
+    ctx.beginPath();
+    ctx.ellipse(0, hatBaseY, hatRx, hatRy, 0, Math.PI, 0, false);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Visera delantera 3D del casco de explorador (¡le da mucho carácter al perfil!)
+    ctx.fillStyle = skin.hatDark || skin.hat;
+    ctx.beginPath();
+    ctx.ellipse(f * 3.8, hatBaseY + 0.4, hatRx * 0.88, 2.6, f * 0.04, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+
+    // Accesorio superior: si tiene Casco de Tienda equipado, reemplaza el adorno base para 0 solapamientos!
+    ctx.save();
+    ctx.translate(f * cb * 2, hatBaseY - hatRy + 1.2);
+    ctx.rotate((p.antennaAngle || 0) * 0.85 + f * cb * 0.4);
+    if (hatId && hatId !== 'none') {
+      this.drawHatAccessory(ctx, hatId, time, f);
+    } else {
+      this.drawSkinCrest(ctx, skin, time, f);
+    }
+    ctx.restore();
+
+    // Detalles faciales especiales de skins (pico de pingüino / nariz zanahoria de nieve)
+    if (skin.style === 'penguin') {
+      ctx.fillStyle = '#FF982E';
+      ctx.beginPath();
+      ctx.moveTo(f * 5, headY + 3.5); ctx.lineTo(f * 11.5, headY + 5.2); ctx.lineTo(f * 5, headY + 7.2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'snowman') {
+      ctx.fillStyle = '#FF7B29';
+      ctx.beginPath();
+      ctx.moveTo(f * 4.5, headY + 2.5); ctx.lineTo(f * 12, headY + 4.2); ctx.lineTo(f * 4.5, headY + 5.8);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+
+    // Correa + Gafas de explorador sobre el casco + LÁMPARA FRONTAL (alineada con el haz nocturno!)
+    const gogX = f * 3;
+    const gogY = -46.2 + cb * 3.2;
+    ctx.fillStyle = skin.gogglesFrame;
+    this.roundRect(ctx, gogX - 9.2, gogY, 18.4, 6.4, 3);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = skin.goggles;
+    ctx.beginPath();
+    ctx.arc(gogX - 4.2, gogY + 3.2, 2.5, 0, Math.PI * 2);
+    ctx.arc(gogX + 4.2, gogY + 3.2, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.white;
+    ctx.beginPath();
+    ctx.arc(gogX - 4.9, gogY + 2.4, 0.95, 0, Math.PI * 2);
+    ctx.arc(gogX + 3.5, gogY + 2.4, 0.95, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Foco / Lámpara frontal metálica con bisel dorado y cristal luminoso
+    const lampX = f * 11.2;
+    const lampY = gogY + 2.8;
+    const lampOn = nightFactor > 0.08;
+    ctx.save();
+    if (lampOn) {
+      ctx.shadowColor = '#FFF394';
+      ctx.shadowBlur = 15;
+    }
+    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 1.65;
+    this.roundRect(ctx, lampX - 3.8, lampY - 3.8, 7.6, 7.6, 2.8);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lampOn ? '#FFFCE0' : '#DCEEFF';
+    ctx.beginPath();
+    ctx.arc(lampX + f * 2.4, lampY, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(lampX + f * 2.0, lampY - 0.9, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // === OJOS DE BOTÓN EXPRESIVOS + MEJILLAS + BOQUITA DINÁMICA ===
+    const eyeCenter = f * 4.5;
+    const eyeY = headY + 2.2 + cb * 1.1;
+
+    if (p.stunTimer > 0) {
+      // Ojos aturdidos X X
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(eyeCenter - 5.2, eyeY - 2.2); ctx.lineTo(eyeCenter - 1.8, eyeY + 1.2);
+      ctx.moveTo(eyeCenter - 1.8, eyeY - 2.2); ctx.lineTo(eyeCenter - 5.2, eyeY + 1.2);
+      ctx.moveTo(eyeCenter + 1.8, eyeY - 2.2); ctx.lineTo(eyeCenter + 5.2, eyeY + 1.2);
+      ctx.moveTo(eyeCenter + 5.2, eyeY - 2.2); ctx.lineTo(eyeCenter + 1.8, eyeY + 1.2);
+      ctx.stroke();
+    } else if (isCrouch) {
+      // Ojos concentrados con cejitas decididas
+      ctx.fillStyle = PALETTE.outline;
+      ctx.beginPath();
+      ctx.ellipse(eyeCenter - 3.8, eyeY, 2.2, 2.3, 0, 0, Math.PI * 2);
+      ctx.ellipse(eyeCenter + 3.8, eyeY, 2.2, 2.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(eyeCenter - 6.2, eyeY - 3.4); ctx.lineTo(eyeCenter - 1.4, eyeY - 2.3);
+      ctx.moveTo(eyeCenter + 6.2, eyeY - 3.4); ctx.lineTo(eyeCenter + 1.4, eyeY - 2.3);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.white;
+      ctx.beginPath();
+      ctx.arc(eyeCenter - 4.3, eyeY - 0.8, 0.85, 0, Math.PI * 2);
+      ctx.arc(eyeCenter + 3.3, eyeY - 0.8, 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Ojos brillantes de botón con doble reflejo especular (súper expresivos!)
+      ctx.fillStyle = skin.style === 'robot' ? '#20E5FF' : PALETTE.outline;
+      ctx.beginPath();
+      ctx.ellipse(eyeCenter - 3.9, eyeY, 2.2, 3.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(eyeCenter + 3.9, eyeY, 2.2, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Brillo principal superior
+      ctx.fillStyle = PALETTE.white;
+      ctx.beginPath();
+      ctx.arc(eyeCenter - 4.5, eyeY - 1.4, 1.05, 0, Math.PI * 2);
+      ctx.arc(eyeCenter + 3.3, eyeY - 1.4, 1.05, 0, Math.PI * 2);
+      ctx.fill();
+      // Puntito secundario inferior de chispa
+      ctx.beginPath();
+      ctx.arc(eyeCenter - 3.2, eyeY + 1.5, 0.55, 0, Math.PI * 2);
+      ctx.arc(eyeCenter + 4.6, eyeY + 1.5, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Mejillas rosadas cálidas
+    ctx.fillStyle = 'rgba(255, 118, 142, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(eyeCenter - 7.8, eyeY + 3.1, 2.7, 1.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(eyeCenter + 7.8, eyeY + 3.1, 2.7, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Boquita expresiva (sonrisa alegre, boca abierta al saltar alto, o gesto concentrado)
+    if (skin.style !== 'penguin' && skin.style !== 'snowman') {
+      const mouthY = eyeY + 4.8;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      if (p.stunTimer > 0) {
+        ctx.beginPath();
+        ctx.arc(eyeCenter, mouthY + 0.5, 2.0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (!p.grounded && (p.vy || 0) < -130 && !isCrouch) {
+        // ¡Sonrisa emocionada abierta en el aire!
+        ctx.fillStyle = '#D95B6B';
+        ctx.beginPath();
+        ctx.arc(eyeCenter, mouthY - 0.5, 2.5, 0, Math.PI, false);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (isCrouch) {
+        ctx.beginPath();
+        ctx.moveTo(eyeCenter - 2.0, mouthY + 0.5);
+        ctx.lineTo(eyeCenter + 2.0, mouthY + 0.2);
+        ctx.stroke();
+      } else {
+        // Sonrisa tierna y confiada
+        ctx.beginPath();
+        ctx.arc(eyeCenter, mouthY - 0.6, 2.6, 0.18 * Math.PI, 0.82 * Math.PI);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Adorno superior nativo de cada Skin (se muestra cuando NO hay un Casco de Tienda equipado)
+   */
+  drawSkinCrest(ctx, skin, time, f) {
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    if (skin.style === 'golden' || skin.style === 'emperor') {
+      ctx.fillStyle = '#FFE45E';
+      ctx.beginPath();
+      ctx.moveTo(-7.5, 2); ctx.lineTo(-8.5, -7.5); ctx.lineTo(-3, -3);
+      ctx.lineTo(0, -9.5); ctx.lineTo(3, -3); ctx.lineTo(8.5, -7.5); ctx.lineTo(7.5, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'crystal') {
+      ctx.fillStyle = '#6E4EE8';
+      ctx.beginPath();
+      ctx.moveTo(-8, 2); ctx.lineTo(0, -14); ctx.lineTo(8, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'volcano' || skin.style === 'phoenix') {
+      ctx.fillStyle = '#FF7B29';
+      ctx.beginPath();
+      ctx.moveTo(-6, 2); ctx.lineTo(-2, -10); ctx.lineTo(1, -5); ctx.lineTo(4, -12); ctx.lineTo(6.5, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'cat') {
+      ctx.fillStyle = '#FFF2E6';
+      ctx.beginPath();
+      ctx.moveTo(-12, 4); ctx.lineTo(-9, -8.5); ctx.lineTo(-3, 2);
+      ctx.moveTo(12, 4); ctx.lineTo(9, -8.5); ctx.lineTo(3, 2);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FF9EB8';
+      ctx.beginPath();
+      ctx.moveTo(-10, 2); ctx.lineTo(-8.5, -4.5); ctx.lineTo(-5, 1.5);
+      ctx.moveTo(10, 2); ctx.lineTo(8.5, -4.5); ctx.lineTo(5, 1.5);
+      ctx.fill();
+    } else if (skin.style === 'frog') {
+      for (const ox of [-7.5, 7.5]) {
+        ctx.fillStyle = '#62D94A';
+        ctx.beginPath(); ctx.arc(ox, -1, 5.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.arc(ox, -1.5, 3.1, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = PALETTE.outline;
+        ctx.beginPath(); ctx.arc(ox + f * 0.8, -1.5, 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (skin.style === 'pirate') {
+      ctx.fillStyle = '#222838';
+      ctx.beginPath();
+      ctx.moveTo(-16, 4); ctx.quadraticCurveTo(0, -12, 16, 4);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath(); ctx.arc(0, -1, 3.2, 0, Math.PI * 2); ctx.fill();
+    } else if (skin.style === 'robot') {
+      ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(0, -8); ctx.stroke();
+      ctx.fillStyle = '#5EEBFF';
+      ctx.beginPath(); ctx.arc(0, -10, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'knight') {
+      ctx.fillStyle = '#E63946';
+      ctx.beginPath();
+      ctx.ellipse(-f * 2, -5.5, 9.5, 4.8, -f * 0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'samurai') {
+      ctx.strokeStyle = '#FFD54F';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, -5, 8.5, 0.25, Math.PI - 0.25);
+      ctx.stroke();
+    } else if (skin.style === 'dragon') {
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath();
+      ctx.moveTo(-10, 3); ctx.lineTo(-14.5, -9.5); ctx.lineTo(-4, 1);
+      ctx.moveTo(10, 3); ctx.lineTo(14.5, -9.5); ctx.lineTo(4, 1);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'angel') {
+      const floatY = Math.sin(time * 5) * 1.5;
+      ctx.strokeStyle = '#FFE45E';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -9 + floatY, 11.5, 3.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (skin.style === 'santa') {
+      ctx.fillStyle = '#D92638';
+      ctx.beginPath();
+      ctx.moveTo(-11, 3); ctx.quadraticCurveTo(0, -13, 12 * f, -4); ctx.lineTo(8 * f, 3); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(12 * f, -3.5, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'reindeer') {
+      ctx.strokeStyle = '#6E3C19';
+      ctx.lineWidth = 3;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 6, 2); ctx.lineTo(s * 12, -9);
+        ctx.moveTo(s * 9, -4); ctx.lineTo(s * 14, -5);
+        ctx.stroke();
+      }
+    } else if (skin.style === 'thunder') {
+      ctx.fillStyle = '#FFE047';
+      ctx.beginPath();
+      ctx.moveTo(1, -12); ctx.lineTo(-4, -3); ctx.lineTo(0, -3); ctx.lineTo(-2, 3); ctx.lineTo(5, -5); ctx.lineTo(1, -5);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else if (skin.style === 'pharaoh') {
+      ctx.fillStyle = '#FFD54F';
+      ctx.beginPath();
+      ctx.moveTo(-4, 2); ctx.lineTo(0, -10); ctx.lineTo(4, 2); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#38B6FF';
+      ctx.beginPath(); ctx.arc(0, -3, 2.2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Cuernitos/orejitas mini o botón dorado clásico de explorador
+      ctx.fillStyle = skin.style === 'cosmic' || skin.style === 'galactic' ? '#6EEBFF' : PALETTE.goldBright;
+      ctx.beginPath();
+      ctx.arc(0, -1.8, 4.4, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
   }
 
   /**
@@ -6199,147 +6691,169 @@ export class NightHawkRenderer {
   drawHatAccessory(ctx, hatId, time, f = 1) {
     ctx.save();
     ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.1;
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     if (hatId === 'santa_hat') {
-      // Gorro navideño rojo con pompón blanco 🎅
+      // Gorro navideño rojo con volumen, cel-shading y pompón blanco esponjoso 🎅
       ctx.fillStyle = '#D92638';
       ctx.beginPath();
-      ctx.moveTo(-13, 4);
-      ctx.quadraticCurveTo(-2, -16, 13 * f, -6);
-      ctx.lineTo(10 * f, 4);
+      ctx.moveTo(-14.5, 4);
+      ctx.quadraticCurveTo(-2, -17, 14.5 * f, -6);
+      ctx.lineTo(11 * f, 4);
       ctx.closePath();
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#FFFFFF';
-      this.roundRect(ctx, -14, 1, 28, 6, 3);
+      this.roundRect(ctx, -15.5, 0.5, 31, 6.5, 3.2);
       ctx.fill(); ctx.stroke();
       ctx.beginPath();
-      ctx.arc(13 * f, -5, 4.5, 0, Math.PI * 2);
+      ctx.arc(14.5 * f, -5, 4.8, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
     } else if (hatId === 'reindeer_antlers') {
-      // Cuernos de reno navideños 🦌
+      // Cuernos de reno navideños con cascabel dorado/rojo 🦌
       ctx.strokeStyle = '#6E3C19';
-      ctx.lineWidth = 3.2;
-      ctx.lineCap = 'round';
+      ctx.lineWidth = 3.5;
       for (const s of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(s * 6, 2);
-        ctx.lineTo(s * 12, -11);
-        ctx.moveTo(s * 9, -5);
-        ctx.lineTo(s * 15, -6);
-        ctx.moveTo(s * 10, -8);
-        ctx.lineTo(s * 7, -13);
+        ctx.moveTo(s * 6.5, 3);
+        ctx.lineTo(s * 13, -11.5);
+        ctx.moveTo(s * 9.5, -5);
+        ctx.lineTo(s * 16.5, -6.5);
+        ctx.moveTo(s * 11, -8.5);
+        ctx.lineTo(s * 7.5, -14);
         ctx.stroke();
       }
       ctx.fillStyle = '#FF384C';
-      ctx.beginPath(); ctx.arc(0, 1, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(0, 1.5, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (hatId === 'xmas_tree') {
-      // Mini árbol de Navidad con estrella 🎄
+      // Mini árbol de Navidad detallado con estrella dorada y esferas 🎄
       ctx.fillStyle = '#22A846';
       ctx.beginPath();
-      ctx.moveTo(-11, 4); ctx.lineTo(0, -6); ctx.lineTo(11, 4); ctx.closePath();
+      ctx.moveTo(-12.5, 4); ctx.lineTo(0, -6.5); ctx.lineTo(12.5, 4); ctx.closePath();
       ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2ECC5B';
       ctx.beginPath();
-      ctx.moveTo(-8, -3); ctx.lineTo(0, -14); ctx.lineTo(8, -3); ctx.closePath();
+      ctx.moveTo(-9, -3); ctx.lineTo(0, -14.5); ctx.lineTo(9, -3); ctx.closePath();
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#FFE047';
-      ctx.beginPath(); ctx.arc(0, -15, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -15.5, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#FF4757';
-      ctx.beginPath(); ctx.arc(-4, 0, 1.8, 0, Math.PI * 2); ctx.arc(4, -5, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-4.5, 0.5, 2, 0, Math.PI * 2); ctx.arc(4.5, -5, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38E8FF';
+      ctx.beginPath(); ctx.arc(2.5, 1, 1.7, 0, Math.PI * 2); ctx.fill();
     } else if (hatId === 'winter_tophat') {
-      // Chistera invernal con cinta roja 🎩
+      // Chistera invernal elegante con brillo y cinta carmesí 🎩
       ctx.fillStyle = '#23293A';
-      this.roundRect(ctx, -14, 1, 28, 4.5, 2);
+      this.roundRect(ctx, -15.5, 0.5, 31, 4.8, 2.2);
       ctx.fill(); ctx.stroke();
-      this.roundRect(ctx, -9, -13, 18, 15, 3);
+      this.roundRect(ctx, -10, -13.5, 20, 15.5, 3.2);
       ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(-7.5, -11.5, 3.5, 10);
       ctx.fillStyle = '#D92638';
-      ctx.fillRect(-8.5, -2.5, 17, 3.5);
+      ctx.fillRect(-9.2, -3, 18.4, 3.8);
     } else if (hatId === 'royal_crown') {
-      // Corona Real Dorada con rubí 👑
+      // Corona Real Dorada con joyas rubí y zafiro 👑
       ctx.fillStyle = '#FFD54F';
       ctx.beginPath();
-      ctx.moveTo(-11, 4);
-      ctx.lineTo(-12, -8);
-      ctx.lineTo(-5, -2);
-      ctx.lineTo(0, -11);
-      ctx.lineTo(5, -2);
-      ctx.lineTo(12, -8);
-      ctx.lineTo(11, 4);
+      ctx.moveTo(-12.5, 4);
+      ctx.lineTo(-13.5, -8.5);
+      ctx.lineTo(-5.5, -2);
+      ctx.lineTo(0, -12);
+      ctx.lineTo(5.5, -2);
+      ctx.lineTo(13.5, -8.5);
+      ctx.lineTo(12.5, 4);
       ctx.closePath();
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#FF385C';
-      ctx.beginPath(); ctx.arc(0, -1, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -1, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38B6FF';
+      ctx.beginPath(); ctx.arc(-6.8, 0.5, 1.9, 0, Math.PI * 2); ctx.arc(6.8, 0.5, 1.9, 0, Math.PI * 2); ctx.fill();
     } else if (hatId === 'divine_halo') {
       const floatY = Math.sin(time * 6) * 2;
       ctx.strokeStyle = '#FFE866';
       ctx.shadowColor = '#FFE866';
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 3.2;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3.6;
       ctx.beginPath();
-      ctx.ellipse(0, -11 + floatY, 13, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -11 + floatY, 14, 4.2, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (hatId === 'planet_ring') {
       const wobble = Math.sin(time * 4) * 0.14;
       ctx.rotate(-0.22 + wobble);
       ctx.strokeStyle = '#6EEBFF';
       ctx.shadowColor = '#6EEBFF';
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 3;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.ellipse(0, -8, 17, 4.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -8, 18, 5, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = '#FF5CE0';
       ctx.beginPath();
-      ctx.arc(Math.cos(time * 4) * 16, -8 + Math.sin(time * 4) * 4.5, 3, 0, Math.PI * 2);
+      ctx.arc(Math.cos(time * 4) * 17, -8 + Math.sin(time * 4) * 4.8, 3.4, 0, Math.PI * 2);
       ctx.fill();
     } else if (hatId === 'phoenix_horns') {
       ctx.fillStyle = '#FF6B2B';
       ctx.shadowColor = '#FF6B2B';
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = 10;
       ctx.beginPath();
-      ctx.moveTo(-9, 3); ctx.quadraticCurveTo(-18, -8, -10, -14); ctx.lineTo(-4, 2);
-      ctx.moveTo(9, 3); ctx.quadraticCurveTo(18, -8, 10, -14); ctx.lineTo(4, 2);
+      ctx.moveTo(-10, 3); ctx.quadraticCurveTo(-19, -8, -11, -15); ctx.lineTo(-4.5, 2);
+      ctx.moveTo(10, 3); ctx.quadraticCurveTo(19, -8, 11, -15); ctx.lineTo(4.5, 2);
       ctx.closePath();
       ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE866';
+      ctx.beginPath();
+      ctx.arc(-10, -8, 2.2, 0, Math.PI * 2); ctx.arc(10, -8, 2.2, 0, Math.PI * 2); ctx.fill();
     } else if (hatId === 'wizard_hat') {
       ctx.fillStyle = '#6B3CE0';
-      this.roundRect(ctx, -16, 1, 32, 4.5, 2.5);
+      this.roundRect(ctx, -17, 1, 34, 4.8, 2.5);
       ctx.fill(); ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(-10, 2); ctx.lineTo(2 * f, -16); ctx.lineTo(10, 2); ctx.closePath();
+      ctx.moveTo(-11, 2); ctx.lineTo(2.5 * f, -16.5); ctx.lineTo(11, 2); ctx.closePath();
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#FFE066';
-      ctx.beginPath(); ctx.arc(0, -5, 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(-10, -1.5, 20, 2.8);
+      ctx.beginPath(); ctx.arc(0, -6.5, 2.6, 0, Math.PI * 2); ctx.fill();
     } else if (hatId === 'viking_helm') {
       ctx.fillStyle = '#8B9EB5';
-      ctx.beginPath(); ctx.arc(0, 3, 12, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 4, 13.5, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFD54F';
+      ctx.fillRect(-13, 1.5, 26, 3);
       ctx.fillStyle = '#FFF7E0';
       ctx.beginPath();
-      ctx.moveTo(-11, 0); ctx.quadraticCurveTo(-19, -5, -14, -12); ctx.lineTo(-9, -3);
-      ctx.moveTo(11, 0); ctx.quadraticCurveTo(19, -5, 14, -12); ctx.lineTo(9, -3);
+      ctx.moveTo(-12, 0); ctx.quadraticCurveTo(-20.5, -5.5, -15, -13); ctx.lineTo(-9.5, -3);
+      ctx.moveTo(12, 0); ctx.quadraticCurveTo(20.5, -5.5, 15, -13); ctx.lineTo(9.5, -3);
       ctx.closePath();
       ctx.fill(); ctx.stroke();
     } else if (hatId === 'space_helmet') {
-      ctx.fillStyle = 'rgba(180, 238, 255, 0.34)';
+      ctx.fillStyle = 'rgba(165, 236, 255, 0.30)';
       ctx.strokeStyle = '#6EEBFF';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(0, 8, 18, 0, Math.PI * 2);
+      ctx.arc(0, 14, 19.5, 0, Math.PI * 2);
       ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.beginPath();
+      ctx.ellipse(-6, 4, 5.5, 2.5, -0.45, 0, Math.PI * 2);
+      ctx.fill();
     } else if (hatId === 'cap') {
       ctx.fillStyle = '#2B8BE6';
-      ctx.beginPath(); ctx.arc(0, 4, 12, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      this.roundRect(ctx, f > 0 ? 0 : -18, 1, 18, 4.5, 2);
+      ctx.beginPath(); ctx.arc(0, 4.5, 13.5, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE066';
+      ctx.beginPath(); ctx.arc(f * 3, -1.5, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1B6DC2';
+      this.roundRect(ctx, f > 0 ? 0 : -19, 1.5, 19, 4.6, 2.2);
       ctx.fill(); ctx.stroke();
     } else if (hatId === 'explorer_hat') {
       ctx.fillStyle = '#B87B3E';
-      this.roundRect(ctx, -17, 1, 34, 4.5, 2.5);
+      this.roundRect(ctx, -18, 1, 36, 4.8, 2.5);
       ctx.fill(); ctx.stroke();
-      this.roundRect(ctx, -9, -8, 18, 10, 4);
+      this.roundRect(ctx, -10, -8.5, 20, 10.5, 4);
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#EA5B50';
-      ctx.fillRect(-8.5, -1.5, 17, 2.5);
+      ctx.fillRect(-9.5, -1.8, 19, 2.8);
     }
     ctx.restore();
   }
@@ -6766,7 +7280,7 @@ export class NightHawkRenderer {
     }
 
     // Plataforma diorama verde/piedra en la base
-    const groundY = H - 30;
+    const groundY = cat === 'hats' ? H - 24 : H - 28;
     ctx.save();
     ctx.fillStyle = '#A66A3C';
     ctx.strokeStyle = PALETTE.outline;
@@ -6838,12 +7352,12 @@ export class NightHawkRenderer {
     } else {
       // Skins y Cascos: pasito alegre + pequeño salto suave girando a ambos lados
       const hopPhase = (elapsedSec * 1.35) % 1;
-      hopY = hopPhase < 0.45 ? Math.sin((hopPhase / 0.45) * Math.PI) * 16 : 0;
+      hopY = hopPhase < 0.45 ? Math.sin((hopPhase / 0.45) * Math.PI) * (cat === 'hats' ? 10 : 14) : 0;
       grounded = hopY < 2;
       facing = Math.floor(elapsedSec * 0.65) % 2 === 0 ? 1 : -1;
     }
 
-    const heroScale = cat === 'trails' ? 1.55 : (cat === 'hats' ? 2.1 : 2.0);
+    const heroScale = cat === 'trails' ? 1.55 : (cat === 'hats' ? 1.88 : 1.95);
     ctx.save();
     ctx.translate(heroX, groundY - hopY);
     ctx.scale(heroScale, heroScale);
