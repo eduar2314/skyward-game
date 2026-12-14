@@ -129,7 +129,7 @@ const I18N = {
     tabRooms: 'SALAS',
     tabFriends: 'AMIGOS',
     btnAddFriend: '+ AGREGAR',
-    roomCodeLabel: 'CÓDIGO DE SALA:',
+    roomCodeLabel: 'SALA:',
     btnCopyLink: 'COPIAR ENLACE',
     btnLeaveRoom: 'SALIR DE SALA',
     emotesLabel: 'EMOTES (1-4):',
@@ -264,7 +264,7 @@ const I18N = {
     tabRooms: 'ROOMS',
     tabFriends: 'FRIENDS',
     btnAddFriend: '+ ADD',
-    roomCodeLabel: 'ROOM CODE:',
+    roomCodeLabel: 'ROOM:',
     btnCopyLink: 'COPY LINK',
     btnLeaveRoom: 'LEAVE ROOM',
     emotesLabel: 'EMOTES (1-4):',
@@ -376,6 +376,7 @@ const lobbyModeDots = document.getElementById('lobby-mode-dots');
 const btnLobbyModePrev = document.getElementById('btn-lobby-mode-prev');
 const btnLobbyModeNext = document.getElementById('btn-lobby-mode-next');
 const btnLobbyContact = document.getElementById('btn-lobby-contact');
+const lobbyContactState = document.getElementById('lobby-contact-state');
 const lobbyMembersCaption = document.getElementById('lobby-members-caption');
 const overlayConfirm = document.getElementById('overlay-confirm');
 const confirmTitle = document.getElementById('confirm-title');
@@ -848,11 +849,12 @@ const multiplayer = new MultiplayerClient({
       if (btnLobbyContact) {
         const isOn = Boolean(roomContact);
         btnLobbyContact.disabled = !isHost || roomStatus === 'playing';
-        btnLobbyContact.classList.toggle('pill-green', isOn);
-        btnLobbyContact.classList.toggle('pill-teal', !isOn);
-        btnLobbyContact.textContent = isOn
-          ? (currentLang === 'en' ? '🤝 ON' : '🤝 ACTIVADO')
-          : (currentLang === 'en' ? '🤝 OFF' : '🤝 APAGADO');
+        btnLobbyContact.classList.toggle('is-on', isOn);
+        btnLobbyContact.setAttribute('aria-checked', isOn ? 'true' : 'false');
+        if (lobbyContactState) {
+          lobbyContactState.textContent = isOn ? 'ON' : 'OFF';
+          lobbyContactState.classList.toggle('is-on', isOn);
+        }
       }
 
       // Sincronizar el modo local con el modo elegido por el líder de la sala
@@ -2382,6 +2384,12 @@ btnCopyInvite.addEventListener('click', async () => {
   const inviteUrl = `${window.location.origin}/?sala=${multiplayer.roomCode}`;
   try {
     await navigator.clipboard.writeText(inviteUrl);
+    btnCopyInvite.classList.add('copied');
+    btnCopyInvite.textContent = '✓';
+    setTimeout(() => {
+      btnCopyInvite.classList.remove('copied');
+      btnCopyInvite.textContent = '📋';
+    }, 1500);
     setOnlineFeedback(currentLang === 'en' ? `Link copied! Share it: ${inviteUrl}` : `¡Enlace copiado! Compártelo: ${inviteUrl}`);
   } catch {
     inputRoomCode.value = inviteUrl;

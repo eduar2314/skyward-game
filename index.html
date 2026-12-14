@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=30" />
+  <link rel="stylesheet" href="./style.css?v=31" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -483,21 +483,19 @@
 
         <!-- Modal Multijugador Online + Lobby de Sala (Líder, Listo y Salida 3-2-1!) -->
         <div id="overlay-online" class="overlay hidden">
-          <div class="panel panel-wide">
-            <div class="panel-ribbon" data-i18n="onlineRibbon">🌐 MULTIJUGADOR EN TIEMPO REAL 🌐</div>
-            <h1 id="online-modal-title" class="embossed-title" data-i18n="onlineTitle">SALAS ONLINE</h1>
-            <p id="online-status-text" class="ranking-sub">Conectando al servidor en vivo...</p>
+          <div class="panel panel-wide panel-online">
+            <div class="panel-ribbon online-ribbon-compact" data-i18n="onlineRibbon">🌐 MULTIJUGADOR EN TIEMPO REAL 🌐</div>
+            <h1 id="online-modal-title" class="embossed-title online-title-compact" data-i18n="onlineTitle">SALAS ONLINE</h1>
+            <p id="online-status-text" class="ranking-sub online-status-compact">Conectando al servidor en vivo...</p>
 
             <!-- Vista LOBBY activa cuando estás dentro de una sala -->
             <div id="online-room-active" class="online-room-banner hidden">
+              <button id="btn-leave-room" class="room-close-x" type="button" title="Salir de la sala" aria-label="Salir de la sala">✕</button>
               <div class="room-code-wrap">
                 <span data-i18n="roomCodeLabel">SALA:</span>
                 <strong id="online-room-code">----</strong>
+                <button id="btn-copy-invite" class="room-copy-icon" type="button" title="Copiar enlace de invitación" aria-label="Copiar enlace">📋</button>
                 <span id="online-room-capacity" class="room-cap-pill">1 / 8</span>
-              </div>
-              <div class="friends-actions">
-                <button id="btn-copy-invite" class="btn-pill pill-gold btn-compact" type="button">🔗 <span data-i18n="btnCopyLink">COPIAR ENLACE</span></button>
-                <button id="btn-leave-room" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLeaveRoom">SALIR DE SALA</span></button>
               </div>
 
               <!-- Carrusel de Tarjetas de Modo en la Lobby (mismo estilo visual del Menú Principal!) -->
@@ -547,13 +545,18 @@
                   <button type="button" class="mode-dot" data-lobby-dot="elimination"></button>
                 </div>
 
-                <!-- Interruptor de Contacto Elástico entre Jugadores (solo el 👑 Líder lo activa/desactiva!) -->
+                <!-- Switch compacto de Contacto Elástico entre Jugadores (solo el 👑 Líder!) -->
                 <div class="lobby-contact-row">
                   <div class="lobby-contact-info">
                     <strong data-i18n="lobbyContactTitle">🤝 Contacto entre jugadores</strong>
                     <span data-i18n="lobbyContactDesc">Rebote en la cabeza y empujón suave estilo Mario</span>
                   </div>
-                  <button id="btn-lobby-contact" class="btn-pill pill-teal btn-compact" type="button">🤝 OFF</button>
+                  <div class="mini-switch-wrap">
+                    <span id="lobby-contact-state" class="mini-switch-label">OFF</span>
+                    <button id="btn-lobby-contact" class="mini-switch" type="button" role="switch" aria-checked="false" aria-label="Contacto entre jugadores">
+                      <span class="mini-switch-knob"></span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
