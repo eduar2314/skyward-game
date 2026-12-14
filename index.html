@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=31" />
+  <link rel="stylesheet" href="./style.css?v=32" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -439,14 +439,19 @@
           </div>
         </div>
 
-        <!-- Modal Tabla de Clasificación / Ranking -->
+        <!-- Modal Tabla de Clasificación / Ranking (Pestañas Global solo registrados + Amigos + X) -->
         <div id="overlay-ranking" class="overlay hidden">
-          <div class="panel panel-wide">
-            <div class="panel-ribbon" data-i18n="rankingRibbon">🏆 TABLA DE CLASIFICACIÓN 🏆</div>
-            <h1 class="embossed-title" data-i18n="rankingTitle">RANKING GLOBAL</h1>
-            <p class="ranking-sub" data-i18n="rankingSub">Todos escalan la misma torre. ¡Compite online o comparte tu código!</p>
+          <div class="panel panel-wide panel-ranking">
+            <button id="btn-close-ranking" class="modal-close-x" type="button" title="Cerrar" aria-label="Cerrar">✕</button>
+            <div class="panel-ribbon online-ribbon-compact" data-i18n="rankingRibbon">🏆 TABLA DE CLASIFICACIÓN 🏆</div>
+            <h1 class="embossed-title online-title-compact" data-i18n="rankingTitle">RANKING</h1>
 
-            <div class="ranking-table-wrap">
+            <div class="ranking-tabs" role="tablist">
+              <button id="tab-ranking-global" class="ranking-tab active" type="button" role="tab" aria-selected="true">🌍 <span data-i18n="rankTabGlobal">GLOBAL</span></button>
+              <button id="tab-ranking-friends" class="ranking-tab" type="button" role="tab" aria-selected="false">👥 <span data-i18n="rankTabFriends">AMIGOS</span></button>
+            </div>
+
+            <div class="ranking-table-wrap ranking-table-tall">
               <table class="ranking-table">
                 <thead>
                   <tr>
@@ -454,7 +459,6 @@
                     <th data-i18n="colPlayer">JUGADOR</th>
                     <th data-i18n="colHeight">ALTURA</th>
                     <th>★</th>
-                    <th data-i18n="colFalls">CAÍDAS</th>
                     <th data-i18n="colTime">TIEMPO</th>
                   </tr>
                 </thead>
@@ -462,22 +466,7 @@
               </table>
             </div>
 
-            <div class="friends-box">
-              <div class="friends-row">
-                <input id="input-switch-player" type="text" maxlength="14" placeholder="Cambiar de jugador..." autocomplete="off" />
-                <button id="btn-switch-player" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnUseName">USAR</button>
-              </div>
-              <div class="friends-row">
-                <input id="input-friend-code" type="text" placeholder="Pegar código (SKYWARD-...)" autocomplete="off" />
-                <button id="btn-import-code" class="btn-pill pill-green btn-compact" type="button" data-i18n="btnAdd">+ AGREGAR</button>
-              </div>
-              <div class="friends-actions">
-                <button id="btn-copy-code" class="btn-pill pill-gold btn-compact" type="button">📋 <span data-i18n="btnCopyCode">COPIAR MI CÓDIGO</span></button>
-              </div>
-              <div id="ranking-feedback" class="ranking-feedback" aria-live="polite"></div>
-            </div>
-
-            <button id="btn-close-ranking" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
+            <div id="ranking-footer-note" class="ranking-footer-note"></div>
           </div>
         </div>
 

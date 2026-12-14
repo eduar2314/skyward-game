@@ -114,8 +114,10 @@ const I18N = {
     devDrawer: '🛠️ Herramientas de prueba (Desarrollador)',
     devFlyDesc: 'Vuelo libre para explorar mundos (Tecla V · Shift = Turbo). No guarda récord.',
     rankingRibbon: '🏆 TABLA DE CLASIFICACIÓN 🏆',
-    rankingTitle: 'RANKING DE AMIGOS',
-    rankingSub: 'Todos escalan la misma torre. ¡Compite online o comparte tu código!',
+    rankingTitle: 'RANKING',
+    rankTabGlobal: 'GLOBAL',
+    rankTabFriends: 'AMIGOS',
+    rankingSub: 'Solo cuentas registradas compiten en el Ranking Global.',
     colPlayer: 'JUGADOR',
     colHeight: 'ALTURA',
     colFalls: 'CAÍDAS',
@@ -249,8 +251,10 @@ const I18N = {
     devDrawer: '🛠️ Testing Tools (Developer)',
     devFlyDesc: 'Free flight to explore worlds (Key V · Shift = Turbo). Does not save records.',
     rankingRibbon: '🏆 LEADERBOARD 🏆',
-    rankingTitle: 'FRIENDS RANKING',
-    rankingSub: 'Everyone climbs the same tower. Race online or share your code!',
+    rankingTitle: 'RANKING',
+    rankTabGlobal: 'GLOBAL',
+    rankTabFriends: 'FRIENDS',
+    rankingSub: 'Only registered accounts appear on the Global Leaderboard.',
     colPlayer: 'PLAYER',
     colHeight: 'HEIGHT',
     colFalls: 'FALLS',
@@ -356,10 +360,13 @@ const overlaySettings = document.getElementById('overlay-settings');
 
 const inputPlayerName = document.getElementById('input-player-name');
 const btnSaveName = document.getElementById('btn-save-name');
-const inputSwitchPlayer = document.getElementById('input-switch-player');
-const inputFriendCode = document.getElementById('input-friend-code');
 const rankingTbody = document.getElementById('ranking-tbody');
-const rankingFeedback = document.getElementById('ranking-feedback');
+const tabRankingGlobal = document.getElementById('tab-ranking-global');
+const tabRankingFriends = document.getElementById('tab-ranking-friends');
+const rankingFooterNote = document.getElementById('ranking-footer-note');
+let rankingTab = 'global'; // 'global' | 'friends'
+let cloudLeaderboard = [];
+let cloudLeaderboardLoaded = false;
 
 // Elementos Online y Lobby de Sala (Líder, Listo, Miembros y Salida Sincronizada)
 const onlineModalTitle = document.getElementById('online-modal-title');
@@ -480,15 +487,11 @@ const pauseModeInfo = document.getElementById('pause-mode-info');
 const btnRestartPause = document.getElementById('btn-restart-pause');
 const btnOpenRankingTitle = document.getElementById('btn-open-ranking-title');
 const btnCloseRanking = document.getElementById('btn-close-ranking');
-const btnSwitchPlayer = document.getElementById('btn-switch-player');
-const btnImportCode = document.getElementById('btn-import-code');
-const btnCopyCode = document.getElementById('btn-copy-code');
 
 let activeModal = null; // null | 'ranking' | 'online' | 'friends' | 'shop' | 'account' | 'settings'
 let stateBeforeModal = 'title';
 
 inputPlayerName.value = ranking.getPlayerName();
-inputSwitchPlayer.value = ranking.getPlayerName();
 
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
@@ -505,10 +508,7 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function setFeedback(text, isError = false) {
-  rankingFeedback.textContent = text;
-  rankingFeedback.classList.toggle('error', isError);
-}
+function setFeedback() {}
 
 function setOnlineFeedback(text, isError = false) {
   onlineFeedback.textContent = text;
@@ -670,7 +670,6 @@ function hydrateFromCloudProfile(profile) {
     }
     const name = ranking.getPlayerName();
     inputPlayerName.value = name;
-    inputSwitchPlayer.value = name;
     if (multiplayer && multiplayer.connected) {
       multiplayer.identify(name, cosmetics.getEquippedSkin().id);
     }
@@ -1164,43 +1163,221 @@ shopTrailsGrid.addEventListener('click', (e) => {
 });
 
 // =============================================================================
-// RANKING DE AMIGOS (LOCAL + ONLINE)
+// RANKING CON PESTAÑAS: 🌍 GLOBAL (SOLO CUENTAS REGISTRADAS) + 👥 AMIGOS
 // =============================================================================
-function renderRankingTable() {
-  const top = ranking.getTop(20);
-  const me = ranking.getPlayerName().toLowerCase();
+function setRankingTab(tab) {
+  rankingTab = tab === 'friends' ? 'friends' : 'global';
+  if (tabRankingGlobal) {
+    tabRankingGlobal.classList.toggle('active', rankingTab === 'global');
+    tabRankingGlobal.setAttribute('aria-selected', rankingTab === 'global' ? 'true' : 'false');
+  }
+  if (tabRankingFriends) {
+    tabRankingFriends.classList.toggle('active', rankingTab === 'friends');
+    tabRankingFriends.setAttribute('aria-selected', rankingTab === 'friends' ? 'true' : 'false');
+  }
+  renderRankingTable();
+}
 
-  if (top.length === 0) {
-    rankingTbody.innerHTML = '<tr><td colspan="6" style="padding:18px;color:#8a7355;">¡Aún no hay récords! Empieza a escalar para ser #1.</td></tr>';
+function buildGlobalRegisteredList() {
+  const list = cloudLeaderboard.map((e) => ({ ...e }));
+  const user = cloud.getUser();
+  const loggedIn = cloud.isLoggedIn();
+  if (loggedIn && user) {
+    const myName = ranking.getPlayerName();
+    const myLocal = ranking.getPlayerEntry(myName);
+    const mySkin = cosmetics.getEquippedSkin().id;
+    const myStars = cosmetics.getStars();
+    const idx = list.findIndex((e) => (e.id && e.id === user.id) || e.name.toLowerCase() === myName.toLowerCase());
+    if (idx >= 0) {
+      if (myLocal && myLocal.meters > list[idx].meters) {
+        list[idx].meters = myLocal.meters;
+        list[idx].time = myLocal.time || list[idx].time;
+      }
+      list[idx].name = myName;
+      list[idx].skin = mySkin;
+      list[idx].stars = Math.max(list[idx].stars || 0, myStars);
+      list[idx].isMe = true;
+    } else if (myLocal && myLocal.meters > 0) {
+      list.push({
+        id: user.id,
+        name: myName,
+        meters: myLocal.meters,
+        stars: myStars,
+        time: myLocal.time || 0,
+        skin: mySkin,
+        registered: true,
+        isMe: true
+      });
+    }
+  }
+  list.sort((a, b) => {
+    if (b.meters !== a.meters) return b.meters - a.meters;
+    if ((b.stars || 0) !== (a.stars || 0)) return (b.stars || 0) - (a.stars || 0);
+    return (a.time || 9999) - (b.time || 9999);
+  });
+  return list.slice(0, 30);
+}
+
+function buildFriendsRankingList() {
+  const friends = friendsStore.getAll();
+  const myName = ranking.getPlayerName();
+  const myKey = myName.toLowerCase();
+  const cloudByName = new Map();
+  for (const c of cloudLeaderboard) {
+    cloudByName.set(c.name.toLowerCase(), c);
+  }
+  const localByName = new Map();
+  for (const e of ranking.getTop(100)) {
+    localByName.set(e.name.toLowerCase(), e);
+  }
+
+  const rows = [];
+  // Incluirte a ti mismo para comparar directo con tus amigos agregados
+  const myCloud = cloudByName.get(myKey);
+  const myLocal = ranking.getPlayerEntry(myName);
+  const myMeters = Math.max(myCloud ? myCloud.meters : 0, myLocal ? myLocal.meters : 0);
+  rows.push({
+    name: myName,
+    meters: myMeters,
+    stars: cosmetics.getStars(),
+    time: (myLocal && myLocal.meters >= myMeters ? myLocal.time : (myCloud ? myCloud.time : 0)) || 0,
+    skin: cosmetics.getEquippedSkin().id,
+    registered: cloud.isLoggedIn(),
+    isMe: true
+  });
+
+  for (const f of friends) {
+    const key = f.name.toLowerCase();
+    if (key === myKey) continue;
+    const c = cloudByName.get(key);
+    const l = localByName.get(key);
+    if (c) {
+      rows.push({
+        id: c.id,
+        name: c.name,
+        meters: c.meters,
+        stars: c.stars || 0,
+        time: c.time || 0,
+        skin: c.skin || 'classic',
+        registered: true,
+        isMe: false
+      });
+    } else if (l) {
+      rows.push({
+        name: l.name,
+        meters: l.meters || 0,
+        stars: l.stars || 0,
+        time: l.time || 0,
+        skin: l.skin || 'classic',
+        registered: false,
+        isMe: false
+      });
+    } else {
+      rows.push({
+        name: f.name,
+        meters: 0,
+        stars: 0,
+        time: 0,
+        skin: 'classic',
+        registered: false,
+        isMe: false
+      });
+    }
+  }
+
+  rows.sort((a, b) => {
+    if (b.meters !== a.meters) return b.meters - a.meters;
+    if ((b.stars || 0) !== (a.stars || 0)) return (b.stars || 0) - (a.stars || 0);
+    return (a.time || 9999) - (b.time || 9999);
+  });
+  return { rows, friendCount: friends.length };
+}
+
+function renderRankingTable() {
+  const youTag = currentLang === 'en' ? 'YOU' : 'TÚ';
+  const myUser = cloud.getUser();
+  const myNameKey = ranking.getPlayerName().toLowerCase();
+
+  if (rankingTab === 'global') {
+    const top = buildGlobalRegisteredList();
+    if (!cloudLeaderboardLoaded && top.length === 0) {
+      rankingTbody.innerHTML = `<tr><td colspan="5" style="padding:20px;color:#8a7355;">${currentLang === 'en' ? 'Loading global rankings...' : 'Cargando ranking global...'}</td></tr>`;
+    } else if (top.length === 0) {
+      rankingTbody.innerHTML = `<tr><td colspan="5" style="padding:20px;color:#8a7355;">${currentLang === 'en' ? 'No registered players with a climb record yet. Sign in to be #1!' : '¡Aún no hay cuentas registradas con récord! Inicia sesión para ser #1.'}</td></tr>`;
+    } else {
+      rankingTbody.innerHTML = top.map((entry, idx) => {
+        const rank = idx + 1;
+        const medal = rank === 1 ? '🥇' : (rank === 2 ? '🥈' : (rank === 3 ? '🥉' : `#${rank}`));
+        const isMe = Boolean(entry.isMe || (cloud.isLoggedIn() && myUser && entry.id === myUser.id) || (cloud.isLoggedIn() && entry.name.toLowerCase() === myNameKey));
+        const skinIcon = (getSkinById(entry.skin || 'classic') || {}).icon || '🧭';
+        const rowClass = isMe ? 'is-me' : (rank <= 3 ? `rank-row-${rank}` : '');
+        const tag = isMe ? `<span class="rank-tag">${youTag}</span>` : '';
+        return `
+          <tr class="${rowClass}">
+            <td>${medal}</td>
+            <td>
+              <div class="rank-player-cell">
+                <span class="rank-skin-icon">${skinIcon}</span>
+                <span>${escapeHtml(entry.name)}</span>
+                ${tag}
+              </div>
+            </td>
+            <td class="rank-meters">${entry.meters}m</td>
+            <td>★ ${entry.stars || 0}</td>
+            <td>${formatTime(entry.time || 0)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    if (rankingFooterNote) {
+      if (cloud.isLoggedIn()) {
+        rankingFooterNote.innerHTML = `<span>☁️ ${currentLang === 'en' ? 'Showing registered accounts only.' : 'Mostrando solo cuentas registradas con correo.'}</span>`;
+      } else {
+        rankingFooterNote.innerHTML = `
+          <span>☁️ ${currentLang === 'en' ? 'Sign in with email to appear on Global Ranking.' : 'Inicia sesión con correo para entrar al Ranking Global.'}</span>
+          <button id="btn-rank-open-account" class="btn-pill pill-blue ranking-footer-btn" type="button">👤 ${t('btnAccount')}</button>
+        `;
+      }
+    }
     return;
   }
 
-  rankingTbody.innerHTML = top.map((entry, idx) => {
-    const rank = idx + 1;
-    const medal = rank === 1 ? '🥇' : (rank === 2 ? '🥈' : (rank === 3 ? '🥉' : `#${rank}`));
-    const isMe = entry.name.toLowerCase() === me;
-    const youTag = currentLang === 'en' ? 'YOU' : 'TÚ';
-    const tag = isMe
-      ? `<span class="rank-tag">${youTag}</span>`
-      : (entry.online ? '<span class="rank-tag">ONLINE</span>' : (entry.isBot ? '<span class="rank-tag bot">META</span>' : ''));
+  // Pestaña 👥 AMIGOS
+  const { rows, friendCount } = buildFriendsRankingList();
+  if (friendCount === 0) {
+    rankingTbody.innerHTML = `<tr><td colspan="5" style="padding:20px;color:#8a7355;">${currentLang === 'en' ? 'You haven’t added any friends yet. Add them in My Friends to compare heights!' : 'Aún no tienes amigos agregados. ¡Agrégalos en Mis Amigos para comparar récords!'}</td></tr>`;
+  } else {
+    rankingTbody.innerHTML = rows.map((entry, idx) => {
+      const rank = idx + 1;
+      const medal = rank === 1 ? '🥇' : (rank === 2 ? '🥈' : (rank === 3 ? '🥉' : `#${rank}`));
+      const skinIcon = (getSkinById(entry.skin || 'classic') || {}).icon || '🧭';
+      const rowClass = entry.isMe ? 'is-me' : (rank <= 3 ? `rank-row-${rank}` : '');
+      const tag = entry.isMe ? `<span class="rank-tag">${youTag}</span>` : '';
+      return `
+        <tr class="${rowClass}">
+          <td>${medal}</td>
+          <td>
+            <div class="rank-player-cell">
+              <span class="rank-skin-icon">${skinIcon}</span>
+              <span>${escapeHtml(entry.name)}</span>
+              ${tag}
+            </div>
+          </td>
+          <td class="rank-meters">${entry.meters > 0 ? `${entry.meters}m` : '—'}</td>
+          <td>★ ${entry.stars || 0}</td>
+          <td>${entry.meters > 0 ? formatTime(entry.time || 0) : '—'}</td>
+        </tr>
+      `;
+    }).join('');
+  }
 
-    return `
-      <tr class="${isMe ? 'is-me' : ''}">
-        <td>${medal}</td>
-        <td>
-          <div class="rank-player-cell">
-            <span class="rank-dot" style="background:${entry.color};"></span>
-            <span>${escapeHtml(entry.name)}</span>
-            ${tag}
-          </div>
-        </td>
-        <td class="rank-meters">${entry.meters}m</td>
-        <td>★ ${entry.stars || 0}</td>
-        <td>${entry.falls || 0}</td>
-        <td>${formatTime(entry.time || 0)}</td>
-      </tr>
+  if (rankingFooterNote) {
+    rankingFooterNote.innerHTML = `
+      <span>👥 ${currentLang === 'en' ? `${friendCount} friend(s) added` : `${friendCount} amigo${friendCount === 1 ? '' : 's'} agregado${friendCount === 1 ? '' : 's'}`}</span>
+      <button id="btn-rank-open-friends" class="btn-pill pill-teal ranking-footer-btn" type="button">👥 ${t('btnOpenFriends')}</button>
     `;
-  }).join('');
+  }
 }
 
 // =============================================================================
@@ -1225,14 +1402,11 @@ function openModal(name) {
 
   if (name === 'ranking') {
     game.commitCurrentScore();
-    inputSwitchPlayer.value = ranking.getPlayerName();
-    setFeedback('');
     renderRankingTable();
-    cloud.fetchCloudLeaderboard(25).then((list) => {
-      if (list.length > 0) {
-        ranking.mergeOnlineLeaderboard(list);
-        if (activeModal === 'ranking') renderRankingTable();
-      }
+    cloud.fetchCloudLeaderboard(50).then((list) => {
+      cloudLeaderboard = Array.isArray(list) ? list : [];
+      cloudLeaderboardLoaded = true;
+      if (activeModal === 'ranking') renderRankingTable();
     });
   } else if (name === 'shop') {
     setShopFeedback('');
@@ -1736,9 +1910,11 @@ multiplayer.connect();
       updateAccountUi();
     }
   }
-  const cloudBoard = await cloud.fetchCloudLeaderboard(25);
-  if (cloudBoard.length > 0) {
-    ranking.mergeOnlineLeaderboard(cloudBoard);
+  const cloudBoard = await cloud.fetchCloudLeaderboard(50);
+  cloudLeaderboard = Array.isArray(cloudBoard) ? cloudBoard : [];
+  cloudLeaderboardLoaded = true;
+  if (cloudLeaderboard.length > 0) {
+    ranking.mergeOnlineLeaderboard(cloudLeaderboard);
     if (activeModal === 'ranking') renderRankingTable();
   }
 })();
@@ -1874,7 +2050,6 @@ window.addEventListener('blur', () => {
 function applyStartPlayerName() {
   const name = ranking.setPlayerName(inputPlayerName.value);
   inputPlayerName.value = name;
-  inputSwitchPlayer.value = name;
   multiplayer.identify(name, cosmetics.getEquippedSkin().id);
   game.emitHud();
 }
@@ -2176,7 +2351,6 @@ accountAuthForm.addEventListener('submit', async (e) => {
     if (authMode === 'signup') {
       const chosenName = ranking.setPlayerName(inputAuthName.value.trim() || ranking.getPlayerName());
       inputPlayerName.value = chosenName;
-      inputSwitchPlayer.value = chosenName;
       const res = await cloud.signUp(email, password, chosenName, currentLang);
       if (!res.ok) {
         setAccountFeedback(res.error, true);
@@ -2404,47 +2578,15 @@ document.querySelectorAll('.emote-btn').forEach((btn) => {
   });
 });
 
-// Acciones del Ranking
-btnSwitchPlayer.addEventListener('click', () => {
-  const newName = ranking.setPlayerName(inputSwitchPlayer.value);
-  inputPlayerName.value = newName;
-  inputSwitchPlayer.value = newName;
-  renderRankingTable();
-  game.emitHud();
-  setFeedback(currentLang === 'en' ? `Now playing as "${newName}".` : `¡Listo! Ahora juegas como "${newName}".`);
-});
-
-btnImportCode.addEventListener('click', () => {
-  const res = ranking.importShareCode(inputFriendCode.value);
-  if (!res.ok) {
-    setFeedback(res.error, true);
-    return;
-  }
-  // También guardarlo automáticamente en tu lista de Amigos!
-  friendsStore.add(res.name, ranking.getPlayerName());
-  if (friendsCountEl) friendsCountEl.textContent = String(friendsStore.getAll().length);
-  inputFriendCode.value = '';
-  renderRankingTable();
-  setFeedback(`¡Agregado ${res.name} (${res.meters}m) #${res.rank} y guardado en Amigos!`);
-});
-
-btnCopyCode.addEventListener('click', async () => {
-  game.commitCurrentScore();
-  const me = ranking.getPlayerName().toLowerCase();
-  const entry = ranking.getTop(50).find((e) => e.name.toLowerCase() === me);
-  if (!entry || entry.meters <= 0) {
-    setFeedback(currentLang === 'en' ? 'Climb a few meters first to create your code.' : 'Primero escala algunos metros para generar tu código.', true);
-    return;
-  }
-  const code = ranking.exportShareCode(entry);
-  try {
-    await navigator.clipboard.writeText(code);
-    setFeedback(currentLang === 'en' ? `Code copied! Share it: ${code}` : `¡Código copiado! Compártelo: ${code}`);
-  } catch {
-    inputFriendCode.value = code;
-    setFeedback(code);
-  }
-});
+// Pestañas y accesos del Ranking (🌍 Global solo cuentas registradas + 👥 Amigos)
+if (tabRankingGlobal) tabRankingGlobal.addEventListener('click', () => setRankingTab('global'));
+if (tabRankingFriends) tabRankingFriends.addEventListener('click', () => setRankingTab('friends'));
+if (rankingFooterNote) {
+  rankingFooterNote.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-rank-open-account')) openModal('account');
+    else if (e.target.closest('#btn-rank-open-friends')) openModal('friends');
+  });
+}
 
 window.__brisaGame = game;
 window.addEventListener('resize', () => renderer.resize());

@@ -284,19 +284,21 @@ export class CloudAccount {
         headers.Authorization = `Bearer ${this.session.access_token}`;
       }
       const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/profiles?select=display_name,best_height,best_time,stars,equipped_skin&best_height=gt.0&order=best_height.desc&limit=${limit}`,
+        `${SUPABASE_URL}/rest/v1/profiles?select=id,display_name,best_height,best_time,stars,equipped_skin&best_height=gt.0&order=best_height.desc&limit=${limit}`,
         { headers }
       );
       if (!res.ok) return [];
       const rows = await res.json().catch(() => []);
       if (!Array.isArray(rows)) return [];
       return rows.map((r) => ({
+        id: r.id || null,
         name: r.display_name || 'Explorador',
         meters: Math.max(0, Math.round(Number(r.best_height) || 0)),
         stars: Math.max(0, Math.round(Number(r.stars) || 0)),
         falls: 0,
         time: Number(r.best_time) || 0,
-        skin: r.equipped_skin || 'classic'
+        skin: r.equipped_skin || 'classic',
+        registered: true
       }));
     } catch {
       return [];
