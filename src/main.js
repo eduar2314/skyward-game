@@ -414,6 +414,7 @@ const btnLobbyContact = document.getElementById('btn-lobby-contact');
 const lobbyContactState = document.getElementById('lobby-contact-state');
 const lobbyMembersCaption = document.getElementById('lobby-members-caption');
 const overlayConfirm = document.getElementById('overlay-confirm');
+const confirmRibbon = document.getElementById('confirm-ribbon');
 const confirmTitle = document.getElementById('confirm-title');
 const confirmMessage = document.getElementById('confirm-message');
 const btnConfirmYes = document.getElementById('btn-confirm-yes');
@@ -1337,31 +1338,70 @@ if (shopItemsGrid) {
   shopItemsGrid.addEventListener('click', (e) => {
     const card = e.target.closest('[data-shop-item]');
     if (!card) return;
-    const res = cosmetics.buyOrEquip(shopCategory, card.dataset.shopItem);
-    setShopFeedback(res.msg, !res.ok);
-    if (res.ok) {
-      game.sfx.pickup();
-      renderShop();
-      renderProfileIconPicker();
-      updateAccountUi();
-      game.emitHud();
-      if (shopCategory === 'victories') {
-        openVictoryShowcase({
-          title: currentLang === 'en' ? 'VICTORY PREVIEW' : '¡VISTA PREVIA!',
-          ribbon: currentLang === 'en' ? '🎬 VICTORY ANIMATION 🎬' : '🎬 ANIMACIÓN DE VICTORIA 🎬',
-          skin: cosmetics.getEquippedSkin().id,
-          hat: cosmetics.getEquippedHat().id,
-          boots: cosmetics.getEquippedBoots().id,
-          trail: cosmetics.getEquippedTrail().id,
-          victory: card.dataset.shopItem,
-          skipLabel: currentLang === 'en' ? 'Back to Shop ✕' : 'Volver a Tienda ✕',
-          durationMs: 3600,
-          onDone: () => {
-            if (activeModal === 'shop') overlayShop.classList.remove('hidden');
-          }
-        });
+    const itemId = card.dataset.shopItem;
+    const catObj = SHOP_CATEGORIES.find((c) => c.id === shopCategory);
+    const item = catObj ? catObj.items.find((x) => x.id === itemId) : null;
+    if (!item) return;
+
+    const executeBuyOrEquip = () => {
+      const res = cosmetics.buyOrEquip(shopCategory, itemId);
+      setShopFeedback(res.msg, !res.ok);
+      if (res.ok) {
+        game.sfx.pickup();
+        renderShop();
+        renderProfileIconPicker();
+        updateAccountUi();
+        game.emitHud();
+        if (shopCategory === 'victories') {
+          openVictoryShowcase({
+            title: currentLang === 'en' ? 'VICTORY PREVIEW' : '¡VISTA PREVIA!',
+            ribbon: currentLang === 'en' ? '🎬 VICTORY ANIMATION 🎬' : '🎬 ANIMACIÓN DE VICTORIA 🎬',
+            skin: cosmetics.getEquippedSkin().id,
+            hat: cosmetics.getEquippedHat().id,
+            boots: cosmetics.getEquippedBoots().id,
+            trail: cosmetics.getEquippedTrail().id,
+            victory: itemId,
+            skipLabel: currentLang === 'en' ? 'Back to Shop ✕' : 'Volver a Tienda ✕',
+            durationMs: 3600,
+            onDone: () => {
+              if (activeModal === 'shop') overlayShop.classList.remove('hidden');
+            }
+          });
+        }
       }
+    };
+
+    // Si ya es tuyo, se equipa al instante sin pedir confirmación
+    if (cosmetics.isOwned(shopCategory, itemId)) {
+      executeBuyOrEquip();
+      return;
     }
+
+    // Si no alcanzan las estrellas, avisar directo sin abrir modal
+    const starsNow = cosmetics.getStars();
+    if (starsNow < item.cost) {
+      setShopFeedback(
+        currentLang === 'en'
+          ? `You need ${item.cost - starsNow} more ⭐ for "${item.name}".`
+          : `Te faltan ${item.cost - starsNow} ⭐ para "${item.name}".`,
+        true
+      );
+      return;
+    }
+
+    // Pedir confirmación antes de gastar estrellas en la Tienda!
+    const rar = getRarityInfo(item.rarity);
+    const rarLabel = currentLang === 'en' ? rar.labelEn : rar.labelEs;
+    const balanceAfter = starsNow - item.cost;
+    openConfirmModal({
+      ribbon: currentLang === 'en' ? '🛒 CONFIRM PURCHASE 🛒' : '🛒 CONFIRMAR COMPRA 🛒',
+      title: currentLang === 'en' ? `BUY ${item.icon} ${item.name.toUpperCase()}?` : `¿COMPRAR ${item.icon} ${item.name.toUpperCase()}?`,
+      message: currentLang === 'en'
+        ? `${item.name} (${rarLabel}) costs ⭐ ${item.cost}. You will have ⭐ ${balanceAfter} left.`
+        : `${item.name} (${rarLabel}) cuesta ⭐ ${item.cost}. Te quedarán ⭐ ${balanceAfter} estrellas.`,
+      confirmText: currentLang === 'en' ? `✓ BUY NOW (⭐ ${item.cost})` : `✓ SÍ, COMPRAR (⭐ ${item.cost})`,
+      onConfirm: executeBuyOrEquip
+    });
   });
 }
 if (profileIconPicker) {
@@ -1953,12 +1993,13 @@ function getModeDisplayName(mode) {
   return (currentLang === 'en' ? namesEn : namesEs)[mode] || '🧗 Escalada Libre';
 }
 
-function openConfirmModal({ title, message, confirmText, onConfirm }) {
+function openConfirmModal({ ribbon, title, message, confirmText, onConfirm }) {
   if (!overlayConfirm) {
     if (typeof onConfirm === 'function') onConfirm();
     return;
   }
   pendingConfirmAction = onConfirm || null;
+  if (confirmRibbon) confirmRibbon.textContent = ribbon || (currentLang === 'en' ? '👑 LEADER CONFIRMATION' : '👑 CONFIRMACIÓN DEL LÍDER');
   if (confirmTitle) confirmTitle.textContent = title || (currentLang === 'en' ? 'CONFIRM ACTION' : 'CONFIRMAR');
   if (confirmMessage) confirmMessage.textContent = message || '';
   if (btnConfirmYes) btnConfirmYes.textContent = confirmText || (currentLang === 'en' ? '✓ YES, CONFIRM' : '✓ SÍ, CONFIRMAR');

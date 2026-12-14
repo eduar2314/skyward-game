@@ -685,15 +685,17 @@
           <button id="btn-spec-next" class="spec-arrow" type="button" title="Siguiente jugador">▶</button>
         </div>
 
-        <!-- Modal de Confirmación de Líder (Cambio de Modo / Regreso a Lobby para todos) -->
+        <!-- Modal de Confirmación (Compras de Tienda / Acciones del Líder) -->
         <div id="overlay-confirm" class="overlay overlay-confirm hidden">
-          <div class="panel confirm-panel">
-            <div class="panel-ribbon">👑 CONFIRMACIÓN DEL LÍDER</div>
-            <h1 id="confirm-title" class="embossed-title">¿CAMBIAR MODO?</h1>
-            <p id="confirm-message" class="ranking-sub">Todos volverán a la Lobby y deberán pulsar ✅ LISTO de nuevo.</p>
-            <div class="confirm-actions">
-              <button id="btn-confirm-yes" class="btn-primary" type="button">✓ SÍ, CONFIRMAR</button>
-              <button id="btn-confirm-no" class="btn-pill pill-terra" type="button">✕ CANCELAR</button>
+          <div class="panel panel-standard confirm-panel">
+            <div id="confirm-ribbon" class="panel-ribbon online-ribbon-compact">👑 CONFIRMACIÓN</div>
+            <h1 id="confirm-title" class="embossed-title online-title-compact">¿CONFIRMAR?</h1>
+            <div class="sky-modal-box">
+              <p id="confirm-message" class="account-sub-compact">¿Seguro que deseas continuar?</p>
+              <div class="confirm-actions">
+                <button id="btn-confirm-yes" class="btn-primary" type="button">✓ SÍ, CONFIRMAR</button>
+                <button id="btn-confirm-no" class="btn-pill pill-terra" type="button">✕ CANCELAR</button>
+              </div>
             </div>
           </div>
         </div>
