@@ -21,10 +21,27 @@ let currentLang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'es';
 const I18N = {
   es: {
     hudAlt: 'Altitud',
+    hudAltUpper: 'ALTITUD',
     hudFalls: 'Caídas',
+    hudFallsUpper: 'CAÍDAS',
     hudStars: 'Estrellas',
+    starsUpper: 'ESTRELLAS',
     hudTime: 'Tiempo',
+    hudTimeUpper: 'TIEMPO',
     recordPrefix: 'Récord',
+    recordUpper: 'RÉCORD',
+    btnMenu: 'MENÚ',
+    btnOnlineShort: 'ONLINE',
+    cpLabel: 'CHECKPOINT',
+    controlsLabel: 'CONTROLES',
+    keysPrefix: 'Teclas:',
+    btnMainMenu: 'MENÚ / MODOS',
+    btnRestartZero: 'REINICIAR 0M',
+    friendsRibbon: '👥 COMUNIDAD · SKYWARD 👥',
+    friendsModalTitle: 'MIS AMIGOS',
+    friendsSub: 'Agrega a tus amigos, mira si están jugando en vivo, únete a su sala o elimínalos cuando quieras.',
+    btnGoRooms: 'IR A SALAS ONLINE',
+    btnOpenFriends: 'MIS AMIGOS',
     btnShop: 'TIENDA',
     btnRanking: 'RANKING',
     btnAccount: 'CUENTA',
@@ -127,10 +144,27 @@ const I18N = {
   },
   en: {
     hudAlt: 'Height',
+    hudAltUpper: 'HEIGHT',
     hudFalls: 'Falls',
+    hudFallsUpper: 'FALLS',
     hudStars: 'Stars',
+    starsUpper: 'STARS',
     hudTime: 'Time',
+    hudTimeUpper: 'TIME',
     recordPrefix: 'Best',
+    recordUpper: 'BEST',
+    btnMenu: 'MENU',
+    btnOnlineShort: 'ONLINE',
+    cpLabel: 'CHECKPOINT',
+    controlsLabel: 'CONTROLS',
+    keysPrefix: 'Keys:',
+    btnMainMenu: 'MENU / MODES',
+    btnRestartZero: 'RESTART 0M',
+    friendsRibbon: '👥 COMMUNITY · SKYWARD 👥',
+    friendsModalTitle: 'MY FRIENDS',
+    friendsSub: 'Add friends, see who is playing live, join their room in 1 tap, or remove them anytime.',
+    btnGoRooms: 'GO TO ROOMS',
+    btnOpenFriends: 'MY FRIENDS',
     btnShop: 'SHOP',
     btnRanking: 'RANKING',
     btnAccount: 'ACCOUNT',
@@ -237,17 +271,39 @@ function t(key) {
   return (I18N[currentLang] && I18N[currentLang][key]) || I18N.es[key] || key;
 }
 
-// Elementos del HUD
+// Elementos del HUD (Barra Superior Delgada + HUD Flotante en Partida)
 const elAlt = document.getElementById('hud-alt');
 const elBest = document.getElementById('hud-best');
-const elPlayerLabel = document.getElementById('hud-player-label');
 const elFalls = document.getElementById('hud-falls');
 const elCores = document.getElementById('hud-cores');
 const elTime = document.getElementById('hud-time');
 const elSector = document.getElementById('hud-sector');
 
+const btnLogoHome = document.getElementById('btn-logo-home');
+const btnTopMenu = document.getElementById('btn-top-menu');
+const btnFriendsTop = document.getElementById('btn-friends-top');
+
+const ingameHud = document.getElementById('ingame-hud');
+const igRoomPill = document.getElementById('ig-room-pill');
+const igRoomText = document.getElementById('ig-room-text');
+const btnIgRoomOpen = document.getElementById('btn-ig-room-open');
+const btnIgLeaveRoom = document.getElementById('btn-ig-leave-room');
+const igAvatarIcon = document.getElementById('ig-avatar-icon');
+const igPlayerName = document.getElementById('ig-player-name');
+const igModeIcon = document.getElementById('ig-mode-icon');
+const igHpFill = document.getElementById('ig-hp-fill');
+const igHpText = document.getElementById('ig-hp-text');
+const igCheckpointPill = document.getElementById('ig-checkpoint-pill');
+const igCpMeters = document.getElementById('ig-cp-meters');
+const igGoalFill = document.getElementById('ig-goal-fill');
+const igGoalText = document.getElementById('ig-goal-text');
+const igBestText = document.getElementById('ig-best-text');
+const igStarsVal = document.getElementById('ig-stars-val');
+const btnIgPause = document.getElementById('btn-ig-pause');
+
 const overlayTitle = document.getElementById('overlay-title');
 const overlayPause = document.getElementById('overlay-pause');
+const overlayFriends = document.getElementById('overlay-friends');
 const overlayRanking = document.getElementById('overlay-ranking');
 const overlayOnline = document.getElementById('overlay-online');
 const overlayShop = document.getElementById('overlay-shop');
@@ -255,12 +311,13 @@ const overlayAccount = document.getElementById('overlay-account');
 const overlaySettings = document.getElementById('overlay-settings');
 
 const inputPlayerName = document.getElementById('input-player-name');
+const btnSaveName = document.getElementById('btn-save-name');
 const inputSwitchPlayer = document.getElementById('input-switch-player');
 const inputFriendCode = document.getElementById('input-friend-code');
 const rankingTbody = document.getElementById('ranking-tbody');
 const rankingFeedback = document.getElementById('ranking-feedback');
 
-// Elementos Online
+// Elementos Online y Amigos (Modal Dedicado!)
 const onlineStatusText = document.getElementById('online-status-text');
 const onlineRoomActive = document.getElementById('online-room-active');
 const onlineRoomCode = document.getElementById('online-room-code');
@@ -275,10 +332,10 @@ const btnJoinRoom = document.getElementById('btn-join-room');
 const btnCopyInvite = document.getElementById('btn-copy-invite');
 const btnLeaveRoom = document.getElementById('btn-leave-room');
 const btnCloseOnline = document.getElementById('btn-close-online');
-const tabRooms = document.getElementById('tab-rooms');
-const tabFriends = document.getElementById('tab-friends');
-const paneRooms = document.getElementById('pane-rooms');
-const paneFriends = document.getElementById('pane-friends');
+const btnOnlineToFriends = document.getElementById('btn-online-to-friends');
+const btnFriendsToRooms = document.getElementById('btn-friends-to-rooms');
+const btnCloseFriends = document.getElementById('btn-close-friends');
+const btnOpenFriendsPause = document.getElementById('btn-open-friends-pause');
 const friendsCountEl = document.getElementById('friends-count');
 const inputAddFriend = document.getElementById('input-add-friend');
 const btnAddFriend = document.getElementById('btn-add-friend');
@@ -286,10 +343,8 @@ const friendsFeedback = document.getElementById('friends-feedback');
 const friendsListEl = document.getElementById('friends-list');
 
 let friendsPresence = {}; // nameLower -> { online, room, skin, meters }
-let onlineSubTab = 'rooms'; // 'rooms' | 'friends'
 
 // Elementos Tienda
-const btnShop = document.getElementById('btn-shop');
 const btnOpenShopTitle = document.getElementById('btn-open-shop-title');
 const btnCloseShop = document.getElementById('btn-close-shop');
 const shopStarsBank = document.getElementById('shop-stars-bank');
@@ -299,9 +354,6 @@ const shopTrailsGrid = document.getElementById('shop-trails-grid');
 
 // Elementos Cuenta en la Nube (Supabase)
 const btnAccount = document.getElementById('btn-account');
-const btnOpenAccountTitle = document.getElementById('btn-open-account-title');
-const titleCloudIcon = document.getElementById('title-cloud-icon');
-const titleCloudText = document.getElementById('title-cloud-text');
 const btnCloseAccount = document.getElementById('btn-close-account');
 const accountLoggedOut = document.getElementById('account-logged-out');
 const accountLoggedIn = document.getElementById('account-logged-in');
@@ -352,18 +404,18 @@ const modeDescEl = document.getElementById('mode-desc');
 const btnResume = document.getElementById('btn-resume');
 const btnGotoCheckpoint = document.getElementById('btn-goto-checkpoint');
 const btnCheckpointLabel = document.getElementById('btn-checkpoint-label');
+const btnLeaveRoomPause = document.getElementById('btn-leave-room-pause');
+const btnLeaveRoomPauseLabel = document.getElementById('btn-leave-room-pause-label');
 const btnChangeModePause = document.getElementById('btn-change-mode-pause');
 const pauseModeInfo = document.getElementById('pause-mode-info');
 const btnRestartPause = document.getElementById('btn-restart-pause');
-const btnRanking = document.getElementById('btn-ranking');
 const btnOpenRankingTitle = document.getElementById('btn-open-ranking-title');
-const btnOpenRankingPause = document.getElementById('btn-open-ranking-pause');
 const btnCloseRanking = document.getElementById('btn-close-ranking');
 const btnSwitchPlayer = document.getElementById('btn-switch-player');
 const btnImportCode = document.getElementById('btn-import-code');
 const btnCopyCode = document.getElementById('btn-copy-code');
 
-let activeModal = null; // null | 'ranking' | 'online' | 'shop' | 'account' | 'settings'
+let activeModal = null; // null | 'ranking' | 'online' | 'friends' | 'shop' | 'account' | 'settings'
 let stateBeforeModal = 'title';
 
 inputPlayerName.value = ranking.getPlayerName();
@@ -403,18 +455,6 @@ function setFriendsFeedback(text, isError = false) {
   if (!friendsFeedback) return;
   friendsFeedback.textContent = text;
   friendsFeedback.classList.toggle('error', isError);
-}
-
-function switchOnlineTab(tab) {
-  onlineSubTab = tab === 'friends' ? 'friends' : 'rooms';
-  tabRooms.classList.toggle('active', onlineSubTab === 'rooms');
-  tabFriends.classList.toggle('active', onlineSubTab === 'friends');
-  paneRooms.classList.toggle('hidden', onlineSubTab !== 'rooms');
-  paneFriends.classList.toggle('hidden', onlineSubTab !== 'friends');
-  if (onlineSubTab === 'friends') {
-    refreshFriendsPresence();
-    renderFriendsList();
-  }
 }
 
 function refreshFriendsPresence() {
@@ -496,7 +536,7 @@ function applyLanguage() {
   }
   if (activeModal === 'shop') renderShop();
   if (activeModal === 'ranking') renderRankingTable();
-  if (activeModal === 'online' && onlineSubTab === 'friends') renderFriendsList();
+  if (activeModal === 'friends') renderFriendsList();
   game.emitHud();
 }
 
@@ -580,28 +620,12 @@ function updateAccountUi() {
   const user = cloud.getUser();
 
   if (btnAccount) {
+    btnAccount.classList.toggle('connected', loggedIn);
     if (loggedIn) {
-      const shortName = ranking.getPlayerName().slice(0, 10);
-      btnAccount.innerHTML = `☁️ <span>${escapeHtml(shortName)}</span>`;
-      btnAccount.classList.remove('pill-teal');
-      btnAccount.classList.add('pill-green');
+      const shortName = ranking.getPlayerName().slice(0, 12);
+      btnAccount.innerHTML = `☁️ <span>${escapeHtml(shortName)} ✓</span>`;
     } else {
-      btnAccount.innerHTML = `👤 <span>${t('btnAccount')}</span>`;
-      btnAccount.classList.remove('pill-green');
-      btnAccount.classList.add('pill-teal');
-    }
-  }
-
-  if (btnOpenAccountTitle && titleCloudText && titleCloudIcon) {
-    btnOpenAccountTitle.classList.toggle('connected', loggedIn);
-    if (loggedIn && user) {
-      titleCloudIcon.textContent = '☁️';
-      titleCloudText.textContent = currentLang === 'en'
-        ? `Cloud connected (${user.email}) · Progress synced ✓`
-        : `Sesión iniciada (${user.email}) · Guardado en la nube ✓`;
-    } else {
-      titleCloudIcon.textContent = '☁️';
-      titleCloudText.textContent = t('cloudBannerGuest');
+      btnAccount.innerHTML = `👤 <span data-i18n="btnAccount">${t('btnAccount')}</span>`;
     }
   }
 
@@ -659,14 +683,19 @@ document.addEventListener('visibilitychange', () => {
 
 function updateOnlineButton() {
   if (!btnOnline) return;
-  if (multiplayer.roomCode) {
-    btnOnline.textContent = `🌐 ${t('roomPrefix')}: ${multiplayer.roomCode}`;
-    btnOnline.classList.remove('pill-blue');
-    btnOnline.classList.add('pill-green');
+  const inRoom = Boolean(multiplayer.roomCode);
+  btnOnline.classList.toggle('in-room', inRoom);
+  if (inRoom) {
+    btnOnline.innerHTML = `🌐 <span>${t('roomPrefix')}: ${escapeHtml(multiplayer.roomCode)}</span>`;
   } else {
-    btnOnline.textContent = `🌐 ${t('onlineLabel')}`;
-    btnOnline.classList.remove('pill-green');
-    btnOnline.classList.add('pill-blue');
+    btnOnline.innerHTML = `🌐 <span data-i18n="btnOnlineShort">${t('onlineLabel')}</span>`;
+  }
+  if (igRoomPill && igRoomText) {
+    igRoomPill.classList.toggle('hidden', !inRoom);
+    if (inRoom) {
+      const count = 1 + (multiplayer.remotePlayers ? multiplayer.remotePlayers.size : 0);
+      igRoomText.textContent = `${t('roomPrefix')} ${multiplayer.roomCode} (${count})`;
+    }
   }
 }
 
@@ -728,7 +757,7 @@ const multiplayer = new MultiplayerClient({
   },
   onFriendsPresence: (presence) => {
     friendsPresence = presence || {};
-    if (activeModal === 'online' && onlineSubTab === 'friends') {
+    if (activeModal === 'friends') {
       renderFriendsList();
     }
   },
@@ -858,6 +887,7 @@ function openModal(name) {
   activeModal = name;
   overlayTitle.classList.add('hidden');
   overlayPause.classList.add('hidden');
+  overlayFriends.classList.toggle('hidden', name !== 'friends');
   overlayRanking.classList.toggle('hidden', name !== 'ranking');
   overlayOnline.classList.toggle('hidden', name !== 'online');
   overlayShop.classList.toggle('hidden', name !== 'shop');
@@ -880,21 +910,25 @@ function openModal(name) {
     renderShop();
   } else if (name === 'account') {
     game.commitCurrentScore();
+    inputPlayerName.value = ranking.getPlayerName();
     setAccountFeedback('');
     setAccountInFeedback('');
     updateAccountUi();
-  } else if (name === 'online') {
-    setOnlineFeedback('');
+  } else if (name === 'friends') {
     setFriendsFeedback('');
     multiplayer.connect();
     refreshFriendsPresence();
     renderFriendsList();
+  } else if (name === 'online') {
+    setOnlineFeedback('');
+    multiplayer.connect();
   }
 }
 
 function closeModal() {
   if (!activeModal) return;
   activeModal = null;
+  overlayFriends.classList.add('hidden');
   overlayRanking.classList.add('hidden');
   overlayOnline.classList.add('hidden');
   overlayShop.classList.add('hidden');
@@ -906,16 +940,67 @@ function closeModal() {
 }
 
 function updateHud(data) {
-  elAlt.textContent = `${data.meters}m`;
-  elPlayerLabel.textContent = `${t('recordPrefix')} (${data.playerName})`;
-  elBest.textContent = `${data.bestMeters}m`;
-  elFalls.textContent = String(data.falls);
-  elCores.textContent = String(data.starsBank ?? data.cores);
-  elTime.textContent = formatTime(data.time);
-  elSector.textContent = data.sectorName;
-  elSector.style.borderColor = data.sectorAccent;
-  elSector.style.color = data.sectorAccent;
-  if (data.sectorBg) elSector.style.background = data.sectorBg;
+  const bestFmt = Number(data.bestMeters || 0).toLocaleString();
+  const starsVal = data.starsBank ?? data.cores;
+
+  // Barra superior delgada
+  if (elBest) elBest.textContent = `${bestFmt}m`;
+  if (elCores) elCores.textContent = String(starsVal);
+  if (elSector) {
+    elSector.textContent = data.sectorName;
+    elSector.style.borderColor = data.sectorAccent;
+    elSector.style.color = data.sectorAccent;
+    if (data.sectorBg) elSector.style.background = data.sectorBg;
+  }
+
+  // HUD Flotante en partida (Mockup 3)
+  if (elAlt) elAlt.textContent = `${data.meters}m`;
+  if (igBestText) igBestText.textContent = `${bestFmt}m`;
+  if (elFalls) elFalls.textContent = String(data.falls);
+  if (igStarsVal) igStarsVal.textContent = String(starsVal);
+  if (elTime) elTime.textContent = formatTime(data.time);
+
+  // Progreso hacia la siguiente meta (500m o 1500m en espacio profundo)
+  const m = data.meters || 0;
+  const span = m >= 7000 ? 1500 : 500;
+  const baseM = m >= 7000 ? 7000 + Math.floor((m - 7000) / 1500) * 1500 : Math.floor(m / 500) * 500;
+  const goalM = baseM + span;
+  const pct = Math.max(0, Math.min(100, ((m - baseM) / span) * 100));
+  if (igGoalFill) igGoalFill.style.width = `${pct.toFixed(1)}%`;
+  if (igGoalText) igGoalText.textContent = `${currentLang === 'en' ? 'Goal' : 'Meta'}: ${goalM}m`;
+
+  // Tarjeta de jugador + avatar + barra de vida / modo
+  if (igAvatarIcon) igAvatarIcon.textContent = cosmetics.getEquippedSkin().icon || '🧭';
+  if (igPlayerName) igPlayerName.textContent = data.playerName;
+  if (igModeIcon) {
+    igModeIcon.textContent = data.gameMode === 'survival' ? '❤️' : (data.gameMode === 'hardcore' ? '💀' : '🧗');
+  }
+  if (igHpFill && igHpText) {
+    igHpFill.classList.remove('mode-free', 'hp-warn', 'hp-low', 'mode-hard');
+    if (data.gameMode === 'survival') {
+      const hp = Math.ceil(data.hp ?? 100);
+      const maxHp = Math.max(1, data.maxHp || 100);
+      const frac = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+      igHpFill.style.width = `${frac}%`;
+      if (frac <= 25) igHpFill.classList.add('hp-low');
+      else if (frac <= 55) igHpFill.classList.add('hp-warn');
+      igHpText.textContent = `${hp} / ${maxHp} HP`;
+    } else if (data.gameMode === 'hardcore') {
+      const alive = (data.hp ?? 1) > 0;
+      igHpFill.style.width = alive ? '100%' : '0%';
+      igHpFill.classList.add('mode-hard');
+      igHpText.textContent = alive ? '💀 1 / 1 ❤️' : '💔 0 / 1';
+    } else {
+      igHpFill.style.width = '100%';
+      igHpFill.classList.add('mode-free');
+      igHpText.textContent = currentLang === 'en' ? 'FREE CLIMB' : 'ESCALADA LIBRE';
+    }
+  }
+
+  // Pill de Checkpoint
+  const cpM = data.checkpointMeters || 0;
+  if (igCpMeters) igCpMeters.textContent = `${cpM}m`;
+  if (igCheckpointPill) igCheckpointPill.classList.toggle('saved', cpM > 0);
 }
 
 function updateModeSelectorUi() {
@@ -945,13 +1030,22 @@ function updateModeSelectorUi() {
     btnPlayZero.classList.toggle('hidden', soloCp <= 0);
   }
 
-  // Botón Ir al Checkpoint en Pausa
+  // Botón Ir al Checkpoint y Botón Salir de Sala en Pausa
   const activeCp = game.checkpoint ? game.checkpoint.meters : 0;
   if (btnGotoCheckpoint && btnCheckpointLabel) {
     btnGotoCheckpoint.classList.toggle('hidden', activeCp <= 0);
     btnCheckpointLabel.textContent = currentLang === 'en'
       ? `GO TO CHECKPOINT (${activeCp}m)`
       : `IR AL CHECKPOINT (${activeCp}m)`;
+  }
+  const inRoom = Boolean(multiplayer.roomCode);
+  if (btnLeaveRoomPause && btnLeaveRoomPauseLabel) {
+    btnLeaveRoomPause.classList.toggle('hidden', !inRoom);
+    if (inRoom) {
+      btnLeaveRoomPauseLabel.textContent = currentLang === 'en'
+        ? `LEAVE ROOM (${multiplayer.roomCode})`
+        : `SALIR DE SALA (${multiplayer.roomCode})`;
+    }
   }
   if (pauseModeInfo) {
     const modeName = mode === 'survival'
@@ -964,7 +1058,21 @@ function updateModeSelectorUi() {
   }
 }
 
+function goToMainMenu() {
+  if (activeModal) closeModal();
+  game.commitCurrentScore();
+  game.state = 'title';
+  handleStateChange('title');
+  game.emitHud();
+}
+
 function handleStateChange(state) {
+  if (ingameHud) {
+    ingameHud.classList.toggle('hidden', state === 'title');
+  }
+  if (btnTopMenu) {
+    btnTopMenu.classList.toggle('hidden', state === 'title');
+  }
   if (activeModal) return;
   overlayTitle.classList.toggle('hidden', state !== 'title');
   overlayPause.classList.toggle('hidden', state !== 'paused');
@@ -976,6 +1084,7 @@ function handleStateChange(state) {
 const game = new NightHawkGame(ranking, updateHud, handleStateChange, cosmetics, multiplayer);
 handleStateChange(game.state);
 applyLanguage();
+if (friendsCountEl) friendsCountEl.textContent = String(friendsStore.getAll().length);
 
 // Animación suave de la Pantalla de Carga SKYWARD al iniciar
 (function runLoadingScreen() {
@@ -1211,9 +1320,52 @@ if (btnGotoCheckpoint) {
 if (btnChangeModePause) {
   btnChangeModePause.addEventListener('click', () => {
     btnChangeModePause.blur();
-    game.commitCurrentScore();
-    game.state = 'title';
-    handleStateChange('title');
+    goToMainMenu();
+  });
+}
+if (btnLeaveRoomPause) {
+  btnLeaveRoomPause.addEventListener('click', () => {
+    btnLeaveRoomPause.blur();
+    multiplayer.leaveRoom();
+    updateModeSelectorUi();
+    updateOnlineButton();
+  });
+}
+if (btnLogoHome) {
+  btnLogoHome.addEventListener('click', () => {
+    btnLogoHome.blur();
+    goToMainMenu();
+  });
+}
+if (btnTopMenu) {
+  btnTopMenu.addEventListener('click', () => {
+    btnTopMenu.blur();
+    goToMainMenu();
+  });
+}
+if (btnIgPause) {
+  btnIgPause.addEventListener('click', () => {
+    btnIgPause.blur();
+    if (game.state === 'playing' || game.state === 'paused') {
+      game.togglePause();
+    }
+  });
+}
+if (btnIgRoomOpen) {
+  btnIgRoomOpen.addEventListener('click', () => {
+    btnIgRoomOpen.blur();
+    openModal('online');
+  });
+}
+if (btnIgLeaveRoom) {
+  btnIgLeaveRoom.addEventListener('click', () => {
+    btnIgLeaveRoom.blur();
+    multiplayer.leaveRoom();
+    updateModeSelectorUi();
+    updateOnlineButton();
+    if (game.state === 'playing') {
+      game.spawnPopup(game.player.x + game.player.w / 2, game.player.y - 24, currentLang === 'en' ? '🚪 Left room' : '🚪 Saliste de la sala', '#38B6FF');
+    }
   });
 }
 btnRestartPause.addEventListener('click', () => {
@@ -1250,23 +1402,35 @@ btnReset.addEventListener('click', () => {
   game.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: !game.isInMultiplayerRoom() });
 });
 
-btnRanking.addEventListener('click', () => { btnRanking.blur(); activeModal === 'ranking' ? closeModal() : openModal('ranking'); });
 btnOpenRankingTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('ranking'); });
-btnOpenRankingPause.addEventListener('click', () => openModal('ranking'));
 btnCloseRanking.addEventListener('click', () => closeModal());
 
 btnOnline.addEventListener('click', () => { btnOnline.blur(); activeModal === 'online' ? closeModal() : openModal('online'); });
 btnOpenOnlineTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('online'); });
 btnCloseOnline.addEventListener('click', () => closeModal());
 
-btnShop.addEventListener('click', () => { btnShop.blur(); activeModal === 'shop' ? closeModal() : openModal('shop'); });
+// Modal Dedicado de Amigos (acceso directo desde la barra superior, Pausa y Salas!)
+if (btnFriendsTop) btnFriendsTop.addEventListener('click', () => { btnFriendsTop.blur(); activeModal === 'friends' ? closeModal() : openModal('friends'); });
+if (btnOpenFriendsPause) btnOpenFriendsPause.addEventListener('click', () => openModal('friends'));
+if (btnOnlineToFriends) btnOnlineToFriends.addEventListener('click', () => openModal('friends'));
+if (btnFriendsToRooms) btnFriendsToRooms.addEventListener('click', () => openModal('online'));
+if (btnCloseFriends) btnCloseFriends.addEventListener('click', () => closeModal());
+
 btnOpenShopTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('shop'); });
 btnCloseShop.addEventListener('click', () => closeModal());
 
-// Modal Cuenta en la Nube (Iniciar sesión / Registrarse / Sincronizar / Cerrar sesión)
+// Modal Cuenta en la Nube (Iniciar sesión / Registrarse / Sincronizar / Cerrar sesión + Cambiar Nombre)
 btnAccount.addEventListener('click', () => { btnAccount.blur(); activeModal === 'account' ? closeModal() : openModal('account'); });
-btnOpenAccountTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('account'); });
 btnCloseAccount.addEventListener('click', () => closeModal());
+if (btnSaveName) {
+  btnSaveName.addEventListener('click', () => {
+    applyStartPlayerName();
+    updateAccountUi();
+    const msg = currentLang === 'en' ? `Name updated to "${ranking.getPlayerName()}"!` : `¡Nombre cambiado a "${ranking.getPlayerName()}"!`;
+    if (cloud.isLoggedIn()) setAccountInFeedback(msg);
+    else setAccountFeedback(msg);
+  });
+}
 tabAuthLogin.addEventListener('click', () => switchAuthMode('login'));
 tabAuthSignup.addEventListener('click', () => switchAuthMode('signup'));
 
@@ -1357,10 +1521,7 @@ btnAuthLogout.addEventListener('click', async () => {
   setAccountFeedback(currentLang === 'en' ? 'Signed out cleanly.' : 'Sesión cerrada correctamente.');
 });
 
-// Pestañas y Lista de Amigos (Agregar, Ver estado en vivo, Unirse a su sala y Eliminar!)
-tabRooms.addEventListener('click', () => switchOnlineTab('rooms'));
-tabFriends.addEventListener('click', () => switchOnlineTab('friends'));
-
+// Lista de Amigos en Modal Dedicado (Agregar, Ver estado en vivo, Unirse a su sala y Eliminar!)
 btnAddFriend.addEventListener('click', () => {
   const res = friendsStore.add(inputAddFriend.value, ranking.getPlayerName());
   if (!res.ok) {
@@ -1387,7 +1548,7 @@ friendsListEl.addEventListener('click', (e) => {
     const code = joinBtn.dataset.joinFriendRoom;
     applyStartPlayerName();
     multiplayer.joinRoom(code, ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id);
-    switchOnlineTab('rooms');
+    openModal('online');
   }
 });
 

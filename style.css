@@ -65,138 +65,189 @@ input {
   height: 100dvh;
 }
 
-/* Barra superior brillante estilo Nintendo-Arcade Diorama */
+/* Barra superior delgada y limpia estilo Nintendo-Arcade (Mockup 1) */
 .hud-bar {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 7px 14px 8px;
-  background: linear-gradient(180deg, #fffef8 0%, #f5ebd2 100%);
-  border-bottom: 4px solid var(--wood-border);
-  box-shadow: 0 5px 18px rgba(74, 47, 29, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.95);
-  z-index: 10;
-}
-
-.hud-top-row {
-  display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 14px;
+  background: linear-gradient(180deg, #fffef9 0%, #f6eed9 100%);
+  border-bottom: 3px solid #d4b077;
+  box-shadow: 0 3px 14px rgba(74, 47, 29, 0.14), inset 0 2px 0 rgba(255, 255, 255, 0.96);
+  z-index: 20;
+  flex-shrink: 0;
 }
 
-.hud-brand {
+.hud-left {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.hud-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  transition: transform 0.1s ease;
+}
+
+.hud-brand-btn:hover {
+  transform: scale(1.03);
 }
 
 .hud-crest {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: radial-gradient(circle at 32% 28%, #fff4a3 0%, #f7c034 60%, #c98010 100%);
-  border: 3px solid var(--wood-dark);
+  border: 2.5px solid var(--wood-dark);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 17px;
+  font-size: 14px;
   color: #fffdf5;
-  box-shadow: 0 3px 0 #7a481a, inset 0 2px 3px rgba(255, 255, 255, 0.65);
+  box-shadow: 0 2px 0 #7a481a, inset 0 2px 3px rgba(255, 255, 255, 0.65);
 }
 
 .hud-title {
   font-weight: 900;
-  font-size: 24px;
-  letter-spacing: 1.2px;
+  font-size: 20px;
+  letter-spacing: 1px;
   color: #ffd54f;
-  -webkit-text-stroke: 1.8px #5c3416;
-  text-shadow: 0 3px 0 #5c3416, 0 4px 8px rgba(74, 47, 29, 0.25);
+  -webkit-text-stroke: 1.5px #5c3416;
+  text-shadow: 0 2.5px 0 #5c3416, 0 3px 6px rgba(74, 47, 29, 0.2);
 }
 
 .hud-sector {
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.7px;
-  padding: 5px 13px;
-  border-radius: 999px;
-  border: 2px solid #d69c65;
-  background: #fff8e6;
-  color: #6b4222;
-  box-shadow: 0 2px 0 rgba(74, 47, 29, 0.14);
-}
-
-.hud-metrics {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.metric {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 5px;
-  background: linear-gradient(180deg, #ffffff 0%, #f7efda 100%);
-  border: 2px solid #d9bf8c;
-  border-radius: 12px;
-  padding: 3px 9px;
-  min-width: 74px;
-  box-shadow: 0 2px 0 rgba(122, 85, 44, 0.18), inset 0 2px 0 #ffffff;
-}
-
-.metric-icon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.metric-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.1;
-}
-
-.metric span {
-  font-size: 8.5px;
+  font-size: 10.5px;
   font-weight: 900;
   letter-spacing: 0.6px;
-  color: var(--ink-soft);
-  text-transform: uppercase;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 2px solid #d69c65;
+  background: linear-gradient(180deg, #fff5c8 0%, #ffe38f 100%);
+  color: #6b4222;
+  box-shadow: 0 2px 0 rgba(74, 47, 29, 0.12);
+  white-space: nowrap;
 }
 
-.metric strong {
-  font-size: 14px;
-  font-weight: 900;
-  color: var(--ink);
-}
-
-.metric.accent {
-  border-color: #79cc7f;
-  background: linear-gradient(180deg, #f8fff8 0%, #e5fae7 100%);
-}
-
-.metric.accent strong {
-  color: #1f8a30;
-}
-
-.metric.rupee-badge {
-  border-color: #e6c45c;
-}
-
-.metric.rupee-badge strong {
-  color: #17944d;
-}
-
-.metric.falls-badge strong {
-  color: #d63b4e;
-}
-
-.hud-actions {
+.hud-inline-stats {
   display: flex;
-  gap: 9px;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-left: 8px;
+  border-left: 2px solid #e2cfa6;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.inline-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inline-stat strong {
+  color: var(--ink);
+  font-weight: 900;
+}
+
+.hud-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.top-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  border: 2px solid #d1ba8e;
+  background: linear-gradient(180deg, #ffffff 0%, #f5ebd4 100%);
+  color: var(--ink);
+  box-shadow: 0 2px 0 rgba(122, 85, 44, 0.22), inset 0 1.5px 0 #ffffff;
+  white-space: nowrap;
+  transition: transform 0.08s ease, filter 0.14s ease;
+}
+
+.top-chip:hover {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
+}
+
+.top-chip:active {
+  transform: translateY(1px);
+}
+
+.top-chip.chip-warm {
+  background: linear-gradient(180deg, #fff7d6 0%, #ffe49c 100%);
+  border-color: #d49824;
+  color: #5c3412;
+}
+
+.top-chip.chip-blue {
+  background: linear-gradient(180deg, #eef8ff 0%, #d4ecff 100%);
+  border-color: #5aa6e6;
+  color: #164f8a;
+}
+
+.top-chip.chip-blue.in-room {
+  background: linear-gradient(180deg, #e8fff0 0%, #c6f6d5 100%);
+  border-color: #36b554;
+  color: #146328;
+}
+
+.top-chip.chip-friends {
+  background: linear-gradient(180deg, #f0f9ff 0%, #dcefff 100%);
+  border-color: #6ab5d9;
+  color: #155170;
+}
+
+.top-chip.chip-account.connected {
+  background: linear-gradient(180deg, #ebffef 0%, #d4f8dc 100%);
+  border-color: #46b85e;
+  color: #166534;
+}
+
+.chip-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #2b8be6;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.top-chip.chip-neutral {
+  background: linear-gradient(180deg, #ffffff 0%, #f3ecdc 100%);
+  border-color: #c9b593;
+  color: #4e3927;
 }
 
 /* Botones 3D brillantes tipo caramelo / Nintendo-arcade */
@@ -1658,100 +1709,616 @@ input {
   justify-content: center;
 }
 
-#overlay-title .panel {
-  padding: 18px 22px 16px;
+/* =========================================================================
+   MENÚ PRINCIPAL V2 ESTILO PERGAMINO NINTENDO (MOCKUP 2)
+   ========================================================================= */
+.title-panel-v2 {
+  max-width: 510px !important;
+  padding: 20px 26px 18px !important;
 }
 
-#overlay-title .embossed-title {
-  margin-bottom: 4px !important;
+.title-logo-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 2px;
 }
 
-#overlay-title p {
-  font-size: 12.5px;
-  line-height: 1.35;
-  margin-bottom: 8px;
+.title-sparkle {
+  color: #f5bf32;
+  font-size: 20px;
+  text-shadow: 0 2px 6px rgba(245, 191, 50, 0.55);
+  animation: titleSparkle 2.4s ease-in-out infinite;
 }
 
-#overlay-title .name-row {
-  margin-bottom: 7px;
-  padding: 6px 12px;
+@keyframes titleSparkle {
+  0%, 100% { transform: scale(0.92) rotate(0deg); opacity: 0.75; }
+  50% { transform: scale(1.18) rotate(16deg); opacity: 1; }
 }
 
-#overlay-title .cloud-title-banner {
-  margin-bottom: 8px;
-  padding: 6px 12px;
+.title-main-logo {
+  font-size: 40px !important;
+  letter-spacing: 2px;
+  margin-bottom: 0 !important;
 }
 
-#overlay-title .controls-grid {
+.title-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.orn-line {
+  height: 2px;
+  width: 72px;
+  background: linear-gradient(90deg, transparent, #d4b681, transparent);
+}
+
+.orn-line.short {
+  width: 44px;
+}
+
+.orn-star {
+  color: #d9a74e;
+  font-size: 11px;
+}
+
+.mode-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin-bottom: 10px;
 }
 
-#overlay-pause .title-btn-row {
-  grid-template-columns: repeat(4, 1fr);
+.mode-heading-row .mode-selector-label {
+  margin-bottom: 0;
+  color: #6b4823;
+  font-size: 11px;
+  letter-spacing: 0.9px;
+}
+
+.mode-card {
+  position: relative;
+  padding: 12px 8px 10px;
+  border-radius: 16px;
+}
+
+.mode-card .mode-icon {
+  font-size: 26px;
+  margin-bottom: 2px;
+}
+
+.mode-card strong {
+  font-size: 12.5px;
+}
+
+.mode-card small {
+  font-size: 10.5px;
+}
+
+.mode-badge-star {
+  display: none;
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3a3 0%, #f5b82e 65%, #c97f12 100%);
+  border: 2px solid #8a4b12;
+  color: #fffdf5;
+  font-size: 12px;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(92, 52, 18, 0.35);
+}
+
+.mode-card.active .mode-badge-star {
+  display: inline-flex;
+}
+
+.mode-desc {
+  position: relative;
+  margin-top: 12px;
+  padding: 8px 14px;
+  background: linear-gradient(180deg, #fffdf4 0%, #f8edd1 100%);
+  border: 2px solid #dfc690;
+  border-radius: 13px;
+  font-size: 11.8px;
+  color: #5b3d1e;
+  box-shadow: 0 2px 0 rgba(168, 126, 62, 0.2);
+}
+
+.mode-desc::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  background: #fffdf4;
+  border-left: 2px solid #dfc690;
+  border-top: 2px solid #dfc690;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.btn-play-hero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 20px !important;
+  font-size: 17px !important;
+  letter-spacing: 1.1px;
+  margin-top: 4px;
+}
+
+.cta-sparkle {
+  color: #fff39e;
+  font-size: 14px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.controls-footer {
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1.5px solid #e3cf9f;
+  border-radius: 12px;
+}
+
+.controls-footer-head {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.9px;
+  color: #8c6940;
+  margin-bottom: 4px;
+}
+
+.controls-inline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.controls-inline kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1.5px solid #c9ae7d;
+  background: #fffdf5;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  color: #5c3a1a;
+  box-shadow: 0 1.5px 0 #c9ae7d;
+}
+
+.ctrl-dot {
+  color: #b59560;
+}
+
+/* =========================================================================
+   HUD FLOTANTE EN PARTIDA ESTILO DIORAMA (MOCKUP 3)
+   ========================================================================= */
+.ingame-hud {
+  position: absolute;
+  top: 10px;
+  left: 52px;
+  right: 48px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.ig-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ig-left {
+  align-items: flex-start;
+}
+
+.ig-center {
+  align-items: center;
+}
+
+.ig-right {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.ig-room-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: linear-gradient(180deg, #e5f5ff 0%, #c6e6ff 100%);
+  border: 2px solid #59a8e6;
+  border-radius: 999px;
+  padding: 2px 4px 2px 9px;
+  box-shadow: 0 2px 6px rgba(40, 24, 12, 0.2);
+  pointer-events: auto;
+}
+
+.ig-room-label {
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #14508a;
+  cursor: pointer;
+  letter-spacing: 0.4px;
+}
+
+.ig-room-leave {
+  background: #ffecee;
+  border: 1.5px solid #e05263;
+  border-radius: 999px;
+  width: 22px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.ig-player-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 252, 242, 0.95);
+  border: 2.5px solid #cfa96e;
+  border-radius: 16px;
+  padding: 5px 10px 5px 6px;
+  min-width: 186px;
+  box-shadow: 0 4px 10px rgba(48, 28, 12, 0.24), inset 0 2px 0 #ffffff;
+}
+
+.ig-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff5d1 0%, #f5d384 100%);
+  border: 2px solid #b87c3e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.ig-player-body {
+  flex: 1;
+  min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ig-player-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.1;
+}
+
+.ig-mode-mini {
+  font-size: 11px;
+}
+
+.ig-hp-track {
+  position: relative;
+  height: 16px;
+  border-radius: 999px;
+  background: #462d24;
+  border: 1.5px solid #2b1811;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ig-hp-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #ff7096 0%, #e02b54 100%);
+  border-radius: 999px;
+  transition: width 0.16s ease-out;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+
+.ig-hp-fill.mode-free {
+  background: linear-gradient(180deg, #62e36d 0%, #26a83c 100%);
+}
+
+.ig-hp-fill.hp-warn {
+  background: linear-gradient(180deg, #ffd859 0%, #e69119 100%);
+}
+
+.ig-hp-fill.hp-low {
+  background: linear-gradient(180deg, #ff5e6c 0%, #c9182e 100%);
+}
+
+.ig-hp-fill.mode-hard {
+  background: linear-gradient(180deg, #ff4b72 0%, #8f1432 100%);
+}
+
+.ig-hp-text {
+  position: relative;
+  z-index: 2;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(32, 16, 10, 0.85);
+  letter-spacing: 0.3px;
+}
+
+.ig-checkpoint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 252, 242, 0.93);
+  border: 2px solid #cfa96e;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #6b4624;
+  box-shadow: 0 2px 6px rgba(48, 28, 12, 0.2);
+}
+
+.ig-checkpoint-pill.saved {
+  background: rgba(232, 255, 237, 0.96);
+  border-color: #2fb34a;
+  color: #156629;
+}
+
+.ig-alt-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 252, 242, 0.96);
+  border: 2.5px solid #cfa96e;
+  border-radius: 16px;
+  padding: 5px 14px 6px 10px;
+  min-width: 196px;
+  box-shadow: 0 4px 10px rgba(48, 28, 12, 0.24), inset 0 2px 0 #ffffff;
+}
+
+.ig-alt-icon-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-right: 8px;
+  border-right: 1.5px solid #e6d4ad;
+  line-height: 1.05;
+}
+
+.ig-rocket {
+  font-size: 18px;
+}
+
+.ig-alt-caption {
+  font-size: 8px;
+  font-weight: 900;
+  color: #8c6940;
+  letter-spacing: 0.5px;
+}
+
+.ig-alt-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.ig-alt-value {
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1;
+  color: #22963b;
+}
+
+.ig-goal-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.ig-goal-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: #e6d6b3;
+  overflow: hidden;
+  min-width: 56px;
+}
+
+.ig-goal-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #43c953 0%, #f5c23b 100%);
+  border-radius: 999px;
+  transition: width 0.2s ease-out;
+}
+
+.ig-goal-text {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #7a5c3a;
+  white-space: nowrap;
+}
+
+.ig-record-tab {
+  margin-top: -7px;
+  background: linear-gradient(180deg, #fff5d1 0%, #f5df9c 100%);
+  border: 2px solid #c99b44;
+  border-top: none;
+  border-radius: 0 0 11px 11px;
+  padding: 2px 12px 3px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #6b4316;
+  box-shadow: 0 3px 6px rgba(48, 28, 12, 0.2);
+}
+
+.ig-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 252, 242, 0.95);
+  border: 2px solid #cfa96e;
+  border-radius: 13px;
+  padding: 4px 9px;
+  box-shadow: 0 3px 8px rgba(48, 28, 12, 0.22), inset 0 1.5px 0 #ffffff;
+}
+
+.ig-stat-ico {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.ig-stat-txt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.05;
+}
+
+.ig-stat-txt span {
+  font-size: 7.5px;
+  font-weight: 900;
+  color: #8c6940;
+  letter-spacing: 0.4px;
+}
+
+.ig-stat-txt strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.ig-stat-falls strong {
+  color: #d63b4e;
+}
+
+.ig-pause-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fff9e3 0%, #f3dfaa 100%);
+  border: 2.5px solid #b87c3e;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 3px 0 #8a5624, 0 4px 8px rgba(48, 28, 12, 0.24);
+  transition: transform 0.08s ease;
+}
+
+.ig-pause-btn:active {
+  transform: translateY(2px);
+}
+
+/* =========================================================================
+   PAUSA Y MODALES AUXILIARES
+   ========================================================================= */
+.pause-grid-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pause-grid-actions .btn-pill {
+  font-size: 11.5px;
+  padding: 9px 8px;
+}
+
+.modal-footer-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: 6px;
+}
+
+.modal-footer-row .btn-primary {
+  flex: 1;
 }
 
 /* =========================================================================
    DISEÑO RESPONSIVO MÓVIL / CELULAR (Android & iPhone Portrait/Landscape)
    ========================================================================= */
+@media (max-width: 900px) {
+  .hud-inline-stats {
+    display: none;
+  }
+}
+
 @media (max-width: 720px), (max-height: 680px) {
   .hud-bar {
-    padding: 5px 8px 6px;
-    gap: 5px;
-    border-bottom-width: 3px;
+    padding: 5px 8px;
+    gap: 6px;
+    border-bottom-width: 2.5px;
   }
-  .hud-top-row {
+  .hud-left {
     gap: 5px;
   }
   .hud-crest {
-    width: 24px;
-    height: 24px;
-    font-size: 12px;
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
     border-width: 2px;
   }
   .hud-title {
-    font-size: 17px;
-    -webkit-text-stroke: 1.2px #5c3416;
+    font-size: 15px;
+    -webkit-text-stroke: 1.1px #5c3416;
   }
   .hud-sector {
-    font-size: 9.5px;
-    padding: 3px 8px;
+    display: none;
   }
-  .hud-metrics {
+  .hud-right-actions {
     gap: 4px;
   }
-  .metric {
-    padding: 2px 6px;
-    min-width: 0;
-    gap: 4px;
-    border-radius: 9px;
+  .top-chip {
+    padding: 4px 7px;
+    font-size: 10px;
+    gap: 3px;
   }
-  .metric-icon {
-    font-size: 12px;
+  .chip-badge {
+    min-width: 15px;
+    height: 15px;
+    font-size: 9px;
   }
-  .metric span {
-    font-size: 7.5px;
-  }
-  .metric strong {
-    font-size: 11.5px;
-  }
-  .hud-actions {
-    gap: 4px;
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-  }
-  .hud-actions .btn-pill {
-    padding: 5px 2px;
-    font-size: 9.2px;
-    border-radius: 10px;
-    gap: 2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .cloud-stats-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+
   .stage-wrap {
     padding: 4px;
   }
@@ -1760,73 +2327,149 @@ input {
     border-radius: 14px;
   }
 
+  /* HUD Flotante compacto en celular */
+  .ingame-hud {
+    top: 6px;
+    left: 24px;
+    right: 26px;
+    gap: 4px;
+  }
+  .ig-player-card {
+    min-width: 112px;
+    padding: 3px 6px 3px 4px;
+    border-radius: 12px;
+    gap: 5px;
+  }
+  .ig-avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+  }
+  .ig-player-body {
+    min-width: 74px;
+  }
+  .ig-player-name-row {
+    font-size: 10px;
+  }
+  .ig-hp-track {
+    height: 13px;
+  }
+  .ig-hp-text {
+    font-size: 8px;
+  }
+  .ig-checkpoint-pill {
+    font-size: 8.5px;
+    padding: 2px 7px;
+  }
+  .ig-alt-card {
+    min-width: 118px;
+    padding: 3px 8px 4px 6px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+  .ig-rocket {
+    font-size: 14px;
+  }
+  .ig-alt-caption {
+    font-size: 6.5px;
+  }
+  .ig-alt-value {
+    font-size: 15px;
+  }
+  .ig-goal-bar {
+    min-width: 34px;
+    height: 5px;
+  }
+  .ig-goal-text {
+    font-size: 8px;
+  }
+  .ig-record-tab {
+    font-size: 8.5px;
+    padding: 1px 8px 2px;
+  }
+  .ig-stat-card {
+    padding: 3px 6px;
+    border-radius: 10px;
+    gap: 3px;
+  }
+  .ig-stat-ico {
+    font-size: 12px;
+  }
+  .ig-stat-txt span {
+    font-size: 6.5px;
+  }
+  .ig-stat-txt strong {
+    font-size: 10.5px;
+  }
+  .ig-stat-falls {
+    display: none;
+  }
+  .ig-pause-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+    border-radius: 9px;
+  }
+
   /* Modales en celular: usan toda la pantalla y permiten scroll táctil fluido! */
   .overlay {
     position: fixed;
     inset: 0;
     z-index: 60;
-    padding: 12px 10px;
+    padding: 10px;
     align-items: center;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
   }
   .panel,
-  .panel-wide {
-    max-width: 440px;
-    max-height: calc(100dvh - 24px);
+  .panel-wide,
+  .title-panel-v2 {
+    max-width: 440px !important;
+    max-height: calc(100dvh - 20px);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
-    padding: 18px 16px 16px;
+    padding: 16px 14px 14px !important;
     border-radius: 20px;
   }
   .panel-ribbon {
-    font-size: 10px;
-    padding: 4px 14px;
-    margin: -4px auto 8px;
+    font-size: 9.5px;
+    padding: 4px 12px;
+    margin: -4px auto 6px;
   }
+  .title-main-logo,
   .embossed-title {
-    font-size: 26px !important;
-    margin-bottom: 6px !important;
+    font-size: 28px !important;
+    margin-bottom: 4px !important;
   }
-  .panel p {
-    font-size: 11.5px;
-    line-height: 1.3;
-    margin-bottom: 8px;
-  }
-  .name-row {
-    padding: 5px 10px;
-    margin-bottom: 7px;
-  }
-  .cloud-title-banner {
-    padding: 6px 10px;
-    margin-bottom: 8px;
-    font-size: 11px;
+  .title-ornament {
+    margin: 2px 0 8px;
   }
   .mode-card {
-    padding: 6px 4px;
+    padding: 8px 4px 7px;
   }
   .mode-card .mode-icon {
-    font-size: 17px;
+    font-size: 20px;
   }
   .mode-card strong {
-    font-size: 9.8px;
+    font-size: 10px;
   }
   .mode-card small {
     font-size: 8.5px;
   }
   .mode-desc {
-    font-size: 10px;
-    padding: 4px 8px;
+    font-size: 10.5px;
+    padding: 6px 10px;
+    margin-top: 9px;
   }
-  /* Ocultar atajos de teclado en pantallas móviles para que COMENZAR quede visible al instante */
-  .controls-grid {
+  .controls-footer {
     display: none;
   }
+  .btn-play-hero,
   .btn-primary {
-    padding: 12px 16px;
-    font-size: 14px;
+    padding: 12px 14px !important;
+    font-size: 14px !important;
   }
   .title-btn-row {
     gap: 6px;
@@ -1836,12 +2479,13 @@ input {
     font-size: 10px;
     padding: 8px 4px;
   }
-  .shop-grid {
+  .cloud-stats-grid {
     grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
   }
+  .shop-grid,
   .shop-grid-trails {
     grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
   }
   .touch-controls {
     display: flex;
@@ -1861,9 +2505,10 @@ input {
 }
 
 @media (max-width: 520px) {
-  /* En celulares angostos ocultar métricas secundarias del HUD para dar más pantalla al juego */
-  .metric.falls-badge,
-  .hud-metrics .metric:last-child {
+  .top-chip span[data-i18n] {
+    display: none;
+  }
+  .ig-right .ig-stat-card:first-child {
     display: none;
   }
 }

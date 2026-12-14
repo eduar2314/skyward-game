@@ -517,9 +517,8 @@ export class NightHawkRenderer {
       this.drawDamageFlash(ctx, W, H, game.damageFlash);
     }
 
-    // 15. Barra de progreso, HUD de Modo / Vida / Checkpoint y HUD Multijugador en vivo
+    // 15. Barra de progreso + HUD Multijugador en vivo (el HUD de vida/altitud/stats ahora vive flotando en #ingame-hud)
     this.drawAltitudeRail(ctx, game, W, H);
-    this.drawModeHud(ctx, game, W, H);
     if (game.multiplayer && game.multiplayer.roomCode) {
       this.drawMultiplayerHUD(ctx, game, W, H, camLeft, camTop);
     }
@@ -5784,40 +5783,44 @@ export class NightHawkRenderer {
     for (const rp of mp.remotePlayers.values()) {
       racers.push({ name: rp.name, meters: rp.meters || 0, isMe: false, skin: rp.skin || 'classic' });
 
-      // Indicador en borde superior/inferior si el amigo está fuera de pantalla
+      // Indicador en borde superior/inferior si el amigo está fuera de pantalla (despejado del HUD superior)
       const sx = Math.max(82, Math.min(W - 82, rp.x + rp.w / 2 - camLeft));
       if (rp.y < camTop - 30) {
-        this.drawEdgeFriendIndicator(ctx, sx, 22, `▲ ${rp.name} · ${rp.meters || 0}m`, getSkinById(rp.skin).tunic);
+        this.drawEdgeFriendIndicator(ctx, sx, 92, `▲ ${rp.name} · ${rp.meters || 0}m`, getSkinById(rp.skin).tunic);
       } else if (rp.y > camTop + H + 30) {
         this.drawEdgeFriendIndicator(ctx, sx, H - 22, `▼ ${rp.name} · ${rp.meters || 0}m`, getSkinById(rp.skin).tunic);
       }
     }
 
+    // Mostrar mini-tabla de carrera solo cuando hay 2+ jugadores en sala (ubicada debajo de la tarjeta del jugador)
+    if (racers.length < 2) return;
+
     racers.sort((a, b) => b.meters - a.meters);
     const shown = racers.slice(0, 5);
-    const boxW = 186;
-    const boxH = 30 + shown.length * 19;
+    const boxW = 178;
+    const boxH = 26 + shown.length * 18;
+    const boxY = 122;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 253, 244, 0.90)';
+    ctx.fillStyle = 'rgba(255, 253, 244, 0.92)';
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2;
-    this.roundRect(ctx, WORLD.wallThickness + 12, 12, boxW, boxH, 11);
+    this.roundRect(ctx, WORLD.wallThickness + 12, boxY, boxW, boxH, 11);
     ctx.fill(); ctx.stroke();
 
-    ctx.font = '900 10.5px "Trebuchet MS", sans-serif';
+    ctx.font = '900 10px "Trebuchet MS", sans-serif';
     ctx.fillStyle = '#2482C8';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`🌐 SALA ${mp.roomCode} (${racers.length})`, WORLD.wallThickness + 22, 24);
+    ctx.fillText(`🏁 CARRERA EN VIVO (${racers.length})`, WORLD.wallThickness + 20, boxY + 13);
 
     shown.forEach((r, idx) => {
-      const ry = 42 + idx * 19;
+      const ry = boxY + 30 + idx * 18;
       ctx.fillStyle = r.isMe ? '#23943B' : PALETTE.outline;
-      ctx.font = r.isMe ? '900 11px "Trebuchet MS", sans-serif' : '700 10.5px "Trebuchet MS", sans-serif';
+      ctx.font = r.isMe ? '900 10.5px "Trebuchet MS", sans-serif' : '700 10px "Trebuchet MS", sans-serif';
       const crown = idx === 0 ? '👑' : `${idx + 1}.`;
       ctx.textAlign = 'left';
-      ctx.fillText(`${crown} ${r.name.slice(0, 10)}`, WORLD.wallThickness + 22, ry);
+      ctx.fillText(`${crown} ${r.name.slice(0, 10)}`, WORLD.wallThickness + 20, ry);
       ctx.textAlign = 'right';
       ctx.fillText(`${r.meters}m`, WORLD.wallThickness + boxW + 2, ry);
     });

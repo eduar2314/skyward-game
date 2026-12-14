@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=17" />
+  <link rel="stylesheet" href="./style.css?v=18" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -33,60 +33,26 @@
   </div>
 
   <div class="app-shell">
-    <!-- HUD Superior brillante estilo Nintendo-Arcade Diorama -->
+    <!-- Barra Superior Delgada y Limpia estilo Nintendo-Arcade -->
     <header class="hud-bar">
-      <div class="hud-top-row">
-        <div class="hud-brand">
+      <div class="hud-left">
+        <button id="btn-logo-home" class="hud-brand-btn" type="button" title="Ir al Menú Principal">
           <span class="hud-crest" aria-hidden="true">★</span>
           <span class="hud-title">SKYWARD</span>
-          <span id="hud-sector" class="hud-sector">🔥 NÚCLEO DE LA TIERRA</span>
-        </div>
-
-        <div class="hud-metrics">
-          <div class="metric accent">
-            <span class="metric-icon" aria-hidden="true">📏</span>
-            <div class="metric-text">
-              <span data-i18n="hudAlt">Altitud</span>
-              <strong id="hud-alt">0m</strong>
-            </div>
-          </div>
-          <div class="metric">
-            <span class="metric-icon" aria-hidden="true">🏆</span>
-            <div class="metric-text">
-              <span id="hud-player-label">Récord</span>
-              <strong id="hud-best">0m</strong>
-            </div>
-          </div>
-          <div class="metric falls-badge">
-            <span class="metric-icon" aria-hidden="true">💥</span>
-            <div class="metric-text">
-              <span data-i18n="hudFalls">Caídas</span>
-              <strong id="hud-falls">0</strong>
-            </div>
-          </div>
-          <div class="metric rupee-badge">
-            <span class="metric-icon" aria-hidden="true">⭐</span>
-            <div class="metric-text">
-              <span data-i18n="hudStars">Estrellas</span>
-              <strong id="hud-cores">20</strong>
-            </div>
-          </div>
-          <div class="metric">
-            <span class="metric-icon" aria-hidden="true">⏱️</span>
-            <div class="metric-text">
-              <span data-i18n="hudTime">Tiempo</span>
-              <strong id="hud-time">00:00.0</strong>
-            </div>
-          </div>
+        </button>
+        <span id="hud-sector" class="hud-sector">🔥 NÚCLEO DE LA TIERRA</span>
+        <div class="hud-inline-stats">
+          <span class="inline-stat">🏆 <span data-i18n="recordUpper">RÉCORD</span>: <strong id="hud-best">0m</strong></span>
+          <span class="inline-stat">⭐ <strong id="hud-cores">20</strong> <span data-i18n="starsUpper">ESTRELLAS</span></span>
         </div>
       </div>
 
-      <div class="hud-actions">
-        <button id="btn-online" class="btn-pill pill-blue" type="button">🌐 ONLINE</button>
-        <button id="btn-shop" class="btn-pill pill-gold" type="button">🛒 <span data-i18n="btnShop">TIENDA</span></button>
-        <button id="btn-ranking" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
-        <button id="btn-account" class="btn-pill pill-teal" type="button">👤 <span data-i18n="btnAccount">CUENTA</span></button>
-        <button id="btn-settings" class="btn-pill pill-indigo" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
+      <div class="hud-right-actions">
+        <button id="btn-top-menu" class="top-chip chip-warm hidden" type="button">🏠 <span data-i18n="btnMenu">MENÚ</span></button>
+        <button id="btn-online" class="top-chip chip-blue" type="button">🌐 <span data-i18n="btnOnlineShort">ONLINE</span></button>
+        <button id="btn-friends-top" class="top-chip chip-friends" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span> <span id="friends-count" class="chip-badge">0</span></button>
+        <button id="btn-account" class="top-chip chip-account" type="button">👤 <span data-i18n="btnAccount">CUENTA</span></button>
+        <button id="btn-settings" class="top-chip chip-neutral" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
       </div>
     </header>
 
@@ -95,67 +61,157 @@
       <div class="canvas-frame">
         <canvas id="game-canvas"></canvas>
 
-        <!-- Pantalla de Inicio -->
-        <div id="overlay-title" class="overlay">
-          <div class="panel">
-            <div class="panel-ribbon" data-i18n="titleRibbon">✦ DEL NÚCLEO DE LA TIERRA AL ESPACIO ✦</div>
-            <h1 class="embossed-title">SKYWARD</h1>
-            <p data-i18n="titleDesc">
-              Empieza en el <strong>Núcleo de la Tierra (0m)</strong> y sube por Cavernas, Pradera, Ciudad, Órbita, Constelaciones y el Espacio Profundo. ¡Domina trampas, cañones y compite en vivo con amigos!
-            </p>
-
-            <div class="name-row">
-              <label for="input-player-name" data-i18n="yourName">TU NOMBRE:</label>
-              <input id="input-player-name" type="text" maxlength="14" placeholder="Tu nombre..." autocomplete="off" />
+        <!-- HUD Flotante dentro del juego (estilo Diorama limpio!) -->
+        <div id="ingame-hud" class="ingame-hud hidden">
+          <!-- Izquierda: Sala (si aplica) + Tarjeta de Jugador/Vida + Checkpoint -->
+          <div class="ig-col ig-left">
+            <div id="ig-room-pill" class="ig-room-pill hidden">
+              <button id="btn-ig-room-open" class="ig-room-label" type="button">🌐 <span id="ig-room-text">SALA ----</span></button>
+              <button id="btn-ig-leave-room" class="ig-room-leave" type="button" title="Salir de la sala">🚪</button>
             </div>
 
-            <button id="btn-open-account-title" class="cloud-title-banner" type="button">
-              <span id="title-cloud-icon">☁️</span>
-              <span id="title-cloud-text" data-i18n="cloudBannerGuest">Inicia sesión para guardar tu progreso en la nube</span>
-            </button>
+            <div class="ig-player-card">
+              <div id="ig-avatar-icon" class="ig-avatar">🧭</div>
+              <div class="ig-player-body">
+                <div class="ig-player-name-row">
+                  <strong id="ig-player-name">Jugador</strong>
+                  <span id="ig-mode-icon" class="ig-mode-mini">🧗</span>
+                </div>
+                <div id="ig-hp-track" class="ig-hp-track">
+                  <div id="ig-hp-fill" class="ig-hp-fill" style="width: 100%;"></div>
+                  <span id="ig-hp-text" class="ig-hp-text">100 / 100 HP</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="ig-checkpoint-pill" class="ig-checkpoint-pill">
+              🚩 <span data-i18n="cpLabel">CHECKPOINT</span>: <strong id="ig-cp-meters">0m</strong>
+            </div>
+          </div>
+
+          <!-- Centro: Tarjeta de Altitud + Progreso de Meta + Récord colgante -->
+          <div class="ig-col ig-center">
+            <div class="ig-alt-card">
+              <div class="ig-alt-icon-col">
+                <span class="ig-rocket">🚀</span>
+                <span class="ig-alt-caption" data-i18n="hudAltUpper">ALTITUD</span>
+              </div>
+              <div class="ig-alt-main">
+                <strong id="hud-alt" class="ig-alt-value">0m</strong>
+                <div class="ig-goal-row">
+                  <div class="ig-goal-bar"><div id="ig-goal-fill" class="ig-goal-fill" style="width: 0%;"></div></div>
+                  <span id="ig-goal-text" class="ig-goal-text">Meta: 500m</span>
+                </div>
+              </div>
+            </div>
+            <div class="ig-record-tab">
+              🏆 <span data-i18n="recordUpper">RÉCORD</span>: <strong id="ig-best-text">0m</strong>
+            </div>
+          </div>
+
+          <!-- Derecha: Tiempo, Estrellas, Caídas + Botón Rápido Pausa/Menú -->
+          <div class="ig-col ig-right">
+            <div class="ig-stat-card">
+              <span class="ig-stat-ico">⏱️</span>
+              <div class="ig-stat-txt">
+                <span data-i18n="hudTimeUpper">TIEMPO</span>
+                <strong id="hud-time">00:00.0</strong>
+              </div>
+            </div>
+            <div class="ig-stat-card">
+              <span class="ig-stat-ico">⭐</span>
+              <div class="ig-stat-txt">
+                <span data-i18n="starsUpper">ESTRELLAS</span>
+                <strong id="ig-stars-val">20</strong>
+              </div>
+            </div>
+            <div class="ig-stat-card ig-stat-falls">
+              <span class="ig-stat-ico">💥</span>
+              <div class="ig-stat-txt">
+                <span data-i18n="hudFallsUpper">CAÍDAS</span>
+                <strong id="hud-falls">0</strong>
+              </div>
+            </div>
+            <button id="btn-ig-pause" class="ig-pause-btn" type="button" title="Pausa / Menú">⏸</button>
+          </div>
+        </div>
+
+        <!-- Pantalla de Inicio / Menú Principal estilo Pergamino Nintendo -->
+        <div id="overlay-title" class="overlay">
+          <div class="panel title-panel-v2">
+            <div class="panel-ribbon" data-i18n="titleRibbon">★ DEL NÚCLEO DE LA TIERRA AL ESPACIO ★</div>
+
+            <div class="title-logo-row">
+              <span class="title-sparkle" aria-hidden="true">✦</span>
+              <h1 class="embossed-title title-main-logo">SKYWARD</h1>
+              <span class="title-sparkle" aria-hidden="true">✦</span>
+            </div>
+            <div class="title-ornament" aria-hidden="true">
+              <span class="orn-line"></span><span class="orn-star">★</span><span class="orn-line"></span>
+            </div>
 
             <!-- Selector de Modos de Juego -->
             <div class="mode-selector-wrap">
-              <div class="mode-selector-label" data-i18n="selectModeLabel">ELIGE TU MODO DE JUEGO:</div>
+              <div class="mode-heading-row">
+                <span class="orn-line short"></span>
+                <span class="mode-selector-label">✦ <span data-i18n="selectModeLabel">ELIGE TU MODO DE JUEGO</span> ✦</span>
+                <span class="orn-line short"></span>
+              </div>
               <div id="mode-selector" class="mode-grid" role="radiogroup">
                 <button type="button" class="mode-card active" data-mode="free">
+                  <span class="mode-badge-star" aria-hidden="true">★</span>
                   <span class="mode-icon">🧗</span>
                   <strong data-i18n="modeFreeTitle">LIBRE</strong>
                   <small data-i18n="modeFreeTag">Clásico infinito</small>
                 </button>
                 <button type="button" class="mode-card" data-mode="survival">
+                  <span class="mode-badge-star" aria-hidden="true">★</span>
                   <span class="mode-icon">❤️</span>
                   <strong data-i18n="modeSurvTitle">SUPERVIVENCIA</strong>
                   <small data-i18n="modeSurvTag">Vida + Curas</small>
                 </button>
                 <button type="button" class="mode-card" data-mode="hardcore">
+                  <span class="mode-badge-star" aria-hidden="true">★</span>
                   <span class="mode-icon">💀</span>
                   <strong data-i18n="modeHardTitle">EXTREMO</strong>
                   <small data-i18n="modeHardTag">1 solo golpe</small>
                 </button>
               </div>
-              <div id="mode-desc" class="mode-desc">Escalada libre clásica sin barra de vida. Cada bandera guarda tu checkpoint.</div>
+              <div id="mode-desc" class="mode-desc">🧗 Escalada clásica sin barra de vida · Checkpoints en cada bandera</div>
             </div>
 
-            <div class="controls-grid">
-              <div class="ctrl-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span data-i18n="ctrlRun">Correr</span></div>
-              <div class="ctrl-item"><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>SPACE</kbd> <span data-i18n="ctrlJump">Saltar</span></div>
-              <div class="ctrl-item"><kbd>S</kbd> / <kbd>↓</kbd> / <kbd>CTRL</kbd> <span data-i18n="ctrlCrouch">Agacharse</span></div>
-              <div class="ctrl-item"><kbd>1</kbd>–<kbd>4</kbd> <span data-i18n="ctrlEmotes">Emotes en sala</span></div>
-            </div>
+            <!-- Botón Principal Gigante -->
             <div class="play-cta-row">
-              <button id="btn-play" class="btn-primary" type="button">▶ <span id="btn-play-label" data-i18n="btnStart">COMENZAR ASCENSO</span></button>
+              <button id="btn-play" class="btn-primary btn-play-hero" type="button">
+                <span class="cta-sparkle">✦</span>
+                <span>▶ <span id="btn-play-label" data-i18n="btnStart">COMENZAR ASCENSO</span></span>
+                <span class="cta-sparkle">✦</span>
+              </button>
               <button id="btn-play-zero" class="btn-pill pill-terra btn-zero-cp hidden" type="button" title="Empezar desde 0m">↻ 0M</button>
             </div>
+
+            <!-- Fila de Accesos Directos -->
             <div class="title-btn-row">
               <button id="btn-open-online-title" class="btn-pill pill-blue" type="button">🌐 <span data-i18n="btnMultiplayer">MULTIJUGADOR</span></button>
               <button id="btn-open-shop-title" class="btn-pill pill-gold" type="button">🛒 <span data-i18n="btnShop">TIENDA</span></button>
               <button id="btn-open-ranking-title" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
             </div>
+
+            <!-- Pie Compacto de Controles (solo escritorio) -->
+            <div class="controls-footer">
+              <div class="controls-footer-head">⌨️ <span data-i18n="controlsLabel">CONTROLES</span></div>
+              <div class="controls-inline">
+                <span><span data-i18n="keysPrefix">Teclas:</span> <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> <span data-i18n="ctrlRun">Correr</span></span>
+                <span class="ctrl-dot">·</span>
+                <span><kbd>W</kbd>/<kbd>↑</kbd>/<kbd>SPACE</kbd> <span data-i18n="ctrlJump">Saltar</span></span>
+                <span class="ctrl-dot">·</span>
+                <span><kbd>S</kbd>/<kbd>↓</kbd>/<kbd>CTRL</kbd> <span data-i18n="ctrlCrouch">Agacharse</span></span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Pantalla de Pausa -->
+        <!-- Pantalla de Pausa (con Menú Principal, Cambiar Modo, Salir de Sala y Checkpoint!) -->
         <div id="overlay-pause" class="overlay hidden">
           <div class="panel">
             <div class="panel-ribbon" data-i18n="pauseRibbon">✦ DESCANSO EN EL CAMINO ✦</div>
@@ -163,11 +219,35 @@
             <p id="pause-mode-info" data-i18n="pauseDesc">Tu récord actual se guarda automáticamente. Pulsa ESC o P para seguir subiendo.</p>
             <button id="btn-resume" class="btn-primary" type="button">▶ <span data-i18n="btnResume">CONTINUAR</span></button>
             <button id="btn-goto-checkpoint" class="btn-pill pill-green btn-checkpoint-jump hidden" type="button">🚩 <span id="btn-checkpoint-label">IR AL CHECKPOINT (500m)</span></button>
-            <div class="title-btn-row">
-              <button id="btn-change-mode-pause" class="btn-pill pill-gold" type="button">🎮 <span data-i18n="btnModes">MODOS</span></button>
+            <button id="btn-leave-room-pause" class="btn-pill pill-terra btn-checkpoint-jump hidden" type="button">🚪 <span id="btn-leave-room-pause-label">SALIR DE SALA</span></button>
+            <div class="pause-grid-actions">
+              <button id="btn-change-mode-pause" class="btn-pill pill-gold" type="button">🏠 <span data-i18n="btnMainMenu">MENÚ / MODOS</span></button>
+              <button id="btn-open-friends-pause" class="btn-pill pill-teal" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span></button>
               <button id="btn-open-settings-pause" class="btn-pill pill-indigo" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
-              <button id="btn-open-ranking-pause" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
-              <button id="btn-restart-pause" class="btn-pill pill-terra" type="button">↻ <span data-i18n="btnRestartShort">0M</span></button>
+              <button id="btn-restart-pause" class="btn-pill pill-bronze" type="button">↻ <span data-i18n="btnRestartZero">REINICIAR 0M</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal Dedicado de AMIGOS (Reubicado en la barra superior para acceso directo!) -->
+        <div id="overlay-friends" class="overlay hidden">
+          <div class="panel panel-wide">
+            <div class="panel-ribbon" data-i18n="friendsRibbon">👥 COMUNIDAD · SKYWARD 👥</div>
+            <h1 class="embossed-title" data-i18n="friendsModalTitle">MIS AMIGOS</h1>
+            <p id="friends-summary-text" class="ranking-sub" data-i18n="friendsSub">Agrega a tus amigos, mira si están jugando en vivo, únete a su sala o elimínalos cuando quieras.</p>
+
+            <div class="friends-box">
+              <div class="friends-row">
+                <input id="input-add-friend" type="text" maxlength="14" placeholder="Nombre de tu amigo..." autocomplete="off" />
+                <button id="btn-add-friend" class="btn-pill pill-green btn-compact" type="button" data-i18n="btnAddFriend">+ AGREGAR</button>
+              </div>
+              <div id="friends-feedback" class="ranking-feedback" aria-live="polite"></div>
+              <div id="friends-list" class="friends-list-wrap"></div>
+            </div>
+
+            <div class="modal-footer-row">
+              <button id="btn-friends-to-rooms" class="btn-pill pill-blue btn-compact" type="button">🌐 <span data-i18n="btnGoRooms">IR A SALAS ONLINE</span></button>
+              <button id="btn-close-friends" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
             </div>
           </div>
         </div>
@@ -177,6 +257,13 @@
           <div class="panel panel-wide">
             <div class="panel-ribbon" data-i18n="accountRibbon">☁️ PROGRESO EN LA NUBE · SKYWARD ☁️</div>
             <h1 class="embossed-title" data-i18n="accountTitle">MI CUENTA</h1>
+
+            <!-- Nombre de jugador editable (funciona tanto en invitado como conectado) -->
+            <div class="name-row">
+              <label for="input-player-name" data-i18n="yourName">TU NOMBRE:</label>
+              <input id="input-player-name" type="text" maxlength="14" placeholder="Tu nombre..." autocomplete="off" />
+              <button id="btn-save-name" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnUseName">USAR</button>
+            </div>
 
             <!-- Vista sin sesión iniciada -->
             <div id="account-logged-out">
@@ -249,7 +336,7 @@
           </div>
         </div>
 
-        <!-- Modal Ajustes (Sonido, Idioma ES/EN, Modo Noche, Reiniciar y Pruebas ocultas!) -->
+        <!-- Modal Ajustes (Sonido, Idioma ES/EN, Modo Noche, Reiniciar) -->
         <div id="overlay-settings" class="overlay hidden">
           <div class="panel panel-wide">
             <div class="panel-ribbon" data-i18n="settingsRibbon">⚙️ CONFIGURACIÓN DEL JUEGO ⚙️</div>
@@ -293,11 +380,11 @@
           </div>
         </div>
 
-        <!-- Modal Tabla de Clasificación / Ranking con Amigos -->
+        <!-- Modal Tabla de Clasificación / Ranking -->
         <div id="overlay-ranking" class="overlay hidden">
           <div class="panel panel-wide">
             <div class="panel-ribbon" data-i18n="rankingRibbon">🏆 TABLA DE CLASIFICACIÓN 🏆</div>
-            <h1 class="embossed-title" data-i18n="rankingTitle">RANKING DE AMIGOS</h1>
+            <h1 class="embossed-title" data-i18n="rankingTitle">RANKING GLOBAL</h1>
             <p class="ranking-sub" data-i18n="rankingSub">Todos escalan la misma torre. ¡Compite online o comparte tu código!</p>
 
             <div class="ranking-table-wrap">
@@ -335,72 +422,54 @@
           </div>
         </div>
 
-        <!-- Modal Multijugador Online (Pestañas: Salas Online + Amigos!) -->
+        <!-- Modal Multijugador Online (Salas Privadas y Pública Global!) -->
         <div id="overlay-online" class="overlay hidden">
           <div class="panel panel-wide">
             <div class="panel-ribbon" data-i18n="onlineRibbon">🌐 MULTIJUGADOR EN TIEMPO REAL 🌐</div>
             <h1 class="embossed-title" data-i18n="onlineTitle">SALAS ONLINE</h1>
             <p id="online-status-text" class="ranking-sub">Conectando al servidor en vivo...</p>
 
-            <!-- Selector de pestañas: SALAS | AMIGOS -->
-            <div class="online-tabs" role="tablist">
-              <button id="tab-rooms" class="online-tab active" type="button" role="tab">🌐 <span data-i18n="tabRooms">SALAS</span></button>
-              <button id="tab-friends" class="online-tab" type="button" role="tab">👥 <span data-i18n="tabFriends">AMIGOS</span> (<span id="friends-count">0</span>)</button>
-            </div>
-
-            <!-- Pestaña 1: SALAS -->
-            <div id="pane-rooms">
-              <div id="online-room-active" class="online-room-banner hidden">
-                <div class="room-code-wrap">
-                  <span data-i18n="roomCodeLabel">CÓDIGO DE SALA:</span>
-                  <strong id="online-room-code">----</strong>
-                </div>
-                <div class="friends-actions">
-                  <button id="btn-copy-invite" class="btn-pill pill-gold btn-compact" type="button">🔗 <span data-i18n="btnCopyLink">COPIAR ENLACE</span></button>
-                  <button id="btn-leave-room" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLeaveRoom">SALIR DE SALA</span></button>
-                </div>
-                <div class="room-roster-bar">
-                  <div id="online-room-players" class="room-players-list"></div>
-                  <div class="emote-bar">
-                    <span data-i18n="emotesLabel">EMOTES (1-4):</span>
-                    <button class="emote-btn" data-emote="👋" type="button">👋</button>
-                    <button class="emote-btn" data-emote="😂" type="button">😂</button>
-                    <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
-                    <button class="emote-btn" data-emote="🏆" type="button">🏆</button>
-                  </div>
-                </div>
+            <div id="online-room-active" class="online-room-banner hidden">
+              <div class="room-code-wrap">
+                <span data-i18n="roomCodeLabel">CÓDIGO DE SALA:</span>
+                <strong id="online-room-code">----</strong>
               </div>
-
-              <div class="friends-box">
-                <div class="friends-actions">
-                  <button id="btn-create-room" class="btn-pill pill-green btn-compact" type="button">✨ <span data-i18n="btnCreateRoom">CREAR SALA PRIVADA</span></button>
-                  <button id="btn-join-global" class="btn-pill pill-blue btn-compact" type="button">🌍 <span data-i18n="btnPublicRoom">SALA PÚBLICA (GLOBAL)</span></button>
+              <div class="friends-actions">
+                <button id="btn-copy-invite" class="btn-pill pill-gold btn-compact" type="button">🔗 <span data-i18n="btnCopyLink">COPIAR ENLACE</span></button>
+                <button id="btn-leave-room" class="btn-pill pill-terra btn-compact" type="button">🚪 <span data-i18n="btnLeaveRoom">SALIR DE SALA</span></button>
+              </div>
+              <div class="room-roster-bar">
+                <div id="online-room-players" class="room-players-list"></div>
+                <div class="emote-bar">
+                  <span data-i18n="emotesLabel">EMOTES (1-4):</span>
+                  <button class="emote-btn" data-emote="👋" type="button">👋</button>
+                  <button class="emote-btn" data-emote="😂" type="button">😂</button>
+                  <button class="emote-btn" data-emote="🔥" type="button">🔥</button>
+                  <button class="emote-btn" data-emote="🏆" type="button">🏆</button>
                 </div>
-                <div class="friends-row">
-                  <input id="input-room-code" type="text" maxlength="6" placeholder="Código de sala (ej. SKY1)..." autocomplete="off" />
-                  <button id="btn-join-room" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnJoin">UNIRSE</button>
-                </div>
-                <div id="online-feedback" class="ranking-feedback" aria-live="polite"></div>
               </div>
             </div>
 
-            <!-- Pestaña 2: MIS AMIGOS (Ver, Agregar, Unirse a su sala y Eliminar!) -->
-            <div id="pane-friends" class="hidden">
-              <div class="friends-box">
-                <div class="friends-row">
-                  <input id="input-add-friend" type="text" maxlength="14" placeholder="Nombre de tu amigo..." autocomplete="off" />
-                  <button id="btn-add-friend" class="btn-pill pill-green btn-compact" type="button" data-i18n="btnAddFriend">+ AGREGAR</button>
-                </div>
-                <div id="friends-feedback" class="ranking-feedback" aria-live="polite"></div>
-                <div id="friends-list" class="friends-list-wrap"></div>
+            <div class="friends-box">
+              <div class="friends-actions">
+                <button id="btn-create-room" class="btn-pill pill-green btn-compact" type="button">✨ <span data-i18n="btnCreateRoom">CREAR SALA PRIVADA</span></button>
+                <button id="btn-join-global" class="btn-pill pill-blue btn-compact" type="button">🌍 <span data-i18n="btnPublicRoom">SALA PÚBLICA (GLOBAL)</span></button>
               </div>
+              <div class="friends-row">
+                <input id="input-room-code" type="text" maxlength="6" placeholder="Código de sala (ej. SKY1)..." autocomplete="off" />
+                <button id="btn-join-room" class="btn-pill pill-gold btn-compact" type="button" data-i18n="btnJoin">UNIRSE</button>
+              </div>
+              <div id="online-feedback" class="ranking-feedback" aria-live="polite"></div>
             </div>
 
-            <button id="btn-close-online" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
+            <div class="modal-footer-row">
+              <button id="btn-online-to-friends" class="btn-pill pill-teal btn-compact" type="button">👥 <span data-i18n="btnOpenFriends">MIS AMIGOS</span></button>
+              <button id="btn-close-online" class="btn-primary" type="button">✓ <span data-i18n="btnBack">VOLVER AL JUEGO</span></button>
+            </div>
           </div>
         </div>
 
-        <!-- Modal Tienda de Estrellas (8 Skins + 5 Estelas) -->
+        <!-- Modal Tienda de Estrellas (16 Skins + 7 Estelas) -->
         <div id="overlay-shop" class="overlay hidden">
           <div class="panel panel-wide">
             <div class="panel-ribbon" data-i18n="shopRibbon">🛒 TIENDA COSMÉTICA · CERO PAY-TO-WIN 🛒</div>
@@ -436,6 +505,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=17"></script>
+  <script type="module" src="./src/main.js?v=18"></script>
 </body>
 </html>
