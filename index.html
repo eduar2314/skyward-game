@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=33" />
+  <link rel="stylesheet" href="./style.css?v=34" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -42,7 +42,7 @@
         </button>
         <div class="hud-inline-stats">
           <button id="btn-top-record" class="inline-stat inline-stat-btn" type="button" title="Abrir Ranking">🏆 <span data-i18n="recordUpper">RÉCORD</span>: <strong id="hud-best">0m</strong></button>
-          <span class="inline-stat">⭐ <strong id="hud-cores">20</strong> <span data-i18n="starsUpper">ESTRELLAS</span></span>
+          <button id="btn-top-stars" class="inline-stat inline-stat-btn" type="button" title="Abrir Tienda">⭐ <strong id="hud-cores">20</strong> <span data-i18n="starsUpper">ESTRELLAS</span></button>
         </div>
       </div>
 
@@ -50,6 +50,7 @@
         <button id="btn-top-menu" class="top-chip chip-warm hidden" type="button">🏠 <span data-i18n="btnMenu">MENÚ</span></button>
         <button id="btn-online" class="top-chip chip-blue" type="button">🌐 <span data-i18n="btnOnlineShort">ONLINE</span></button>
         <button id="btn-friends-top" class="top-chip chip-friends" type="button">👥 <span data-i18n="tabFriends">AMIGOS</span> <span id="friends-count" class="chip-badge chip-badge-online hidden">0</span></button>
+        <button id="btn-shop-top" class="top-chip chip-shop" type="button">🛒 <span data-i18n="btnShop">TIENDA</span></button>
         <button id="btn-ranking-top" class="top-chip chip-ranking" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
         <button id="btn-account" class="top-chip chip-account" type="button">👤 <span data-i18n="btnAccount">CUENTA</span></button>
         <button id="btn-settings" class="top-chip chip-neutral" type="button">⚙️ <span data-i18n="btnSettings">AJUSTES</span></button>
@@ -206,21 +207,13 @@
               <div id="mode-desc" class="mode-desc">🧗 Escalada clásica sin barra de vida · Checkpoints en cada bandera</div>
             </div>
 
-            <!-- Botón Principal Gigante -->
+            <!-- Botón Principal Rediseñado (limpio y equilibrado) -->
             <div class="play-cta-row">
-              <button id="btn-play" class="btn-primary btn-play-hero" type="button">
-                <span class="cta-sparkle">✦</span>
-                <span>▶ <span id="btn-play-label" data-i18n="btnStart">COMENZAR ASCENSO</span></span>
-                <span class="cta-sparkle">✦</span>
+              <button id="btn-play" class="btn-play-sleek" type="button">
+                <span class="play-icon-circle" aria-hidden="true">▶</span>
+                <span id="btn-play-label" data-i18n="btnStart">Comenzar</span>
+                <span id="btn-play-cp-chip" class="play-cp-chip hidden">🚩 0m</span>
               </button>
-              <button id="btn-play-zero" class="btn-pill pill-terra btn-zero-cp hidden" type="button" title="Empezar desde 0m">↻ 0M</button>
-            </div>
-
-            <!-- Fila de Accesos Directos -->
-            <div class="title-btn-row">
-              <button id="btn-open-online-title" class="btn-pill pill-blue" type="button">🌐 <span data-i18n="btnMultiplayer">MULTIJUGADOR</span></button>
-              <button id="btn-open-shop-title" class="btn-pill pill-gold" type="button">🛒 <span data-i18n="btnShop">TIENDA</span></button>
-              <button id="btn-open-ranking-title" class="btn-pill pill-bronze" type="button">🏆 <span data-i18n="btnRanking">RANKING</span></button>
             </div>
 
             <!-- Pie Compacto de Controles (solo escritorio) -->
@@ -311,10 +304,6 @@
                 </div>
                 <div id="friends-list" class="friends-list-wrap"></div>
               </div>
-            </div>
-
-            <div class="modal-footer-single">
-              <button id="btn-friends-to-rooms" class="btn-pill pill-blue btn-compact" type="button">🌐 <span data-i18n="btnGoRooms">IR A SALAS ONLINE</span></button>
             </div>
           </div>
         </div>

@@ -312,8 +312,10 @@ const elSector = document.getElementById('hud-sector');
 const btnLogoHome = document.getElementById('btn-logo-home');
 const btnTopMenu = document.getElementById('btn-top-menu');
 const btnFriendsTop = document.getElementById('btn-friends-top');
+const btnShopTop = document.getElementById('btn-shop-top');
 const btnRankingTop = document.getElementById('btn-ranking-top');
 const btnTopRecord = document.getElementById('btn-top-record');
+const btnTopStars = document.getElementById('btn-top-stars');
 
 const ingameHud = document.getElementById('ingame-hud');
 const igRoomPill = document.getElementById('ig-room-pill');
@@ -473,7 +475,7 @@ const loadingTip = document.getElementById('loading-tip');
 // Botones estándar y Selector de Modos
 const btnPlay = document.getElementById('btn-play');
 const btnPlayLabel = document.getElementById('btn-play-label');
-const btnPlayZero = document.getElementById('btn-play-zero');
+const btnPlayCpChip = document.getElementById('btn-play-cp-chip');
 const modeSelector = document.getElementById('mode-selector');
 const modeDotsEl = document.getElementById('mode-dots');
 const btnModePrev = document.getElementById('btn-mode-prev');
@@ -1619,19 +1621,18 @@ function updateModeSelectorUi(scrollCard = false) {
     modeDescEl.textContent = t(descMap[mode] || 'modeFreeDesc');
   }
 
-  // Mostrar "CONTINUAR (Xm)" si hay checkpoint guardado en Solo (y NO estamos en sala online)
+  // Mostrar "Continuar" + píldora discreta "🚩 Xm" si hay checkpoint guardado en Solo (sin botón ↻ 0M aquí)
   const soloCp = !game.isInMultiplayerRoom() ? game.getSavedSoloCheckpoint(mode) : 0;
   if (btnPlayLabel) {
     if (soloCp > 0) {
-      btnPlayLabel.textContent = currentLang === 'en'
-        ? `CONTINUE (${soloCp}m)`
-        : `CONTINUAR (${soloCp}m)`;
+      btnPlayLabel.textContent = currentLang === 'en' ? 'Continue' : 'Continuar';
     } else {
-      btnPlayLabel.textContent = t('btnStart');
+      btnPlayLabel.textContent = currentLang === 'en' ? 'Start Climb' : 'Comenzar';
     }
   }
-  if (btnPlayZero) {
-    btnPlayZero.classList.toggle('hidden', soloCp <= 0);
+  if (btnPlayCpChip) {
+    btnPlayCpChip.classList.toggle('hidden', soloCp <= 0);
+    if (soloCp > 0) btnPlayCpChip.textContent = `🚩 ${soloCp}m`;
   }
 
   // Botón Ir al Checkpoint y Botón Salir de Sala en Pausa
@@ -2153,13 +2154,6 @@ btnPlay.addEventListener('click', () => {
   }
   game.start(false);
 });
-if (btnPlayZero) {
-  btnPlayZero.addEventListener('click', () => {
-    btnPlayZero.blur();
-    applyStartPlayerName();
-    game.start(true);
-  });
-}
 if (modeSelector) {
   modeSelector.addEventListener('click', (e) => {
     const card = e.target.closest('[data-mode]');
@@ -2341,7 +2335,7 @@ btnReset.addEventListener('click', () => {
   game.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: !game.isInMultiplayerRoom() });
 });
 
-btnOpenRankingTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('ranking'); });
+if (btnOpenRankingTitle) btnOpenRankingTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('ranking'); });
 if (btnRankingTop) {
   btnRankingTop.addEventListener('click', () => {
     btnRankingTop.blur();
@@ -2357,7 +2351,7 @@ if (btnTopRecord) {
 btnCloseRanking.addEventListener('click', () => closeModal());
 
 btnOnline.addEventListener('click', () => { btnOnline.blur(); activeModal === 'online' ? closeModal() : openModal('online'); });
-btnOpenOnlineTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('online'); });
+if (btnOpenOnlineTitle) btnOpenOnlineTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('online'); });
 btnCloseOnline.addEventListener('click', () => closeModal());
 
 // Modal Dedicado de Amigos (acceso directo desde la barra superior, Pausa y Salas!)
@@ -2367,7 +2361,19 @@ if (btnOnlineToFriends) btnOnlineToFriends.addEventListener('click', () => openM
 if (btnFriendsToRooms) btnFriendsToRooms.addEventListener('click', () => openModal('online'));
 if (btnCloseFriends) btnCloseFriends.addEventListener('click', () => closeModal());
 
-btnOpenShopTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('shop'); });
+if (btnOpenShopTitle) btnOpenShopTitle.addEventListener('click', () => { applyStartPlayerName(); openModal('shop'); });
+if (btnShopTop) {
+  btnShopTop.addEventListener('click', () => {
+    btnShopTop.blur();
+    activeModal === 'shop' ? closeModal() : openModal('shop');
+  });
+}
+if (btnTopStars) {
+  btnTopStars.addEventListener('click', () => {
+    btnTopStars.blur();
+    activeModal === 'shop' ? closeModal() : openModal('shop');
+  });
+}
 btnCloseShop.addEventListener('click', () => closeModal());
 
 // Modal Cuenta en la Nube (Iniciar sesión / Registrarse / Sincronizar / Cerrar sesión + Cambiar Nombre)
