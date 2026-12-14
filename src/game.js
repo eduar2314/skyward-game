@@ -60,6 +60,8 @@ export class NightHawkGame {
     this.spectateTargetId = null;
     this.startCountdown = 0;
     this.startGoFlash = 0;
+    this.syncGoAt = null;
+    this.lastStartBeepSec = 10;
     this.hadRoomOpponents = false;
     this.matchResult = null;
     this.lava = { active: false, y: 64, graceTimer: 3.2, speed: 48 };
@@ -145,6 +147,8 @@ export class NightHawkGame {
     this.spectateTargetId = null;
     this.startCountdown = 0;
     this.startGoFlash = 0;
+    this.syncGoAt = null;
+    this.lastStartBeepSec = 10;
     this.matchResult = null;
     this.lava = {
       active: this.gameMode === 'lava',
@@ -180,15 +184,23 @@ export class NightHawkGame {
 
   /**
    * Arranque sincronizado lanzado por el 👑 Líder de la Lobby:
-   * todos salen exactamente en 0m tras un conteo 3... 2... 1... ¡YA!
+   * usa el reloj exacto del servidor (goAt) para que TODOS salgan al mismo milisegundo!
    */
-  startSynchronizedMatch(mode, countdownSec = 3) {
+  startSynchronizedMatch(mode, countdownSec = 3.2, goAt = null) {
     this.sfx.ensureContext();
     this.setGameMode(mode);
     this.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: false });
-    this.startCountdown = Math.max(0, Number(countdownSec) || 0);
+    this.syncGoAt = goAt || (this.multiplayer && this.multiplayer.goAt) || null;
+    this.lastStartBeepSec = 10;
+    if (this.syncGoAt && this.multiplayer) {
+      const rem = -this.multiplayer.getMatchElapsed();
+      this.startCountdown = Math.max(0, rem);
+    } else {
+      this.startCountdown = Math.max(0, Number(countdownSec) || 0);
+    }
     this.startGoFlash = 0;
     if (this.startCountdown > 0) {
+      this.lastStartBeepSec = Math.ceil(this.startCountdown);
       this.sfx.countdownTick(false);
     }
     this.emitHud();
@@ -196,14 +208,16 @@ export class NightHawkGame {
 
   /**
    * Si alguien entra tarde a una sala que ya está en partida de Lava o Eliminación,
-   * entra directo a Modo Espectador viendo a sus amigos sin aparecer sobre la lava!
+   * entra directo a Modo Espectador viendo a los vivos con la misma altura de lava sincronizada!
    */
-  enterLateSpectator(mode) {
+  enterLateSpectator(mode, goAt = null) {
     this.setGameMode(mode);
     this.resetWorld(false, { useSoloCheckpoint: false, clearSoloCheckpoint: false });
+    this.syncGoAt = goAt || (this.multiplayer && this.multiplayer.goAt) || null;
     this.eliminated = true;
     this.hp = 0;
     this.displayHp = 0;
+    this.getSpectateTarget();
     this.emitHud();
   }
 
@@ -486,29 +500,58 @@ export class NightHawkGame {
   eliminateLocalPlayer(reasonText) {
     if (this.eliminated) return;
     this.eliminated = true;
+    this.hp = 0;
+    this.displayHp = 0;
     this.commitCurrentScore();
     this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 28, reasonText, '#FF3B5C');
 
-    // Si juegas Solo (sin rivales vivos en sala), termina la partida directo con pantalla de resultados!
-    const aliveRemotes = this.getAliveRemotePlayers();
-    if (!this.isInMultiplayerRoom() || aliveRemotes.length === 0) {
+    if (this.isInMultiplayerRoom()) {
+      // Notificar al servidor de inmediato para que marque alive=false y evalúe ganador / último vivo!
+      this.multiplayer.sendEliminate(reasonText, this.maxMeters);
+      // Seleccionar inmediatamente a un amigo VIVO para pasar a Modo Observador!
+      this.spectateTargetId = null;
+      this.getSpectateTarget();
+    } else {
+      // En modo solitario termina directo con pantalla de resultados
       this.finishMatch({
         outcome: 'gameover',
         reason: reasonText,
         winnerName: null
       });
-    } else {
-      // En sala multijugador: entras en Modo Espectador hasta que quede 1 ganador!
-      this.checkBattleRoyaleEnd();
     }
     this.emitHud();
+  }
+
+  handleRemoteEliminated(id, name) {
+    if (this.eliminated && this.spectateTargetId === id) {
+      // Si el jugador que estábamos observando murió, saltar al instante al siguiente jugador VIVO!
+      this.spectateTargetId = null;
+      this.getSpectateTarget();
+    }
+    if (this.state === 'playing') {
+      const cx = this.player.x + this.player.w / 2;
+      const cy = this.camera.y - 40;
+      this.spawnPopup(cx, cy, `💀 ${name} eliminado`, '#FF5C77');
+    }
+    this.emitHud();
+  }
+
+  handleServerMatchOver({ mode, winnerId, winnerName, isWinner, reason }) {
+    if (this.state === 'gameover') return;
+    const outcome = isWinner ? 'winner' : (winnerName ? 'spectator_end' : 'gameover');
+    this.finishMatch({
+      outcome,
+      reason: reason || (winnerName ? `🏆 ¡GANADOR: ${winnerName}!` : '🏁 PARTIDA FINALIZADA'),
+      winnerName: winnerName || null
+    });
   }
 
   getAliveRemotePlayers() {
     if (!this.isInMultiplayerRoom()) return [];
     const list = [];
     for (const rp of this.multiplayer.remotePlayers.values()) {
-      if (rp.alive !== false) list.push(rp);
+      // Estricto: SOLO jugadores marcados como vivos (alive === true)!
+      if (rp.alive === true) list.push(rp);
     }
     list.sort((a, b) => (b.meters || 0) - (a.meters || 0));
     return list;
@@ -559,61 +602,64 @@ export class NightHawkGame {
   }
 
   checkBattleRoyaleEnd() {
-    if (this.gameMode !== 'lava' && this.gameMode !== 'elimination') return;
-    if (!this.isInMultiplayerRoom()) return;
-    const remotesCount = this.multiplayer.remotePlayers.size;
-    if (remotesCount > 0) this.hadRoomOpponents = true;
-    if (!this.hadRoomOpponents) return;
-
-    const aliveRemotes = this.getAliveRemotePlayers();
-    const totalAlive = aliveRemotes.length + (this.eliminated ? 0 : 1);
-
-    if (totalAlive <= 1) {
-      if (!this.eliminated) {
-        this.finishMatch({
-          outcome: 'winner',
-          reason: this.gameMode === 'lava' ? '🌋 ¡ÚLTIMO SOBREVIVIENTE!' : '⏳ ¡CAMPEÓN DE ELIMINACIÓN!',
-          winnerName: this.ranking.getPlayerName()
-        });
-      } else if (aliveRemotes.length === 1) {
-        this.finishMatch({
-          outcome: 'spectator_end',
-          reason: `🏆 ¡GANADOR: ${aliveRemotes[0].name}!`,
-          winnerName: aliveRemotes[0].name
-        });
-      } else {
-        this.finishMatch({
-          outcome: 'gameover',
-          reason: '💥 ¡TODOS ELIMINADOS!',
-          winnerName: null
-        });
-      }
-    }
+    // En sala multijugador el servidor es la fuente autoritativa (envía 'match_over'), evitando desincronizaciones!
+    if (this.isInMultiplayerRoom()) return;
   }
 
   updateRisingLava(dt) {
     if (!this.lava.active) return;
 
-    if (this.lava.graceTimer > 0) {
-      const prevSec = Math.ceil(this.lava.graceTimer);
-      this.lava.graceTimer = Math.max(0, this.lava.graceTimer - dt);
-      const curSec = Math.ceil(this.lava.graceTimer);
-      if (curSec > 0 && curSec < prevSec) {
-        this.sfx.countdownTick(curSec <= 1);
+    // En Sala Online: calcular la altura EXACTA de la lava desde el reloj del servidor para que TODOS vean el mismo píxel!
+    if (this.syncGoAt && this.isInMultiplayerRoom()) {
+      const elapsed = Math.max(0, this.multiplayer.getMatchElapsed());
+      const grace = 3.0;
+      if (elapsed < grace) {
+        const prevSec = Math.ceil(this.lava.graceTimer);
+        this.lava.graceTimer = Math.max(0, grace - elapsed);
+        const curSec = Math.ceil(this.lava.graceTimer);
+        if (curSec > 0 && curSec < prevSec) {
+          this.sfx.countdownTick(curSec <= 1);
+        }
+        this.lava.y = 64;
+        return;
       }
-      if (this.lava.graceTimer <= 0) {
-        this.sfx.fireball();
-        this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌋 ¡LA LAVA ESTÁ SUBIENDO!', '#FF6B2B');
-      }
-      return;
-    }
 
-    // La lava sube cada vez más rápido y acelera suavemente si queda muy abajo para mantener la tensión!
-    const baseSpeed = 46 + Math.min(54, this.runTime * 0.55);
-    const gap = this.lava.y - (this.player.y + this.player.h);
-    const catchUp = (!this.eliminated && gap > 340) ? 1.65 : 1.0;
-    this.lava.speed = baseSpeed * catchUp;
-    this.lava.y -= this.lava.speed * dt;
+      if (this.lava.graceTimer > 0) {
+        this.lava.graceTimer = 0;
+        this.sfx.fireball();
+        if (!this.eliminated) {
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌋 ¡LA LAVA ESTÁ SUBIENDO!', '#FF6B2B');
+        }
+      }
+
+      const t = elapsed - grace;
+      const tCap = 54 / 0.55;
+      const dist = t <= tCap
+        ? (46 * t + 0.275 * t * t)
+        : (46 * tCap + 0.275 * tCap * tCap + 100 * (t - tCap));
+      this.lava.speed = 46 + Math.min(54, t * 0.55);
+      this.lava.y = 64 - dist;
+    } else {
+      if (this.lava.graceTimer > 0) {
+        const prevSec = Math.ceil(this.lava.graceTimer);
+        this.lava.graceTimer = Math.max(0, this.lava.graceTimer - dt);
+        const curSec = Math.ceil(this.lava.graceTimer);
+        if (curSec > 0 && curSec < prevSec) {
+          this.sfx.countdownTick(curSec <= 1);
+        }
+        if (this.lava.graceTimer <= 0) {
+          this.sfx.fireball();
+          this.spawnPopup(this.player.x + this.player.w / 2, this.player.y - 34, '🌋 ¡LA LAVA ESTÁ SUBIENDO!', '#FF6B2B');
+        }
+        return;
+      }
+
+      const baseSpeed = 46 + Math.min(54, this.runTime * 0.55);
+      const gap = this.lava.y - (this.player.y + this.player.h);
+      const catchUp = (!this.eliminated && gap > 340) ? 1.65 : 1.0;
+      this.lava.speed = baseSpeed * catchUp;
+      this.lava.y -= this.lava.speed * dt;
+    }
 
     // Si la lava toca al jugador: ¡pega un brinco ardiente hacia arriba y le baja 25 HP!
     if (!this.eliminated && !this.flyMode) {
@@ -660,7 +706,15 @@ export class NightHawkGame {
   updateEliminationMode(dt) {
     if (!this.elim.active) return;
 
-    if (this.elim.graceTimer > 0) {
+    if (this.syncGoAt && this.isInMultiplayerRoom()) {
+      const elapsed = Math.max(0, this.multiplayer.getMatchElapsed());
+      if (elapsed < 5.0) {
+        this.elim.graceTimer = Math.max(0, 5.0 - elapsed);
+        this.elim.inDanger = false;
+        return;
+      }
+      this.elim.graceTimer = 0;
+    } else if (this.elim.graceTimer > 0) {
       this.elim.graceTimer = Math.max(0, this.elim.graceTimer - dt);
       this.elim.inDanger = false;
       return;
@@ -906,11 +960,31 @@ export class NightHawkGame {
       return;
     }
 
-    // Conteo inicial sincronizado 3... 2... 1... ¡YA! cuando el Líder inicia la partida en Lobby
+    // Conteo inicial sincronizado 3... 2... 1... ¡YA! basado en el reloj del servidor (cero desincronización!)
     if (this.startGoFlash > 0) {
       this.startGoFlash = Math.max(0, this.startGoFlash - step);
     }
-    if (this.startCountdown > 0) {
+    if (this.syncGoAt && this.isInMultiplayerRoom()) {
+      const elapsed = this.multiplayer.getMatchElapsed();
+      if (elapsed < 0) {
+        this.startCountdown = Math.max(0, -elapsed);
+        const curSec = Math.ceil(this.startCountdown);
+        if (curSec > 0 && curSec < this.lastStartBeepSec) {
+          this.lastStartBeepSec = curSec;
+          this.sfx.countdownTick(curSec <= 1);
+        }
+        this.updateParticles(step);
+        this.updatePopups(step);
+        this.keys.jumpJustPressed = false;
+        this.emitHud();
+        return;
+      } else if (this.startCountdown > 0) {
+        this.startCountdown = 0;
+        this.startGoFlash = 0.95;
+        this.sfx.sectorUp();
+      }
+      this.runTime = Math.max(0, elapsed);
+    } else if (this.startCountdown > 0) {
       const prevSec = Math.ceil(this.startCountdown);
       this.startCountdown = Math.max(0, this.startCountdown - step);
       const curSec = Math.ceil(this.startCountdown);
@@ -925,9 +999,9 @@ export class NightHawkGame {
       this.keys.jumpJustPressed = false;
       this.emitHud();
       return;
+    } else {
+      this.runTime += step;
     }
-
-    this.runTime += step;
 
     // 1. Generar torre infinita por delante del jugador
     this.level.ensureGeneratedUpTo(this.player.y - 2600);

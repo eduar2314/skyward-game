@@ -924,11 +924,11 @@ const multiplayer = new MultiplayerClient({
         btnCloseOnline.classList.toggle('hidden', !isPlaying);
       }
 
-      // Al entrar a una sala ya iniciada en Lava/Eliminación -> modo espectador limpio!
+      // Al entrar a una sala ya iniciada en Lava/Eliminación -> modo espectador limpio con reloj sincronizado!
       if (enteredNewRoom && typeof game !== 'undefined' && game) {
         if (isPlaying && (activeMode === 'lava' || activeMode === 'elimination')) {
           closeModal();
-          game.enterLateSpectator(activeMode);
+          game.enterLateSpectator(activeMode, multiplayer.goAt);
         } else if (!isPlaying) {
           game.enterMultiplayerRoomReset();
           if (activeModal !== 'online') openModal('online');
@@ -947,9 +947,11 @@ const multiplayer = new MultiplayerClient({
       updateModeSelectorUi();
     }
   },
-  onMatchStart: ({ mode, countdown }) => {
+  onMatchStart: ({ mode, goAt, countdown }) => {
+    roomPausedBy = '';
+    closeConfirmModal();
     setOnlineFeedback('');
-    // Cerrar cualquier modal abierto y arrancar TODOS a la vez con 3... 2... 1... ¡YA!
+    // Cerrar cualquier modal abierto y arrancar TODOS al mismo milisegundo con reloj del servidor (goAt)!
     if (activeModal) {
       activeModal = null;
       overlayFriends.classList.add('hidden');
@@ -962,7 +964,7 @@ const multiplayer = new MultiplayerClient({
     if (overlayTitle) overlayTitle.classList.add('hidden');
     if (overlayPause) overlayPause.classList.add('hidden');
     if (overlayGameover) overlayGameover.classList.add('hidden');
-    game.startSynchronizedMatch(mode, countdown || 3);
+    game.startSynchronizedMatch(mode, countdown || 3.2, goAt);
   },
   onReturnLobby: ({ reason, mode } = {}) => {
     roomPausedBy = '';
@@ -1023,6 +1025,24 @@ const multiplayer = new MultiplayerClient({
           '#27AD3D'
         );
       }
+    }
+  },
+  onPlayerEliminated: ({ id, name }) => {
+    if (typeof game !== 'undefined' && game) {
+      game.handleRemoteEliminated(id, name);
+    }
+  },
+  onLastSurvivor: ({ name, isMe }) => {
+    if (typeof game !== 'undefined' && game && game.state === 'playing') {
+      const msg = isMe
+        ? (currentLang === 'en' ? '🏆 LAST SURVIVOR! CLIMB AS HIGH AS YOU CAN!' : '🏆 ¡ERES EL ÚLTIMO VIVO! ¡SUBE LO MÁS ALTO!')
+        : (currentLang === 'en' ? `🔥 ${name} is the last survivor!` : `🔥 ¡${name} es el último sobreviviente!`);
+      game.spawnPopup(game.player.x + game.player.w / 2, game.camera.y - 24, msg, '#F5C23B');
+    }
+  },
+  onMatchOver: (payload) => {
+    if (typeof game !== 'undefined' && game) {
+      game.handleServerMatchOver(payload);
     }
   },
   onRoomError: (errMsg) => {

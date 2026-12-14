@@ -16,6 +16,9 @@ export class MultiplayerClient {
     this.onMatchStart = callbacks.onMatchStart || (() => {});
     this.onReturnLobby = callbacks.onReturnLobby || (() => {});
     this.onRoomPause = callbacks.onRoomPause || (() => {});
+    this.onPlayerEliminated = callbacks.onPlayerEliminated || (() => {});
+    this.onLastSurvivor = callbacks.onLastSurvivor || (() => {});
+    this.onMatchOver = callbacks.onMatchOver || (() => {});
     this.onEvent = callbacks.onEvent || (() => {});
 
     this.ws = null;
@@ -23,11 +26,15 @@ export class MultiplayerClient {
     this.clientId = null;
     this.roomCode = null;
     this.roomMode = null;
-    this.roomStatus = 'lobby'; // 'lobby' | 'playing'
+    this.roomStatus = 'lobby'; // 'lobby' | 'playing' | 'ended'
     this.hostId = null;
     this.localReady = false;
     this.maxPlayers = 8;
     this.onlineCount = 1;
+    this.clockOffset = 0; // serverNow - (Date.now() / 1000)
+    this.clockSynced = false;
+    this.goAt = null;
+    this.pauseAccum = 0;
     this.pendingAction = null;
     this.reconnectTimer = null;
 
@@ -150,6 +157,32 @@ export class MultiplayerClient {
     this.sendRaw({ type: 'set_pause', paused: Boolean(paused) });
   }
 
+  sendEliminate(reason = '', meters = 0) {
+    if (!this.roomCode || this.roomStatus !== 'playing') return;
+    this.sendRaw({ type: 'eliminate', reason: String(reason || '').slice(0, 80), meters: Math.round(meters || 0) });
+  }
+
+  syncClock(serverNow) {
+    if (typeof serverNow !== 'number' || !Number.isFinite(serverNow)) return;
+    const sample = serverNow - Date.now() / 1000;
+    if (!this.clockSynced) {
+      this.clockOffset = sample;
+      this.clockSynced = true;
+    } else {
+      // Suavizado ligero para absorber jitter de red sin dar saltos
+      this.clockOffset = this.clockOffset * 0.7 + sample * 0.3;
+    }
+  }
+
+  getServerNow() {
+    return Date.now() / 1000 + this.clockOffset;
+  }
+
+  getMatchElapsed() {
+    if (!this.goAt) return 0;
+    return this.getServerNow() - this.goAt - (this.pauseAccum || 0);
+  }
+
   emitRoomChange() {
     this.onRoomChange({
       roomCode: this.roomCode,
@@ -183,6 +216,9 @@ export class MultiplayerClient {
 
   handleMessage(msg) {
     const t = msg.type;
+    if (typeof msg.serverNow === 'number') {
+      this.syncClock(msg.serverNow);
+    }
     if (t === 'welcome') {
       this.clientId = msg.id;
       this.onlineCount = msg.onlineCount || 1;
@@ -196,9 +232,12 @@ export class MultiplayerClient {
       if (msg.status) this.roomStatus = msg.status;
       if (msg.hostId) this.hostId = msg.hostId;
       if (msg.maxPlayers) this.maxPlayers = msg.maxPlayers;
+      if (msg.goAt !== undefined) this.goAt = msg.goAt;
+      if (typeof msg.pauseAccum === 'number') this.pauseAccum = msg.pauseAccum;
 
       if (Array.isArray(msg.players)) {
         const presentIds = new Set();
+        const aliveSet = Array.isArray(msg.aliveIds) ? new Set(msg.aliveIds) : null;
         for (const p of msg.players) {
           if (p.id === this.clientId) {
             this.localReady = Boolean(p.ready);
@@ -206,6 +245,10 @@ export class MultiplayerClient {
           }
           presentIds.add(p.id);
           this.upsertRemote(p);
+          if (aliveSet) {
+            const rp = this.remotePlayers.get(p.id);
+            if (rp) rp.alive = aliveSet.has(p.id);
+          }
         }
         // Limpiar jugadores que ya no están en el roster
         for (const id of Array.from(this.remotePlayers.keys())) {
@@ -223,13 +266,26 @@ export class MultiplayerClient {
         this.onEvent(`🌐 Conectado a la sala ${this.roomCode}`);
       } else if (t === 'match_start') {
         this.roomStatus = 'playing';
+        // Asegurar que TODOS los remotos inicien marcados como vivos al empezar una nueva ronda!
+        for (const rp of this.remotePlayers.values()) {
+          rp.alive = true;
+          rp.hp = 100;
+          rp.meters = 0;
+          rp.x = 255;
+          rp.y = -44;
+          rp.targetX = 255;
+          rp.targetY = -44;
+        }
         this.onMatchStart({
           code: this.roomCode,
           mode: this.roomMode || 'free',
-          countdown: msg.countdown || 3
+          goAt: this.goAt,
+          countdown: msg.countdown || 3.2
         });
       } else if (t === 'return_lobby') {
         this.roomStatus = 'lobby';
+        this.goAt = null;
+        this.pauseAccum = 0;
         this.onReturnLobby({
           code: this.roomCode,
           mode: this.roomMode || 'free',
@@ -237,9 +293,47 @@ export class MultiplayerClient {
         });
       }
     } else if (t === 'room_pause') {
+      if (typeof msg.pauseAccum === 'number') this.pauseAccum = msg.pauseAccum;
       this.onRoomPause({
         paused: Boolean(msg.paused),
-        by: msg.by || 'Jugador'
+        by: msg.by || 'Jugador',
+        pauseAccum: this.pauseAccum
+      });
+    } else if (t === 'player_eliminated') {
+      const aliveSet = Array.isArray(msg.aliveIds) ? new Set(msg.aliveIds) : null;
+      if (msg.id && msg.id !== this.clientId) {
+        const rp = this.remotePlayers.get(msg.id);
+        if (rp) {
+          rp.alive = false;
+          rp.hp = 0;
+        }
+      }
+      if (aliveSet) {
+        for (const [id, rp] of this.remotePlayers.entries()) {
+          rp.alive = aliveSet.has(id);
+          if (!rp.alive) rp.hp = 0;
+        }
+      }
+      this.onPlayerEliminated({
+        id: msg.id,
+        name: msg.name || 'Jugador',
+        reason: msg.reason || '',
+        aliveIds: msg.aliveIds || []
+      });
+    } else if (t === 'last_survivor') {
+      this.onLastSurvivor({
+        id: msg.id,
+        name: msg.name || 'Jugador',
+        isMe: msg.id === this.clientId
+      });
+    } else if (t === 'match_over') {
+      this.roomStatus = 'ended';
+      this.onMatchOver({
+        mode: msg.mode || this.roomMode || 'free',
+        winnerId: msg.winnerId || null,
+        winnerName: msg.winnerName || null,
+        isWinner: Boolean(msg.winnerId && msg.winnerId === this.clientId),
+        reason: msg.reason || ''
       });
     } else if (t === 'room_error') {
       this.onRoomError(msg.error || 'No se pudo completar la acción en la sala.');
@@ -312,8 +406,12 @@ export class MultiplayerClient {
       existing.confuse = Boolean(st.confuse);
       existing.meters = st.meters ?? existing.meters;
       existing.maxMeters = st.maxMeters ?? existing.maxMeters;
-      existing.alive = st.alive !== false;
-      existing.hp = st.hp ?? existing.hp;
+      if (typeof data.alive === 'boolean') {
+        existing.alive = data.alive;
+      } else if (typeof st.alive === 'boolean') {
+        existing.alive = st.alive;
+      }
+      existing.hp = existing.alive ? (st.hp ?? existing.hp) : 0;
     } else {
       const startX = st.x ?? 255;
       const startY = st.y ?? -44;

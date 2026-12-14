@@ -162,7 +162,15 @@ def leave_current_room(client):
     return code
 
 
-async def broadcast_room(code, obj, exclude_id=None):
+async def _safe_drain(writer):
+    try:
+        if not writer.is_closing():
+            await asyncio.wait_for(writer.drain(), timeout=1.5)
+    except Exception:
+        pass
+
+
+async def broadcast_room(code, obj, exclude_id=None, flush=False):
     room = ROOMS.get(code)
     if not room:
         return
@@ -170,13 +178,18 @@ async def broadcast_room(code, obj, exclude_id=None):
     if not targets:
         return
     frame = encode_ws_frame(json.dumps(obj, separators=(",", ":")))
+    writers = []
     for c in targets:
         w = c["writer"]
         if not w.is_closing():
             try:
                 w.write(frame)
+                if flush:
+                    writers.append(w)
             except Exception:
                 pass
+    if flush and writers:
+        await asyncio.gather(*(_safe_drain(w) for w in writers), return_exceptions=True)
 
 
 def build_room_roster(code):
@@ -194,6 +207,7 @@ def build_room_roster(code):
             "trail": c["trail"],
             "isHost": is_host,
             "ready": True if is_host else bool(c.get("ready", False)),
+            "alive": bool(c.get("alive", True)),
             "meters": c["state"].get("meters", 0),
             "maxMeters": c["state"].get("maxMeters", 0),
             "state": c["state"],
@@ -205,14 +219,89 @@ def build_room_snapshot(code):
     room = ROOMS.get(code)
     if not room:
         return None
+    alive_ids = [cid for cid, c in room["clients"].items() if c.get("alive", True)]
     return {
         "code": code,
         "hostId": room.get("host_id"),
         "mode": room.get("mode", "free"),
         "status": room.get("status", "lobby"),
+        "paused": bool(room.get("paused", False)),
+        "pausedBy": room.get("paused_by", ""),
+        "goAt": room.get("go_at"),
+        "pauseAccum": round(float(room.get("pause_accum", 0.0)), 3),
+        "serverNow": time.time(),
+        "aliveIds": alive_ids,
         "maxPlayers": MAX_PLAYERS_PER_ROOM,
         "players": build_room_roster(code),
     }
+
+
+async def evaluate_room_match_end(code):
+    room = ROOMS.get(code)
+    if not room or room.get("status") != "playing":
+        return
+    mode = room.get("mode", "free")
+    if mode not in ("lava", "elimination"):
+        return
+
+    clients = list(room["clients"].values())
+    if not clients:
+        return
+    alive = [c for c in clients if c.get("alive", True)]
+    had_multi = room.get("started_players", 1) >= 2
+
+    if mode == "lava":
+        # En El Suelo es Lava multijugador: los eliminados observan hasta que muera EL ÚLTIMO sobreviviente!
+        if len(alive) == 1 and had_multi and not room.get("last_survivor_announced"):
+            room["last_survivor_announced"] = True
+            room["last_survivor_id"] = alive[0]["id"]
+            room["last_survivor_name"] = alive[0]["name"]
+            await broadcast_room(code, {
+                "type": "last_survivor",
+                "id": alive[0]["id"],
+                "name": alive[0]["name"],
+                "serverNow": time.time(),
+            }, flush=True)
+        elif len(alive) == 0:
+            winner_id = room.get("last_survivor_id")
+            winner_name = room.get("last_survivor_name")
+            if not winner_name:
+                # Si todos murieron al mismo instante o en 1 jugador, gana quien llegó más alto
+                best = max(clients, key=lambda c: c["state"].get("maxMeters", 0))
+                winner_id = best["id"]
+                winner_name = best["name"]
+            room["status"] = "ended"
+            await broadcast_room(code, {
+                "type": "match_over",
+                "mode": mode,
+                "winnerId": winner_id if had_multi else None,
+                "winnerName": winner_name if had_multi else None,
+                "reason": f"🌋 ¡ÚLTIMO SOBREVIVIENTE: {winner_name}!" if had_multi else "🌋 ¡TE CONSUMIÓ LA LAVA!",
+                "serverNow": time.time(),
+            }, flush=True)
+    elif mode == "elimination":
+        if had_multi and len(alive) <= 1:
+            winner_id = alive[0]["id"] if alive else None
+            winner_name = alive[0]["name"] if alive else None
+            room["status"] = "ended"
+            await broadcast_room(code, {
+                "type": "match_over",
+                "mode": mode,
+                "winnerId": winner_id,
+                "winnerName": winner_name,
+                "reason": f"⏳ ¡CAMPEÓN DE ELIMINACIÓN: {winner_name}!" if winner_name else "⏳ ¡TODOS ELIMINADOS!",
+                "serverNow": time.time(),
+            }, flush=True)
+        elif not had_multi and len(alive) == 0:
+            room["status"] = "ended"
+            await broadcast_room(code, {
+                "type": "match_over",
+                "mode": mode,
+                "winnerId": None,
+                "winnerName": None,
+                "reason": "⏳ ¡ELIMINADO!",
+                "serverNow": time.time(),
+            }, flush=True)
 
 
 async def handle_ws_client(reader, writer, headers):
@@ -236,6 +325,7 @@ async def handle_ws_client(reader, writer, headers):
         "writer": writer,
         "room": None,
         "ready": False,
+        "alive": True,
         "name": f"Jugador {NEXT_CLIENT_ID - 1}",
         "skin": "classic",
         "trail": "classic",
@@ -246,6 +336,7 @@ async def handle_ws_client(reader, writer, headers):
     await send_ws_json(client, {
         "type": "welcome",
         "id": cid,
+        "serverNow": time.time(),
         "leaderboard": ONLINE_LEADERBOARD[:20],
         "onlineCount": len(CLIENTS),
     })
@@ -310,6 +401,13 @@ async def handle_ws_client(reader, writer, headers):
                         "status": "lobby",
                         "paused": False,
                         "paused_by": "",
+                        "paused_at": None,
+                        "pause_accum": 0.0,
+                        "go_at": None,
+                        "started_players": 0,
+                        "last_survivor_announced": False,
+                        "last_survivor_id": None,
+                        "last_survivor_name": None,
                     }
 
                 room = ROOMS[code]
@@ -317,6 +415,7 @@ async def handle_ws_client(reader, writer, headers):
                 client["ready"] = True if is_host else False
                 # Si la sala ya está en partida de Lava o Eliminación, el que llega tarde entra como espectador hasta la siguiente ronda
                 late_spectator = (room.get("status") == "playing" and room.get("mode") in ("lava", "elimination"))
+                client["alive"] = not late_spectator
                 client["state"] = {
                     "x": 255,
                     "y": -44,
@@ -343,6 +442,7 @@ async def handle_ws_client(reader, writer, headers):
                         "trail": client["trail"],
                         "isHost": is_host,
                         "ready": client["ready"],
+                        "alive": client["alive"],
                         "meters": 0,
                         "maxMeters": 0,
                         "state": client["state"],
@@ -350,7 +450,7 @@ async def handle_ws_client(reader, writer, headers):
                     "hostId": room.get("host_id"),
                     "mode": room.get("mode"),
                     "status": room.get("status"),
-                }, exclude_id=cid)
+                }, exclude_id=cid, flush=True)
 
             elif mtype == "set_ready":
                 code = client.get("room")
@@ -361,7 +461,7 @@ async def handle_ws_client(reader, writer, headers):
                 client["ready"] = True if is_host else bool(msg.get("ready", False))
                 snap = build_room_snapshot(code)
                 if snap:
-                    await broadcast_room(code, {"type": "room_update", **snap})
+                    await broadcast_room(code, {"type": "room_update", **snap}, flush=True)
 
             elif mtype == "set_room_mode":
                 code = client.get("room")
@@ -370,21 +470,25 @@ async def handle_ws_client(reader, writer, headers):
                     continue
                 new_mode = str(msg.get("mode", "free")).lower()
                 if new_mode in VALID_MODES:
-                    was_playing = (room.get("status") == "playing") or bool(msg.get("resetLobby", False))
+                    was_playing = (room.get("status") in ("playing", "ended")) or bool(msg.get("resetLobby", False))
                     room["mode"] = new_mode
                     # Al cambiar el modo, TODOS los invitados deben confirmar ✅ LISTO de nuevo!
                     for c in room["clients"].values():
                         c["ready"] = (c["id"] == room.get("host_id"))
+                        c["alive"] = True
                         if was_playing:
                             c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
                     if was_playing:
                         room["status"] = "lobby"
                         room["paused"] = False
                         room["paused_by"] = ""
+                        room["paused_at"] = None
+                        room["pause_accum"] = 0.0
+                        room["go_at"] = None
                     snap = build_room_snapshot(code)
                     if snap:
                         evt_type = "return_lobby" if was_playing else "room_update"
-                        await broadcast_room(code, {"type": evt_type, "reason": "mode_changed", **snap})
+                        await broadcast_room(code, {"type": evt_type, "reason": "mode_changed", **snap}, flush=True)
 
             elif mtype == "start_match":
                 code = client.get("room")
@@ -409,20 +513,27 @@ async def handle_ws_client(reader, writer, headers):
                     })
                     continue
 
+                now = time.time()
                 room["status"] = "playing"
                 room["paused"] = False
                 room["paused_by"] = ""
+                room["paused_at"] = None
+                room["pause_accum"] = 0.0
+                room["go_at"] = now + 3.2
+                room["started_players"] = len(members)
+                room["last_survivor_announced"] = False
+                room["last_survivor_id"] = None
+                room["last_survivor_name"] = None
                 for c in members:
+                    c["alive"] = True
                     c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
 
                 snap = build_room_snapshot(code)
                 await broadcast_room(code, {
                     "type": "match_start",
-                    "code": code,
-                    "mode": room.get("mode", "free"),
-                    "countdown": 3,
+                    "countdown": 3.2,
                     **(snap or {}),
-                })
+                }, flush=True)
 
             elif mtype == "return_to_lobby":
                 code = client.get("room")
@@ -432,12 +543,16 @@ async def handle_ws_client(reader, writer, headers):
                 room["status"] = "lobby"
                 room["paused"] = False
                 room["paused_by"] = ""
+                room["paused_at"] = None
+                room["pause_accum"] = 0.0
+                room["go_at"] = None
                 for c in room["clients"].values():
                     c["ready"] = (c["id"] == room.get("host_id"))
+                    c["alive"] = True
                     c["state"] = {"x": 255, "y": -44, "meters": 0, "maxMeters": 0, "alive": True, "hp": 100}
                 snap = build_room_snapshot(code)
                 if snap:
-                    await broadcast_room(code, {"type": "return_lobby", **snap})
+                    await broadcast_room(code, {"type": "return_lobby", **snap}, flush=True)
 
             elif mtype == "set_pause":
                 code = client.get("room")
@@ -445,21 +560,56 @@ async def handle_ws_client(reader, writer, headers):
                 if not room or room.get("status") != "playing":
                     continue
                 paused = bool(msg.get("paused", False))
-                room["paused"] = paused
-                room["paused_by"] = client["name"] if paused else ""
+                now = time.time()
+                if paused and not room.get("paused"):
+                    room["paused"] = True
+                    room["paused_by"] = client["name"]
+                    room["paused_at"] = now
+                elif not paused and room.get("paused"):
+                    if room.get("paused_at"):
+                        room["pause_accum"] = float(room.get("pause_accum", 0.0)) + max(0.0, now - room["paused_at"])
+                    room["paused"] = False
+                    room["paused_by"] = ""
+                    room["paused_at"] = None
                 await broadcast_room(code, {
                     "type": "room_pause",
-                    "paused": paused,
+                    "paused": bool(room.get("paused", False)),
                     "by": client["name"],
-                })
+                    "pauseAccum": round(float(room.get("pause_accum", 0.0)), 3),
+                    "serverNow": now,
+                }, flush=True)
+
+            elif mtype == "eliminate":
+                code = client.get("room")
+                room = ROOMS.get(code) if code else None
+                if not room or room.get("status") != "playing":
+                    continue
+                if client.get("alive", True):
+                    client["alive"] = False
+                    client["state"]["alive"] = False
+                    client["state"]["hp"] = 0
+                    if "meters" in msg:
+                        mval = int(msg.get("meters", 0) or 0)
+                        client["state"]["maxMeters"] = max(client["state"].get("maxMeters", 0), mval)
+                    alive_ids = [k for k, c in room["clients"].items() if c.get("alive", True)]
+                    await broadcast_room(code, {
+                        "type": "player_eliminated",
+                        "id": cid,
+                        "name": client["name"],
+                        "reason": str(msg.get("reason", ""))[:80],
+                        "aliveIds": alive_ids,
+                        "serverNow": time.time(),
+                    }, flush=True)
+                    await evaluate_room_match_end(code)
 
             elif mtype == "leave_room":
                 old_room = leave_current_room(client)
                 if old_room:
-                    await broadcast_room(old_room, {"type": "player_left", "id": cid})
+                    await broadcast_room(old_room, {"type": "player_left", "id": cid}, flush=True)
                     old_snap = build_room_snapshot(old_room)
                     if old_snap:
-                        await broadcast_room(old_room, {"type": "room_update", **old_snap})
+                        await broadcast_room(old_room, {"type": "room_update", **old_snap}, flush=True)
+                    await evaluate_room_match_end(old_room)
                 await send_ws_json(client, {"type": "room_left"})
 
             elif mtype == "state":
@@ -473,6 +623,8 @@ async def handle_ws_client(reader, writer, headers):
                 if "trail" in msg:
                     client["trail"] = str(msg["trail"])[:20]
 
+                # Nunca revivir por un paquete 'state' rezagado si el servidor ya marcó al cliente como eliminado!
+                st_alive = bool(client.get("alive", True)) and bool(msg.get("alive", True))
                 st = {
                     "x": round(float(msg.get("x", 255)), 1),
                     "y": round(float(msg.get("y", -44)), 1),
@@ -489,8 +641,8 @@ async def handle_ws_client(reader, writer, headers):
                     "confuse": bool(msg.get("confuse", False)),
                     "meters": int(msg.get("meters", 0) or 0),
                     "maxMeters": int(msg.get("maxMeters", 0) or 0),
-                    "alive": bool(msg.get("alive", True)),
-                    "hp": int(msg.get("hp", 100) or 0),
+                    "alive": st_alive,
+                    "hp": 0 if not st_alive else int(msg.get("hp", 100) or 0),
                 }
                 client["state"] = st
                 await broadcast_room(code, {
@@ -574,10 +726,11 @@ async def handle_ws_client(reader, writer, headers):
         old_room = leave_current_room(client)
         CLIENTS.pop(cid, None)
         if old_room:
-            await broadcast_room(old_room, {"type": "player_left", "id": cid})
+            await broadcast_room(old_room, {"type": "player_left", "id": cid}, flush=True)
             old_snap = build_room_snapshot(old_room)
             if old_snap:
-                await broadcast_room(old_room, {"type": "room_update", **old_snap})
+                await broadcast_room(old_room, {"type": "room_update", **old_snap}, flush=True)
+            await evaluate_room_match_end(old_room)
         try:
             writer.close()
         except Exception:
