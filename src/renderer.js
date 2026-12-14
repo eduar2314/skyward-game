@@ -6005,7 +6005,7 @@ export class NightHawkRenderer {
     const shown = racers.slice(0, 5);
     const boxW = 178;
     const boxH = 26 + shown.length * 18;
-    const boxY = 122;
+    const boxY = 152;
 
     ctx.save();
     ctx.fillStyle = 'rgba(255, 253, 244, 0.92)';
