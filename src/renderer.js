@@ -517,8 +517,7 @@ export class NightHawkRenderer {
       this.drawDamageFlash(ctx, W, H, game.damageFlash);
     }
 
-    // 15. Barra de progreso + HUD Multijugador en vivo (el HUD de vida/altitud/stats ahora vive flotando en #ingame-hud)
-    this.drawAltitudeRail(ctx, game, W, H);
+    // 15. HUD Multijugador en vivo (el progreso de altitud ahora vive en la tarjeta flotante superior #ingame-hud)
     if (game.multiplayer && game.multiplayer.roomCode) {
       this.drawMultiplayerHUD(ctx, game, W, H, camLeft, camTop);
     }
