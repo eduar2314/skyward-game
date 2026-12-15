@@ -2043,34 +2043,114 @@ input {
   color: #21963c;
 }
 
-/* Controles táctiles brillantes estilo juguete */
+/* Controles táctiles ergonómicos con Pad Deslizable + Salto Grande */
 .touch-controls {
   display: none;
   position: absolute;
-  bottom: 14px;
-  left: 14px;
-  right: 14px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  align-items: flex-end;
   justify-content: space-between;
   pointer-events: none;
-  z-index: 15;
+  z-index: 18;
+}
+
+body:not(.is-playing) .touch-controls,
+body.is-spectating .touch-controls {
+  display: none !important;
 }
 
 .touch-group {
   display: flex;
+  align-items: flex-end;
   gap: 10px;
   pointer-events: auto;
+}
+
+.touch-dpad {
+  position: relative;
+  width: 154px;
+  height: 66px;
+  border-radius: 34px;
+  border: 3px solid rgba(184, 124, 62, 0.92);
+  background: rgba(255, 253, 245, 0.82);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 5px 14px rgba(48, 30, 14, 0.25), 0 4px 0 rgba(107, 66, 34, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.dpad-side {
+  font-size: 21px;
+  font-weight: 900;
+  color: rgba(74, 47, 29, 0.65);
+  transition: transform 0.08s ease, color 0.08s ease;
+  pointer-events: none;
+}
+
+.touch-dpad.is-left .dpad-side:first-child,
+.touch-dpad.is-right .dpad-side:nth-child(3) {
+  color: #1c8c32;
+  transform: scale(1.22);
+}
+
+.dpad-center-track {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(184, 124, 62, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dpad-knob {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff7c2 0%, #f5bf32 68%, #c98614 100%);
+  border: 2.5px solid var(--wood-dark);
+  box-shadow: 0 2px 5px rgba(74, 47, 29, 0.3);
+  transition: transform 0.05s linear;
+  pointer-events: none;
+}
+
+.dpad-down-hint {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 900;
+  color: rgba(117, 85, 60, 0.55);
+  pointer-events: none;
+}
+
+.touch-dpad.is-down .dpad-down-hint {
+  color: #e0531e;
+  transform: translateX(-50%) scale(1.25);
 }
 
 .touch-btn {
   width: 58px;
   height: 58px;
-  border-radius: 16px;
+  border-radius: 18px;
   border: 3px solid var(--wood-border);
-  background: rgba(255, 253, 245, 0.9);
+  background: rgba(255, 253, 245, 0.84);
+  backdrop-filter: blur(4px);
   color: var(--ink);
   font-size: 20px;
   font-weight: 900;
-  box-shadow: 0 4px 0 rgba(107, 66, 34, 0.45);
+  box-shadow: 0 4px 0 rgba(107, 66, 34, 0.42), 0 5px 14px rgba(48, 30, 14, 0.2);
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
@@ -2079,21 +2159,78 @@ input {
 }
 
 .touch-btn.jump {
-  width: 84px;
-  border-color: #22782c;
-  background: rgba(71, 201, 82, 0.92);
+  width: 102px;
+  height: 68px;
+  border-radius: 34px;
+  border-color: #1f7529;
+  background: linear-gradient(180deg, rgba(94, 224, 104, 0.95) 0%, rgba(45, 176, 58, 0.95) 100%);
   color: #ffffff;
-  font-size: 14px;
+  font-size: 14.5px;
+  letter-spacing: 0.4px;
+  box-shadow: 0 5px 0 #195e21, 0 6px 16px rgba(25, 94, 33, 0.32);
 }
 
 .touch-btn.active {
-  transform: translateY(2px);
+  transform: translateY(3px) scale(0.97);
 }
 
 @media (hover: none) and (pointer: coarse) {
-  .touch-controls {
+  body.is-playing .touch-controls {
     display: flex;
   }
+}
+
+/* Botón compartir sala directo (WhatsApp / Share nativo) y Emotes táctiles en partida */
+.room-share-icon {
+  background: linear-gradient(180deg, #dcfce7 0%, #bbf7d0 100%) !important;
+  border-color: #22c55e !important;
+}
+
+.ig-fs-btn {
+  display: none;
+}
+
+.touch-emote-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  pointer-events: auto;
+}
+
+.touch-emote-toggle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #d49b4b;
+  background: rgba(255, 252, 240, 0.94);
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(107, 66, 34, 0.28);
+}
+
+.touch-emote-drawer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 252, 240, 0.95);
+  border: 2px solid #d49b4b;
+  border-radius: 999px;
+  padding: 2px 6px;
+  box-shadow: 0 3px 8px rgba(48, 30, 14, 0.18);
+}
+
+.touch-emote-chip {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  padding: 2px 4px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.touch-emote-chip:active {
+  transform: scale(1.22);
 }
 
 /* =========================================================================
@@ -4018,7 +4155,7 @@ input {
   }
 }
 
-@media (max-width: 720px), (max-height: 680px) {
+@media (max-width: 760px), ((hover: none) and (pointer: coarse) and (max-height: 680px)) {
   .hud-bar {
     padding: 5px 8px;
     gap: 6px;
@@ -4062,11 +4199,31 @@ input {
     border-radius: 14px;
   }
 
-  /* HUD Flotante compacto en celular */
+  /* En celular durante la partida activa: ocultar barra superior y expandir el juego a pantalla completa real! */
+  body.is-playing .hud-bar {
+    display: none !important;
+  }
+  body.is-playing .stage-wrap {
+    padding: 0;
+  }
+  body.is-playing .canvas-frame {
+    border-width: 0;
+    border-radius: 0;
+    max-width: none;
+    box-shadow: none;
+  }
+
+  .ig-fs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* HUD Flotante compacto en celular con soporte de notch / safe-area */
   .ingame-hud {
-    top: 6px;
-    left: 24px;
-    right: 26px;
+    top: max(6px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
     gap: 4px;
   }
   .ig-player-card {
@@ -4148,12 +4305,12 @@ input {
     border-radius: 9px;
   }
 
-  /* Modales en celular: usan toda la pantalla y permiten scroll táctil fluido! */
+  /* Modales en celular: quedan debajo de la barra superior (.hud-bar siempre accesible!) y permiten scroll táctil fluido */
   .overlay {
-    position: fixed;
+    position: absolute;
     inset: 0;
-    z-index: 60;
-    padding: 10px;
+    z-index: 30;
+    padding: 8px;
     align-items: center;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -4163,7 +4320,7 @@ input {
   .panel-wide,
   .title-panel-v2 {
     max-width: 440px !important;
-    max-height: calc(100dvh - 20px);
+    max-height: calc(100% - 8px);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
@@ -4224,20 +4381,45 @@ input {
     grid-template-columns: repeat(2, 1fr);
     gap: 6px;
   }
-  .touch-controls {
+  body.is-playing .touch-controls {
     display: flex;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: 10px;
-    right: 10px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+  }
+  .touch-dpad {
+    width: 146px;
+    height: 62px;
   }
   .touch-btn {
-    width: 54px;
-    height: 54px;
+    width: 52px;
+    height: 52px;
     font-size: 18px;
   }
   .touch-btn.jump {
-    width: 82px;
-    font-size: 13px;
+    width: 96px;
+    height: 64px;
+    font-size: 13.5px;
+  }
+}
+
+/* También en celular horizontal (Landscape, ej. 844x390): ocultar barra superior al jugar para máxima altura! */
+@media (hover: none) and (pointer: coarse) and (max-height: 520px) {
+  body.is-playing .hud-bar {
+    display: none !important;
+  }
+  body.is-playing .stage-wrap {
+    padding: 0;
+  }
+  body.is-playing .canvas-frame {
+    border-width: 0;
+    border-radius: 0;
+    max-width: none;
+  }
+  .ig-fs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 }
 
@@ -4245,7 +4427,44 @@ input {
   .top-chip span[data-i18n] {
     display: none;
   }
+  .ig-right {
+    gap: 4px;
+    flex-shrink: 0;
+  }
   .ig-right .ig-stat-card:first-child {
     display: none;
+  }
+  .ig-right .ig-stat-txt span {
+    display: none;
+  }
+  .ig-right .ig-stat-card {
+    padding: 0 5px;
+    height: 28px;
+  }
+  .ig-pause-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+  .ig-player-card {
+    min-width: 98px;
+  }
+  .ig-player-body {
+    min-width: 64px;
+  }
+  .ig-room-pill {
+    padding: 2px 3px 2px 7px;
+  }
+  .ig-room-label {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .ig-alt-card {
+    min-width: 96px;
+    height: 28px;
+    padding: 0 6px 0 5px;
+  }
+  .ig-goal-bar {
+    min-width: 22px;
   }
 }

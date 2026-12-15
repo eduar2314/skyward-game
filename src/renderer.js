@@ -7,6 +7,8 @@ export class NightHawkRenderer {
     this.ctx = canvas.getContext('2d');
     this.viewW = WORLD.width;
     this.viewH = 680;
+    this.camX = 0;
+    this.isMobilePortrait = false;
     this.lightCanvas = document.createElement('canvas');
     this.lightCtx = this.lightCanvas.getContext('2d');
     this.patterns = this.createDioramaTextures();
@@ -302,10 +304,22 @@ export class NightHawkRenderer {
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = this.canvas.parentElement.getBoundingClientRect();
-    const aspect = rect.width / Math.max(1, rect.height);
+    const cw = Math.max(1, rect.width);
+    const ch = Math.max(1, rect.height);
+    const aspect = cw / ch;
 
-    this.viewW = WORLD.width;
-    this.viewH = Math.max(540, Math.min(820, Math.round(WORLD.width / Math.max(0.85, Math.min(1.85, aspect)))));
+    // En celular vertical (Portrait): zoom cómodo con proporción 1:1 real (CERO deformación horizontal!)
+    // y seguimiento horizontal suave entre los muros; en PC / horizontal mantiene la torre completa de 960px!
+    if (aspect < 0.88 && cw < 760) {
+      this.isMobilePortrait = true;
+      this.viewW = Math.round(Math.max(540, Math.min(720, 415 + aspect * 360)));
+      this.viewH = Math.max(680, Math.min(1320, Math.round(this.viewW / Math.max(0.40, aspect))));
+    } else {
+      this.isMobilePortrait = false;
+      this.viewW = WORLD.width;
+      this.viewH = Math.max(540, Math.min(860, Math.round(WORLD.width / Math.max(0.88, Math.min(1.85, aspect)))));
+      this.camX = 0;
+    }
 
     this.canvas.width = Math.round(this.viewW * dpr);
     this.canvas.height = Math.round(this.viewH * dpr);
@@ -319,8 +333,22 @@ export class NightHawkRenderer {
     const ctx = this.ctx;
     const W = this.viewW;
     const H = this.viewH;
-    const camTop = game.camera.y - H * 0.56 + game.camera.shakeY;
-    const camLeft = game.camera.shakeX;
+
+    // En móvil vertical: centrar suavemente la cámara horizontal en el jugador (o amigo espectado) entre ambos muros!
+    if (W < WORLD.width) {
+      const focus = (game.eliminated && game.getSpectateTarget && game.getSpectateTarget()) || game.player;
+      const focusX = (focus ? focus.x + (focus.w || 34) / 2 : WORLD.width / 2);
+      const maxCamX = Math.max(0, WORLD.width - W);
+      const targetCamX = Math.max(0, Math.min(maxCamX, focusX - W / 2));
+      this.camX += (targetCamX - this.camX) * 0.16;
+    } else {
+      this.camX = 0;
+    }
+
+    // En móvil vertical dejamos un poco más de margen abajo para que los pulgares nunca tapen al héroe
+    const vertAnchor = this.isMobilePortrait ? 0.50 : 0.56;
+    const camTop = game.camera.y - H * vertAnchor + game.camera.shakeY;
+    const camLeft = this.camX + game.camera.shakeX;
 
     // 1. Fondo temático según el mundo actual (Núcleo -> Cavernas -> Pradera -> Ciudad -> Nubes -> Espacio)
     this.drawWorldSky(ctx, game, W, H, camTop);
@@ -550,8 +578,11 @@ export class NightHawkRenderer {
       this.drawMudSplats(ctx, game, W, H);
     }
 
-    // 13C. Avisos en el borde superior para Bolas de Fuego que van a caer en vertical!
+    // 13C. Avisos en el borde superior para Bolas de Fuego + avisos laterales de proyectiles cuando hay zoom móvil!
     this.drawFireballWarnings(ctx, game, camLeft, game.time);
+    if (W < WORLD.width) {
+      this.drawOffscreenProjectileWarnings(ctx, game, W, H, camLeft, camTop);
+    }
 
     // 14. Brillo diorama sutil + destello rojo al recibir daño en Supervivencia/Extremo
     this.drawDioramaVignette(ctx, W, H);
@@ -7836,19 +7867,20 @@ export class NightHawkRenderer {
     const boxW = 178;
     const boxH = 26 + shown.length * 18;
     const boxY = 152;
+    const boxX = W < WORLD.width ? 14 : (WORLD.wallThickness + 12);
 
     ctx.save();
     ctx.fillStyle = 'rgba(255, 253, 244, 0.92)';
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2;
-    this.roundRect(ctx, WORLD.wallThickness + 12, boxY, boxW, boxH, 11);
+    this.roundRect(ctx, boxX, boxY, boxW, boxH, 11);
     ctx.fill(); ctx.stroke();
 
     ctx.font = '900 10px "Trebuchet MS", sans-serif';
     ctx.fillStyle = '#2482C8';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`🏁 CARRERA EN VIVO (${racers.length})`, WORLD.wallThickness + 20, boxY + 13);
+    ctx.fillText(`🏁 CARRERA EN VIVO (${racers.length})`, boxX + 8, boxY + 13);
 
     shown.forEach((r, idx) => {
       const ry = boxY + 30 + idx * 18;
@@ -7856,11 +7888,47 @@ export class NightHawkRenderer {
       ctx.font = r.isMe ? '900 10.5px "Trebuchet MS", sans-serif' : '700 10px "Trebuchet MS", sans-serif';
       const crown = idx === 0 ? '👑' : `${idx + 1}.`;
       ctx.textAlign = 'left';
-      ctx.fillText(`${crown} ${r.name.slice(0, 10)}`, WORLD.wallThickness + 20, ry);
+      ctx.fillText(`${crown} ${r.name.slice(0, 10)}`, boxX + 8, ry);
       ctx.textAlign = 'right';
-      ctx.fillText(`${r.meters}m`, WORLD.wallThickness + boxW + 2, ry);
+      ctx.fillText(`${r.meters}m`, boxX + boxW - 10, ry);
     });
     ctx.restore();
+  }
+
+  /**
+   * En móvil vertical (cuando la cámara hace zoom < 960px), avisa en el borde izquierdo o derecho
+   * si viene una bala de cañón acercándose desde fuera del encuadre!
+   */
+  drawOffscreenProjectileWarnings(ctx, game, W, H, camLeft, camTop) {
+    if (!game.projectiles || game.projectiles.length === 0) return;
+    const pulse = 0.88 + Math.abs(Math.sin(game.time * 18)) * 0.2;
+
+    for (const b of game.projectiles) {
+      const sy = b.y - camTop;
+      if (sy < 45 || sy > H - 90) continue;
+
+      const comingFromLeft = b.x < camLeft - 6 && b.x > camLeft - 210 && b.vx > 0;
+      const comingFromRight = b.x > camLeft + W + 6 && b.x < camLeft + W + 210 && b.vx < 0;
+      if (!comingFromLeft && !comingFromRight) continue;
+
+      const ex = comingFromLeft ? 20 : (W - 20);
+      ctx.save();
+      ctx.translate(ex, sy);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = 'rgba(255, 78, 80, 0.92)';
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.2;
+      this.roundRect(ctx, -15, -13, 30, 26, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFF8D6';
+      ctx.font = '900 12px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(comingFromLeft ? '◀!' : '!▶', 0, 1);
+      ctx.restore();
+    }
   }
 
   drawEdgeFriendIndicator(ctx, x, y, text, dotColor) {

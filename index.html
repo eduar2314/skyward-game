@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=40" />
+  <link rel="stylesheet" href="./style.css?v=42" />
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -88,6 +88,17 @@
             <div id="ig-checkpoint-pill" class="ig-checkpoint-pill">
               🚩 <span data-i18n="cpLabel">CHECKPOINT</span>: <strong id="ig-cp-meters">0m</strong>
             </div>
+
+            <!-- Barra rápida de Emotes táctiles (solo visible en Sala Online) -->
+            <div id="touch-emote-bar" class="touch-emote-wrap hidden">
+              <button id="btn-touch-emote-toggle" class="touch-emote-toggle" type="button" title="Emotes" aria-label="Emotes">😊</button>
+              <div id="touch-emote-drawer" class="touch-emote-drawer hidden">
+                <button type="button" class="touch-emote-chip" data-touch-emote="👋">👋</button>
+                <button type="button" class="touch-emote-chip" data-touch-emote="😂">😂</button>
+                <button type="button" class="touch-emote-chip" data-touch-emote="🔥">🔥</button>
+                <button type="button" class="touch-emote-chip" data-touch-emote="🏆">🏆</button>
+              </div>
+            </div>
           </div>
 
           <!-- Centro: Tarjeta de Altitud + Progreso de Meta + Récord colgante -->
@@ -133,6 +144,7 @@
                 <strong id="hud-falls">0</strong>
               </div>
             </div>
+            <button id="btn-ig-fullscreen" class="ig-pause-btn ig-fs-btn" type="button" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
             <button id="btn-ig-pause" class="ig-pause-btn" type="button" title="Pausa / Menú">⏸</button>
           </div>
         </div>
@@ -555,6 +567,7 @@
                 <span data-i18n="roomCodeLabel">SALA:</span>
                 <strong id="online-room-code">----</strong>
                 <button id="btn-copy-invite" class="room-copy-icon" type="button" title="Copiar enlace de invitación" aria-label="Copiar enlace">📋</button>
+                <button id="btn-share-invite" class="room-copy-icon room-share-icon" type="button" title="Compartir sala a WhatsApp / Amigos" aria-label="Compartir sala">📲</button>
                 <span id="online-room-capacity" class="room-cap-pill">1 / 8</span>
               </div>
 
@@ -766,21 +779,23 @@
           </div>
         </div>
 
-        <!-- Controles Multi-Táctiles para Celular / PWA -->
-        <div class="touch-controls">
-          <div class="touch-group">
-            <button id="touch-left" class="touch-btn" type="button">◀</button>
-            <button id="touch-right" class="touch-btn" type="button">▶</button>
+        <!-- Controles Multi-Táctiles Deslizables para Celular / PWA -->
+        <div id="touch-controls" class="touch-controls">
+          <div id="touch-dpad" class="touch-dpad" role="group" aria-label="Desliza para moverte a izquierda, derecha o agacharte">
+            <span id="dpad-left-ind" class="dpad-side">◀</span>
+            <span class="dpad-center-track"><span id="dpad-knob" class="dpad-knob"></span></span>
+            <span id="dpad-right-ind" class="dpad-side">▶</span>
+            <span id="dpad-down-ind" class="dpad-down-hint">▼</span>
           </div>
-          <div class="touch-group">
-            <button id="touch-down" class="touch-btn" type="button">▼</button>
-            <button id="touch-jump" class="touch-btn jump" type="button" data-i18n="touchJump">SALTAR</button>
+          <div class="touch-group touch-right-group">
+            <button id="touch-down" class="touch-btn touch-crouch-btn" type="button" aria-label="Agacharse">▼</button>
+            <button id="touch-jump" class="touch-btn jump" type="button">▲ <span data-i18n="touchJump">SALTAR</span></button>
           </div>
         </div>
       </div>
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=34"></script>
+  <script type="module" src="./src/main.js?v=36"></script>
 </body>
 </html>

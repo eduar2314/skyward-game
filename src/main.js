@@ -373,7 +373,12 @@ const igGoalFill = document.getElementById('ig-goal-fill');
 const igGoalText = document.getElementById('ig-goal-text');
 const igBestText = document.getElementById('ig-best-text');
 const igStarsVal = document.getElementById('ig-stars-val');
+const btnIgFullscreen = document.getElementById('btn-ig-fullscreen');
 const btnIgPause = document.getElementById('btn-ig-pause');
+const touchEmoteBar = document.getElementById('touch-emote-bar');
+const btnTouchEmoteToggle = document.getElementById('btn-touch-emote-toggle');
+const touchEmoteDrawer = document.getElementById('touch-emote-drawer');
+const btnShareInvite = document.getElementById('btn-share-invite');
 const spectatorBar = document.getElementById('spectator-bar');
 const btnSpecPrev = document.getElementById('btn-spec-prev');
 const btnSpecNext = document.getElementById('btn-spec-next');
@@ -563,8 +568,29 @@ const btnRestartPause = document.getElementById('btn-restart-pause');
 const btnOpenRankingTitle = document.getElementById('btn-open-ranking-title');
 const btnCloseRanking = document.getElementById('btn-close-ranking');
 
+let game = null;
 let activeModal = null; // null | 'ranking' | 'online' | 'friends' | 'shop' | 'account' | 'settings'
 let stateBeforeModal = 'title';
+let lastKnownHpForHaptics = null;
+let lastMobilePlayingFlag = false;
+
+function hapticTap(pattern = 10) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(pattern); } catch {}
+  }
+}
+
+function syncMobilePlayingChrome() {
+  const g = game;
+  const isPlayingClean = Boolean(g && g.state === 'playing' && !activeModal);
+  const isSpec = Boolean(g && g.eliminated);
+  document.body.classList.toggle('is-playing', isPlayingClean);
+  document.body.classList.toggle('is-spectating', isSpec);
+  if (isPlayingClean !== lastMobilePlayingFlag) {
+    lastMobilePlayingFlag = isPlayingClean;
+    requestAnimationFrame(() => renderer.resize());
+  }
+}
 
 inputPlayerName.value = ranking.getPlayerName();
 
@@ -1795,6 +1821,7 @@ function openModal(name) {
     setOnlineFeedback('');
     multiplayer.connect();
   }
+  syncMobilePlayingChrome();
 }
 
 function closeModal() {
@@ -1808,6 +1835,7 @@ function closeModal() {
   overlaySettings.classList.add('hidden');
   game.state = stateBeforeModal;
   handleStateChange(game.state);
+  syncMobilePlayingChrome();
   game.emitHud();
 }
 
@@ -1947,6 +1975,22 @@ function updateHud(data) {
       igCheckpointPill.innerHTML = `🚩 ${t('cpLabel')}: <strong>${cpM}m</strong>`;
     }
   }
+
+  // Micro-vibración háptica en celular al recibir daño + barra rápida de Emotes táctiles en Sala Online!
+  if (typeof data.hp === 'number' && data.maxHp > 0) {
+    if (lastKnownHpForHaptics !== null && data.hp < lastKnownHpForHaptics && data.state === 'playing') {
+      hapticTap(26);
+    }
+    lastKnownHpForHaptics = data.hp;
+  } else {
+    lastKnownHpForHaptics = null;
+  }
+  if (touchEmoteBar) {
+    const showTouchEmotes = Boolean(multiplayer && multiplayer.roomCode && data.state === 'playing' && !data.eliminated);
+    touchEmoteBar.classList.toggle('hidden', !showTouchEmotes);
+    if (!showTouchEmotes && touchEmoteDrawer) touchEmoteDrawer.classList.add('hidden');
+  }
+  syncMobilePlayingChrome();
 
   // Barra interactiva de Modo Espectador (cuando pierdes en Sala Battle Royale y siguen amigos vivos!)
   if (spectatorBar) {
@@ -2391,6 +2435,7 @@ if (btnVictorySkip) {
 }
 
 function handleStateChange(state) {
+  syncMobilePlayingChrome();
   if (state !== 'gameover') {
     closeVictoryShowcase(false);
   }
@@ -2446,7 +2491,7 @@ function handleStateChange(state) {
   }
 }
 
-const game = new NightHawkGame(ranking, updateHud, handleStateChange, cosmetics, multiplayer);
+game = new NightHawkGame(ranking, updateHud, handleStateChange, cosmetics, multiplayer);
 handleStateChange(game.state);
 applyLanguage();
 updateFriendsOnlineBadge();
@@ -2641,9 +2686,9 @@ function applyStartPlayerName() {
 }
 
 // =============================================================================
-// CONTROLES MULTI-TÁCTILES (MÓVIL / PWA)
+// CONTROLES MULTI-TÁCTILES ERGONÓMICOS (PAD DESLIZABLE + SALTO + HÁPTICA + SWIPE)
 // =============================================================================
-const bindTouchBtn = (id, action) => {
+const bindTouchBtn = (id, action, vibrateMs = 0) => {
   const el = document.getElementById(id);
   if (!el) return;
   const activePointers = new Set();
@@ -2653,6 +2698,7 @@ const bindTouchBtn = (id, action) => {
     try { el.setPointerCapture(e.pointerId); } catch {}
     game.setInput(action, true);
     el.classList.add('active');
+    if (vibrateMs > 0) hapticTap(vibrateMs);
   };
   const up = (e) => {
     e.preventDefault();
@@ -2669,10 +2715,169 @@ const bindTouchBtn = (id, action) => {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
   el.addEventListener('selectstart', (e) => e.preventDefault());
 };
-bindTouchBtn('touch-left', 'left');
-bindTouchBtn('touch-right', 'right');
-bindTouchBtn('touch-down', 'down');
-bindTouchBtn('touch-jump', 'jump');
+bindTouchBtn('touch-down', 'down', 6);
+bindTouchBtn('touch-jump', 'jump', 10);
+
+// Pad izquierdo continuo deslizable: permite arrastrar el pulgar de ◀ a ▶ (y ▼ abajo) sin despegar el dedo!
+(function initSlidableThumbPad() {
+  const dpad = document.getElementById('touch-dpad');
+  const knob = document.getElementById('dpad-knob');
+  if (!dpad) return;
+
+  let activePointerId = null;
+  let lastHorizDir = 0; // -1 | 0 | 1
+
+  const applyPadPoint = (clientX, clientY) => {
+    const rect = dpad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+
+    const wantLeft = dx < -10;
+    const wantRight = dx > 10;
+    const wantDown = dy > 24;
+    const newDir = wantLeft ? -1 : (wantRight ? 1 : 0);
+
+    if (newDir !== lastHorizDir) {
+      lastHorizDir = newDir;
+      if (newDir !== 0) hapticTap(7);
+    }
+
+    game.setInput('left', wantLeft);
+    game.setInput('right', wantRight);
+    game.setInput('down', wantDown);
+
+    dpad.classList.toggle('is-left', wantLeft);
+    dpad.classList.toggle('is-right', wantRight);
+    dpad.classList.toggle('is-down', wantDown);
+
+    if (knob) {
+      const kx = Math.max(-34, Math.min(34, dx * 0.55));
+      const ky = Math.max(-10, Math.min(14, dy * 0.35));
+      knob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
+    }
+  };
+
+  const resetPad = () => {
+    activePointerId = null;
+    lastHorizDir = 0;
+    game.setInput('left', false);
+    game.setInput('right', false);
+    game.setInput('down', false);
+    dpad.classList.remove('is-left', 'is-right', 'is-down');
+    if (knob) knob.style.transform = 'translate(0px, 0px)';
+  };
+
+  dpad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    activePointerId = e.pointerId;
+    try { dpad.setPointerCapture(e.pointerId); } catch {}
+    applyPadPoint(e.clientX, e.clientY);
+  });
+  dpad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== activePointerId) return;
+    e.preventDefault();
+    applyPadPoint(e.clientX, e.clientY);
+  });
+  dpad.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== activePointerId) return;
+    e.preventDefault();
+    resetPad();
+  });
+  dpad.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== activePointerId) return;
+    resetPad();
+  });
+  dpad.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  dpad.addEventListener('contextmenu', (e) => e.preventDefault());
+})();
+
+// Pantalla completa en 1 toque (móvil / tablet) + Emotes táctiles en Sala Online
+function toggleMobileFullscreen() {
+  const docEl = document.documentElement;
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!fsEl) {
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (req) {
+      try { req.call(docEl).catch(() => {}); } catch {}
+    }
+  } else {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exit) {
+      try { exit.call(document).catch(() => {}); } catch {}
+    }
+  }
+}
+if (btnIgFullscreen) {
+  btnIgFullscreen.addEventListener('click', () => {
+    btnIgFullscreen.blur();
+    toggleMobileFullscreen();
+  });
+}
+document.addEventListener('fullscreenchange', () => {
+  if (btnIgFullscreen) {
+    btnIgFullscreen.textContent = document.fullscreenElement ? '🗗' : '⛶';
+  }
+  renderer.resize();
+});
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => renderer.resize(), 120);
+});
+
+if (btnTouchEmoteToggle && touchEmoteDrawer) {
+  btnTouchEmoteToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    touchEmoteDrawer.classList.toggle('hidden');
+  });
+  touchEmoteDrawer.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-touch-emote]');
+    if (!chip) return;
+    hapticTap(10);
+    game.triggerEmote(chip.dataset.touchEmote || '👋');
+    touchEmoteDrawer.classList.add('hidden');
+  });
+}
+
+// Swipe horizontal táctil en carruseles (Modos de Juego, Lobby Online y Categorías de Tienda)
+function bindCarouselSwipe(el, onPrev, onNext) {
+  if (!el) return;
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  el.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    tracking = true;
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (!tracking || !e.changedTouches || e.changedTouches.length === 0) return;
+    tracking = false;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - startY;
+    if (Math.abs(dx) >= 38 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      hapticTap(7);
+      if (dx < 0) onNext();
+      else onPrev();
+    }
+  }, { passive: true });
+}
+bindCarouselSwipe(
+  modeSelector,
+  () => btnModePrev && btnModePrev.click(),
+  () => btnModeNext && btnModeNext.click()
+);
+bindCarouselSwipe(
+  lobbyModePills,
+  () => btnLobbyModePrev && btnLobbyModePrev.click(),
+  () => btnLobbyModeNext && btnLobbyModeNext.click()
+);
+bindCarouselSwipe(
+  document.getElementById('shop-cat-tabs'),
+  () => { const b = document.getElementById('btn-shop-cat-prev'); if (b) b.click(); },
+  () => { const b = document.getElementById('btn-shop-cat-next'); if (b) b.click(); }
+);
 
 // Evitar selección de texto / menú contextual al mantener pulsado en móvil (fuera de inputs)
 document.addEventListener('contextmenu', (e) => {
@@ -3163,6 +3368,30 @@ btnCopyInvite.addEventListener('click', async () => {
     setOnlineFeedback(inviteUrl);
   }
 });
+
+if (btnShareInvite) {
+  btnShareInvite.addEventListener('click', async () => {
+    if (!multiplayer.roomCode) return;
+    const inviteUrl = `${window.location.origin}/?sala=${multiplayer.roomCode}`;
+    const shareText = currentLang === 'en'
+      ? `🚀 Join my SKYWARD room (${multiplayer.roomCode}) and climb with me!`
+      : `🚀 ¡Únete a mi sala ${multiplayer.roomCode} en SKYWARD y compitamos en vivo!`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'SKYWARD Online',
+          text: shareText,
+          url: inviteUrl
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${inviteUrl}`)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  });
+}
 
 document.querySelectorAll('.emote-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
