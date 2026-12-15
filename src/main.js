@@ -2718,30 +2718,60 @@ const bindTouchBtn = (id, action, vibrateMs = 0) => {
 bindTouchBtn('touch-down', 'down', 6);
 bindTouchBtn('touch-jump', 'jump', 10);
 
-// Pad izquierdo continuo deslizable: permite arrastrar el pulgar de ◀ a ▶ (y ▼ abajo) sin despegar el dedo!
+// Pad izquierdo grande con PUNTO MUERTO (deadzone) cómodo e histéresis:
+// - Si apoyas el pulgar en la zona central, ancla ahí tu punto neutro para que micro-movimientos no te hagan correr!
+// - Solo empieza a correr al empujar claramente más allá del punto muerto (27px), y frena al regresar (< 20px).
+// - Si tocas directo en los extremos ◀ o ▶ (>= 48px del centro), responde al instante como flecha directa.
 (function initSlidableThumbPad() {
   const dpad = document.getElementById('touch-dpad');
   const knob = document.getElementById('dpad-knob');
   if (!dpad) return;
 
-  let activePointerId = null;
-  let lastHorizDir = 0; // -1 | 0 | 1
+  const ENGAGE_DEADZONE_X = 27;
+  const RELEASE_DEADZONE_X = 20;
+  const DEADZONE_Y = 34;
 
-  const applyPadPoint = (clientX, clientY) => {
+  let activePointerId = null;
+  let anchorX = null;
+  let anchorY = null;
+  let currentDir = 0; // -1 | 0 | 1
+
+  const applyPadPoint = (clientX, clientY, isInitialDown = false) => {
     const rect = dpad.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const dx = clientX - cx;
-    const dy = clientY - cy;
 
-    const wantLeft = dx < -10;
-    const wantRight = dx > 10;
-    const wantDown = dy > 24;
-    const newDir = wantLeft ? -1 : (wantRight ? 1 : 0);
+    if (isInitialDown) {
+      const rawFromCenter = clientX - cx;
+      // Si apoya el pulgar cerca del centro (< 48px), tomamos su dedo como punto muerto neutro (0 movimiento accidental!).
+      // Si toca directo sobre las flechas exteriores ◀ o ▶ (>= 48px), usamos el centro geométrico para respuesta inmediata.
+      anchorX = Math.abs(rawFromCenter) < 48 ? clientX : cx;
+      anchorY = Math.abs(clientY - cy) < 30 ? clientY : cy;
+    }
 
-    if (newDir !== lastHorizDir) {
-      lastHorizDir = newDir;
-      if (newDir !== 0) hapticTap(7);
+    const dx = clientX - (anchorX ?? cx);
+    const dy = clientY - (anchorY ?? cy);
+
+    // Punto muerto con histéresis suave para que nunca tiemble ni salga corriendo con rozarlo
+    let nextDir = currentDir;
+    if (currentDir === 0) {
+      if (dx <= -ENGAGE_DEADZONE_X) nextDir = -1;
+      else if (dx >= ENGAGE_DEADZONE_X) nextDir = 1;
+    } else if (currentDir === -1) {
+      if (dx >= ENGAGE_DEADZONE_X) nextDir = 1;
+      else if (dx > -RELEASE_DEADZONE_X) nextDir = 0;
+    } else if (currentDir === 1) {
+      if (dx <= -ENGAGE_DEADZONE_X) nextDir = -1;
+      else if (dx < RELEASE_DEADZONE_X) nextDir = 0;
+    }
+
+    const wantLeft = nextDir === -1;
+    const wantRight = nextDir === 1;
+    const wantDown = dy >= DEADZONE_Y;
+
+    if (nextDir !== currentDir) {
+      currentDir = nextDir;
+      if (nextDir !== 0) hapticTap(8);
     }
 
     game.setInput('left', wantLeft);
@@ -2753,15 +2783,19 @@ bindTouchBtn('touch-jump', 'jump', 10);
     dpad.classList.toggle('is-down', wantDown);
 
     if (knob) {
-      const kx = Math.max(-34, Math.min(34, dx * 0.55));
-      const ky = Math.max(-10, Math.min(14, dy * 0.35));
+      const visualDx = clientX - cx;
+      const visualDy = clientY - cy;
+      const kx = Math.max(-46, Math.min(46, visualDx * 0.62));
+      const ky = Math.max(-12, Math.min(16, visualDy * 0.36));
       knob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
     }
   };
 
   const resetPad = () => {
     activePointerId = null;
-    lastHorizDir = 0;
+    anchorX = null;
+    anchorY = null;
+    currentDir = 0;
     game.setInput('left', false);
     game.setInput('right', false);
     game.setInput('down', false);
@@ -2773,12 +2807,12 @@ bindTouchBtn('touch-jump', 'jump', 10);
     e.preventDefault();
     activePointerId = e.pointerId;
     try { dpad.setPointerCapture(e.pointerId); } catch {}
-    applyPadPoint(e.clientX, e.clientY);
+    applyPadPoint(e.clientX, e.clientY, true);
   });
   dpad.addEventListener('pointermove', (e) => {
     if (e.pointerId !== activePointerId) return;
     e.preventDefault();
-    applyPadPoint(e.clientX, e.clientY);
+    applyPadPoint(e.clientX, e.clientY, false);
   });
   dpad.addEventListener('pointerup', (e) => {
     if (e.pointerId !== activePointerId) return;

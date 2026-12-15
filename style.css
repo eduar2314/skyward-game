@@ -2070,17 +2070,17 @@ body.is-spectating .touch-controls {
 
 .touch-dpad {
   position: relative;
-  width: 154px;
-  height: 66px;
-  border-radius: 34px;
-  border: 3px solid rgba(184, 124, 62, 0.92);
-  background: rgba(255, 253, 245, 0.82);
+  width: 192px;
+  height: 84px;
+  border-radius: 42px;
+  border: 3px solid rgba(184, 124, 62, 0.94);
+  background: rgba(255, 253, 245, 0.84);
   backdrop-filter: blur(4px);
   box-shadow: 0 5px 14px rgba(48, 30, 14, 0.25), 0 4px 0 rgba(107, 66, 34, 0.42);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  padding: 0 16px;
   pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
@@ -2088,9 +2088,9 @@ body.is-spectating .touch-controls {
 }
 
 .dpad-side {
-  font-size: 21px;
+  font-size: 23px;
   font-weight: 900;
-  color: rgba(74, 47, 29, 0.65);
+  color: rgba(74, 47, 29, 0.62);
   transition: transform 0.08s ease, color 0.08s ease;
   pointer-events: none;
 }
@@ -2098,15 +2098,17 @@ body.is-spectating .touch-controls {
 .touch-dpad.is-left .dpad-side:first-child,
 .touch-dpad.is-right .dpad-side:nth-child(3) {
   color: #1c8c32;
-  transform: scale(1.22);
+  transform: scale(1.25);
 }
 
+/* Zona neutral visible (punto muerto) en el centro del joystick */
 .dpad-center-track {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
-  background: rgba(184, 124, 62, 0.14);
+  background: rgba(184, 124, 62, 0.13);
+  border: 2px dashed rgba(160, 108, 54, 0.36);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2114,13 +2116,13 @@ body.is-spectating .touch-controls {
 }
 
 .dpad-knob {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff7c2 0%, #f5bf32 68%, #c98614 100%);
-  border: 2.5px solid var(--wood-dark);
-  box-shadow: 0 2px 5px rgba(74, 47, 29, 0.3);
-  transition: transform 0.05s linear;
+  border: 2.8px solid var(--wood-dark);
+  box-shadow: 0 3px 7px rgba(74, 47, 29, 0.34), inset 0 2px 3px rgba(255, 255, 255, 0.7);
+  transition: transform 0.04s linear;
   pointer-events: none;
 }
 
@@ -4388,8 +4390,17 @@ body.is-spectating .touch-controls {
     right: max(12px, env(safe-area-inset-right));
   }
   .touch-dpad {
-    width: 146px;
-    height: 62px;
+    width: 182px;
+    height: 80px;
+    padding: 0 15px;
+  }
+  .dpad-center-track {
+    width: 58px;
+    height: 58px;
+  }
+  .dpad-knob {
+    width: 42px;
+    height: 42px;
   }
   .touch-btn {
     width: 52px;
