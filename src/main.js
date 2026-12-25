@@ -30,7 +30,17 @@ const ALL_SHOP_CATEGORIES = [
 // INTERNACIONALIZACIÓN (🇪🇸 ESPAÑOL / 🇺🇸 ENGLISH)
 // =============================================================================
 const LANG_KEY = 'skyward_lang_v1';
-let currentLang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'es';
+function resolveInitialLanguage() {
+  const saved = localStorage.getItem(LANG_KEY);
+  if (saved === 'en' || saved === 'es') return saved;
+  const host = (window.location.hostname || '').toLowerCase();
+  const isOwnHost = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.onrender.com');
+  // En CrazyGames / Poki / portales HTML5: Inglés predeterminado obligatorio para revisión QA!
+  if (!isOwnHost) return 'en';
+  const navLang = (navigator.language || '').toLowerCase();
+  return navLang.startsWith('es') ? 'es' : 'en';
+}
+let currentLang = resolveInitialLanguage();
 
 const I18N = {
   es: {
