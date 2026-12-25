@@ -2708,6 +2708,33 @@ monetization = new MonetizationManager({
   onStateUpdate: () => {
     if (activeModal === 'shop') renderShop(false);
     if (game) game.emitHud();
+  },
+  onPortalMuteChange: () => {
+    if (typeof updateSettingsButtons === 'function') {
+      updateSettingsButtons();
+    }
+  },
+  onPortalReady: ({ inviteRoom: portalRoom, isInstantMultiplayer }) => {
+    // 1. Si entró con un enlace de invitación de CrazyGames (?sala=XXXX / inviteLink), unirse directo a la sala!
+    if (portalRoom && !multiplayer.roomCode) {
+      multiplayer.joinRoom(
+        portalRoom,
+        ranking.getPlayerName(),
+        cosmetics.getEquippedSkin().id,
+        cosmetics.getEquippedTrail().id,
+        game ? game.gameMode : 'free'
+      );
+      openModal('online');
+    } else if (isInstantMultiplayer && !multiplayer.roomCode && !(new URLSearchParams(window.location.search)).get('sala')) {
+      // 2. Soporte oficial de Instant Multiplayer de CrazyGames: crear sala privada al instante!
+      multiplayer.createRoom(
+        ranking.getPlayerName(),
+        cosmetics.getEquippedSkin().id,
+        cosmetics.getEquippedTrail().id,
+        game ? game.gameMode : 'free'
+      );
+      openModal('online');
+    }
   }
 });
 setInterval(() => {

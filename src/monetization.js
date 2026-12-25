@@ -127,12 +127,15 @@ export const REWARD_PACKS = [
 ];
 
 export class MonetizationManager {
-  constructor({ getGame, cosmetics, onStateUpdate, onCloudDataHydrated } = {}) {
+  constructor({ getGame, cosmetics, onStateUpdate, onCloudDataHydrated, onPortalReady, onPortalMuteChange } = {}) {
     this.getGame = getGame || (() => null);
     this.cosmetics = cosmetics;
     this.onStateUpdate = onStateUpdate || (() => {});
     this.onCloudDataHydrated = onCloudDataHydrated || (() => {});
+    this.onPortalReady = onPortalReady || (() => {});
+    this.onPortalMuteChange = onPortalMuteChange || (() => {});
     this.dataHookInstalled = false;
+    this.settingsHookInstalled = false;
 
     this.sdk = null;
     this.sdkReady = false;
@@ -200,6 +203,7 @@ export class MonetizationManager {
         this.sdkReady = this.sdkEnvironment !== 'disabled';
         if (this.sdkReady) {
           this.setupSdkDataSync();
+          this.setupPortalSettingsAndMultiplayer();
         }
         this.onStateUpdate();
         return true;
@@ -263,6 +267,41 @@ export class MonetizationManager {
       this.progress = this.loadProgress();
       this.onCloudDataHydrated();
     }
+  }
+
+  setupPortalSettingsAndMultiplayer() {
+    if (!this.sdk || !this.sdk.game) return;
+
+    // 1. Soporte oficial de Silenciamiento de Audio de CrazyGames (settings.muteAudio + addSettingsChangeListener)
+    try {
+      const applyPortalMute = (settings) => {
+        if (!settings || typeof settings.muteAudio !== 'boolean') return;
+        const g = this.getGame();
+        if (g && g.sfx) {
+          if (this.adInProgress) {
+            this.savedMuteBeforeAd = Boolean(settings.muteAudio);
+          } else {
+            g.sfx.muted = Boolean(settings.muteAudio);
+          }
+        }
+        this.onPortalMuteChange(Boolean(settings.muteAudio));
+      };
+
+      if (this.sdk.game.settings) {
+        applyPortalMute(this.sdk.game.settings);
+      }
+      if (!this.settingsHookInstalled && typeof this.sdk.game.addSettingsChangeListener === 'function') {
+        this.settingsHookInstalled = true;
+        this.sdk.game.addSettingsChangeListener((newSettings) => {
+          applyPortalMute(newSettings);
+        });
+      }
+    } catch {}
+
+    // 2. Notificar invite param ('sala') e Instant Multiplayer (isInstantMultiplayer) una vez que SDK.init() está listo!
+    const inviteRoom = this.getPortalInviteRoom();
+    const isInstantMp = Boolean(this.sdk.game.isInstantMultiplayer);
+    this.onPortalReady({ inviteRoom, isInstantMultiplayer: isInstantMp });
   }
 
   loadingStart() {
