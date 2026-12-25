@@ -22,6 +22,28 @@ export const OPTIONAL_WEB_CHECKOUT_LINKS = {
 
 export const REWARD_PACKS = [
   {
+    id: 'vip_founder',
+    icon: '👑',
+    rarity: 'mythic',
+    stars: 1500,
+    adsRequired: 5,
+    cooldownSec: 0,
+    repeatable: false,
+    isVip: true,
+    webPriceUsd: '$4.99',
+    bonusItems: [
+      { category: 'skins', id: 'emperor', autoEquip: true, labelEs: '💠 Skin Mítica: Emperador Estelar', labelEn: '💠 Mythic Skin: Star Emperor' },
+      { category: 'hats', id: 'divine_halo', autoEquip: true, labelEs: '😇 Casco Mítico: Aureola Divina', labelEn: '😇 Mythic Hat: Divine Halo' },
+      { category: 'victories', id: 'supernova_bang', autoEquip: true, labelEs: '🌌 Victoria Mítica: Big Bang Galáctico', labelEn: '🌌 Mythic Victory: Galactic Big Bang' }
+    ],
+    titleEs: 'Pack VIP Fundador',
+    titleEn: 'Founder VIP Pack',
+    descEs: '+1,500 ⭐ + Skin Mítica Emperador + Aureola Divina + Victoria Big Bang + CERO anuncios entre partidas.',
+    descEn: '+1,500 ⭐ + Mythic Emperor Skin + Divine Halo + Big Bang Victory + ZERO midgame ads.',
+    badgeEs: '👑 PACK MÍTICO VIP',
+    badgeEn: '👑 MYTHIC VIP PACK'
+  },
+  {
     id: 'quick_75',
     icon: '🎬',
     rarity: 'rare',
@@ -54,6 +76,22 @@ export const REWARD_PACKS = [
     badgeEn: '+350 ⭐ STARS'
   },
   {
+    id: 'chest_600',
+    icon: '🌟',
+    rarity: 'epic',
+    stars: 600,
+    adsRequired: 3,
+    cooldownSec: 0,
+    repeatable: true,
+    webPriceUsd: '$1.49',
+    titleEs: 'Cofre Supernova',
+    titleEn: 'Supernova Star Chest',
+    descEs: 'Reserva luminosa con +600 ⭐ Estrellas para cascos, botas y trajes.',
+    descEn: 'Glowing reserve of +600 ⭐ Stars for hats, boots, and suits.',
+    badgeEs: '+600 ⭐ ESTRELLAS',
+    badgeEn: '+600 ⭐ STARS'
+  },
+  {
     id: 'vault_1000',
     icon: '💎',
     rarity: 'legendary',
@@ -71,28 +109,6 @@ export const REWARD_PACKS = [
     descEn: '+1,000 ⭐ Stars + Legendary Victory "🌠 Starfall".',
     badgeEs: '+1,000 ⭐ + VICTORIA',
     badgeEn: '+1,000 ⭐ + VICTORY'
-  },
-  {
-    id: 'vip_founder',
-    icon: '👑',
-    rarity: 'mythic',
-    stars: 1500,
-    adsRequired: 5,
-    cooldownSec: 0,
-    repeatable: false,
-    isVip: true,
-    webPriceUsd: '$4.99',
-    bonusItems: [
-      { category: 'skins', id: 'emperor', autoEquip: true, labelEs: '💠 Skin Mítica: Emperador Estelar', labelEn: '💠 Mythic Skin: Star Emperor' },
-      { category: 'hats', id: 'divine_halo', autoEquip: true, labelEs: '😇 Casco Mítico: Aureola Divina', labelEn: '😇 Mythic Hat: Divine Halo' },
-      { category: 'victories', id: 'supernova_bang', autoEquip: true, labelEs: '🌌 Victoria Mítica: Big Bang Galáctico', labelEn: '🌌 Mythic Victory: Galactic Big Bang' }
-    ],
-    titleEs: 'Pack VIP Fundador',
-    titleEn: 'Founder VIP Pack',
-    descEs: '+1,500 ⭐ + Skin Mítica Emperador + Aureola Divina + Victoria Big Bang + CERO anuncios entre partidas.',
-    descEn: '+1,500 ⭐ + Mythic Emperor Skin + Divine Halo + Big Bang Victory + ZERO midgame ads.',
-    badgeEs: '👑 PACK MÍTICO VIP',
-    badgeEn: '👑 MYTHIC VIP PACK'
   }
 ];
 
