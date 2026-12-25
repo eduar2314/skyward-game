@@ -13,12 +13,18 @@ import { getRandomPauseTip } from './tips.js';
 import { MultiplayerClient } from './multiplayer.js';
 import { FriendsStore } from './friends.js';
 import { CloudAccount } from './cloud.js';
+import { MonetizationManager, REWARD_PACKS, OPTIONAL_WEB_CHECKOUT_LINKS } from './monetization.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new NightHawkRenderer(canvas);
 const ranking = new RankingStore();
 const cosmetics = new CosmeticsStore();
 const friendsStore = new FriendsStore();
+
+const ALL_SHOP_CATEGORIES = [
+  { id: 'packs', icon: '💎', labelEs: 'Packs & VIP', labelEn: 'Packs & VIP', items: [] },
+  ...SHOP_CATEGORIES
+];
 
 // =============================================================================
 // INTERNACIONALIZACIÓN (🇪🇸 ESPAÑOL / 🇺🇸 ENGLISH)
@@ -406,7 +412,10 @@ const goStatMeters = document.getElementById('go-stat-meters');
 const goStatTime = document.getElementById('go-stat-time');
 const goStatStars = document.getElementById('go-stat-stars');
 const btnGameoverRetry = document.getElementById('btn-gameover-retry');
+const btnGameoverDouble = document.getElementById('btn-gameover-double');
 const btnGameoverMenu = document.getElementById('btn-gameover-menu');
+const btnShopQuickAd = document.getElementById('btn-shop-quick-ad');
+const btnShopVipTab = document.getElementById('btn-shop-vip-tab');
 const overlayPause = document.getElementById('overlay-pause');
 const overlayFriends = document.getElementById('overlay-friends');
 const overlayRanking = document.getElementById('overlay-ranking');
@@ -569,6 +578,9 @@ const btnOpenRankingTitle = document.getElementById('btn-open-ranking-title');
 const btnCloseRanking = document.getElementById('btn-close-ranking');
 
 let game = null;
+let monetization = null;
+let gameoverDoubleClaimed = false;
+let shopCooldownTimer = null;
 let activeModal = null; // null | 'ranking' | 'online' | 'friends' | 'shop' | 'account' | 'settings'
 let stateBeforeModal = 'title';
 let lastKnownHpForHaptics = null;
@@ -586,6 +598,9 @@ function syncMobilePlayingChrome() {
   const isSpec = Boolean(g && g.eliminated);
   document.body.classList.toggle('is-playing', isPlayingClean);
   document.body.classList.toggle('is-spectating', isSpec);
+  if (monetization) {
+    monetization.setGameplayActive(isPlayingClean && !isSpec);
+  }
   if (isPlayingClean !== lastMobilePlayingFlag) {
     lastMobilePlayingFlag = isPlayingClean;
     requestAnimationFrame(() => renderer.resize());
@@ -1133,6 +1148,9 @@ const multiplayer = new MultiplayerClient({
       onlineRoomPlayers.innerHTML = '';
     }
     updateOnlineButton();
+    if (monetization) {
+      monetization.syncPortalInviteButton(multiplayer.roomCode || null);
+    }
     if (typeof updateModeSelectorUi === 'function' && typeof game !== 'undefined' && game) {
       updateModeSelectorUi();
       if (game.state === 'gameover') renderGameOverOverlay();
@@ -1301,19 +1319,111 @@ function getShopThemeBadge(item) {
 }
 
 function setShopCategory(catId, scrollTab = true) {
-  if (!SHOP_CATEGORIES.some((c) => c.id === catId)) return;
+  if (!ALL_SHOP_CATEGORIES.some((c) => c.id === catId)) return;
   shopCategory = catId;
   shopPage = 1;
   setShopFeedback('');
   renderShop(scrollTab);
 }
 
+function updateQuickAdHeaderButtons() {
+  const cd = monetization ? monetization.getQuickCooldownLeftSec() : 0;
+  if (btnShopQuickAd) {
+    btnShopQuickAd.disabled = cd > 0;
+    btnShopQuickAd.textContent = cd > 0
+      ? `⏳ ${cd}s`
+      : (currentLang === 'en' ? '🎬 +75 ⭐ FREE' : '🎬 +75 ⭐ GRATIS');
+  }
+  if (btnShopVipTab) {
+    const isVip = cosmetics.isVipFounder();
+    btnShopVipTab.classList.toggle('is-vip-owned', isVip);
+    btnShopVipTab.textContent = isVip
+      ? (currentLang === 'en' ? '👑 VIP ACTIVE' : '👑 VIP ACTIVO')
+      : (currentLang === 'en' ? '👑 VIP / +⭐' : '👑 VIP / +⭐');
+  }
+}
+
+function renderShopPacksSection() {
+  const isPortal = monetization ? monetization.isPortalHost() : false;
+  const cd = monetization ? monetization.getQuickCooldownLeftSec() : 0;
+  const isVip = cosmetics.isVipFounder();
+
+  const cardsHtml = REWARD_PACKS.map((pack) => {
+    const rar = getRarityInfo(pack.rarity);
+    const title = currentLang === 'en' ? pack.titleEn : pack.titleEs;
+    const desc = currentLang === 'en' ? pack.descEn : pack.descEs;
+    const badge = currentLang === 'en' ? pack.badgeEn : pack.badgeEs;
+    const watched = monetization ? monetization.getPackAdProgress(pack.id) : 0;
+    const total = pack.adsRequired || 1;
+    const pct = pack.isVip && isVip ? 100 : Math.min(100, (watched / total) * 100);
+
+    let btnText = '';
+    let disabled = false;
+    if (pack.isVip && isVip) {
+      btnText = currentLang === 'en' ? '✅ VIP FOUNDER UNLOCKED' : '✅ ¡PACK VIP DESBLOQUEADO!';
+      disabled = true;
+    } else if (pack.id === 'quick_75' && cd > 0) {
+      btnText = currentLang === 'en' ? `⏳ Ready in ${cd}s` : `⏳ Disponible en ${cd}s`;
+      disabled = true;
+    } else if (total <= 1) {
+      btnText = currentLang === 'en' ? `🎬 Watch Ad → +${pack.stars} ⭐` : `🎬 Ver Video → +${pack.stars} ⭐`;
+    } else {
+      const rem = Math.max(1, total - watched);
+      btnText = currentLang === 'en'
+        ? `🎬 Watch Ad (${watched}/${total}) · ${rem} left`
+        : `🎬 Ver Video (${watched}/${total}) · Faltan ${rem}`;
+    }
+
+    const perksHtml = Array.isArray(pack.bonusItems) && pack.bonusItems.length > 0
+      ? `<div class="pack-perks-list">${pack.bonusItems.map((b) => `<span class="pack-perk-chip">${escapeHtml(currentLang === 'en' ? b.labelEn : b.labelEs)}</span>`).join('')}</div>`
+      : '';
+
+    const progressHtml = total > 1
+      ? `
+        <div class="pack-progress-wrap">
+          <div class="pack-progress-bar"><div class="pack-progress-fill" style="width:${pct.toFixed(1)}%"></div></div>
+          <span class="pack-progress-label">${pack.isVip && isVip ? `${total}/${total} ✓` : `${watched}/${total} 🎬`}</span>
+        </div>
+      `
+      : '';
+
+    const webLink = !isPortal && OPTIONAL_WEB_CHECKOUT_LINKS[pack.id] ? OPTIONAL_WEB_CHECKOUT_LINKS[pack.id] : '';
+    const webBuyBtn = (webLink && !(pack.isVip && isVip))
+      ? `<button type="button" class="pack-buy-web-btn" data-pack-web="${pack.id}">💳 ${pack.webPriceUsd}</button>`
+      : '';
+
+    return `
+      <div class="pack-card ${pack.isVip ? 'is-vip-card' : ''}">
+        <div class="pack-card-top">
+          <div class="pack-icon-box">${pack.icon}</div>
+          <div class="pack-title-col">
+            <span class="pack-badge" style="background:${rar.bg};color:${rar.color};border:1px solid ${rar.border};">${escapeHtml(badge)}</span>
+            <div class="pack-title">${escapeHtml(title)}</div>
+          </div>
+        </div>
+        <div class="pack-desc">${escapeHtml(desc)}</div>
+        ${perksHtml}
+        ${progressHtml}
+        <div class="pack-actions-row">
+          <button type="button" class="pack-claim-btn ${pack.isVip ? 'is-vip-btn' : ''} ${disabled ? 'is-owned' : ''}" data-pack-watch="${pack.id}" ${disabled ? 'disabled' : ''}>${btnText}</button>
+          ${webBuyBtn}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  shopItemsGrid.className = 'shop-packs-grid';
+  shopItemsGrid.innerHTML = cardsHtml;
+  if (shopPager) shopPager.classList.add('hidden');
+}
+
 function renderShop(scrollActiveCat = false) {
   if (!shopItemsGrid) return;
   shopStarsBank.textContent = `⭐ ${cosmetics.getStars()}`;
+  updateQuickAdHeaderButtons();
 
   if (shopCatTabs) {
-    shopCatTabs.innerHTML = SHOP_CATEGORIES.map((c) => {
+    shopCatTabs.innerHTML = ALL_SHOP_CATEGORIES.map((c) => {
       const label = currentLang === 'en' ? c.labelEn : c.labelEs;
       return `
         <button type="button" class="shop-cat-btn ${c.id === shopCategory ? 'active' : ''}" data-shop-cat="${c.id}">
@@ -1330,17 +1440,24 @@ function renderShop(scrollActiveCat = false) {
     }
   }
   if (shopCatDots) {
-    shopCatDots.innerHTML = SHOP_CATEGORIES.map((c) => `
+    shopCatDots.innerHTML = ALL_SHOP_CATEGORIES.map((c) => `
       <button type="button" class="shop-cat-dot ${c.id === shopCategory ? 'active' : ''}" data-shop-dot="${c.id}" aria-label="${c.labelEs}"></button>
     `).join('');
   }
 
   if (shopFilterBar) {
+    shopFilterBar.classList.toggle('hidden', shopCategory === 'packs');
     shopFilterBar.querySelectorAll('[data-shop-filter]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.shopFilter === shopFilter);
     });
   }
 
+  if (shopCategory === 'packs') {
+    renderShopPacksSection();
+    return;
+  }
+
+  shopItemsGrid.className = 'shop-grid shop-grid-v2';
   const catObj = SHOP_CATEGORIES.find((c) => c.id === shopCategory) || SHOP_CATEGORIES[0];
   const eqId = cosmetics.getEquippedId(shopCategory);
   const filtered = catObj.items.filter((item) => {
@@ -1402,15 +1519,15 @@ if (shopCatTabs) {
 }
 if (btnShopCatPrev) {
   btnShopCatPrev.addEventListener('click', () => {
-    const idx = SHOP_CATEGORIES.findIndex((c) => c.id === shopCategory);
-    const prev = SHOP_CATEGORIES[(idx - 1 + SHOP_CATEGORIES.length) % SHOP_CATEGORIES.length];
+    const idx = ALL_SHOP_CATEGORIES.findIndex((c) => c.id === shopCategory);
+    const prev = ALL_SHOP_CATEGORIES[(idx - 1 + ALL_SHOP_CATEGORIES.length) % ALL_SHOP_CATEGORIES.length];
     setShopCategory(prev.id, true);
   });
 }
 if (btnShopCatNext) {
   btnShopCatNext.addEventListener('click', () => {
-    const idx = SHOP_CATEGORIES.findIndex((c) => c.id === shopCategory);
-    const next = SHOP_CATEGORIES[(idx + 1) % SHOP_CATEGORIES.length];
+    const idx = ALL_SHOP_CATEGORIES.findIndex((c) => c.id === shopCategory);
+    const next = ALL_SHOP_CATEGORIES[(idx + 1) % ALL_SHOP_CATEGORIES.length];
     setShopCategory(next.id, true);
   });
 }
@@ -1441,8 +1558,58 @@ if (btnShopNext) {
     renderShop();
   });
 }
+function handlePackAdClaim(packId) {
+  if (!monetization) return;
+  monetization.watchAdForPack(packId, currentLang, (res) => {
+    if (res.completed) {
+      if (game && game.sfx) game.sfx.milestone();
+      const pName = currentLang === 'en' ? res.pack.titleEn : res.pack.titleEs;
+      setShopFeedback(
+        currentLang === 'en'
+          ? `🎉 Unlocked ${pName}! (+${res.pack.stars} ⭐)`
+          : `🎉 ¡Recibiste ${pName}! (+${res.pack.stars} ⭐)`
+      );
+      renderShop(false);
+      renderProfileIconPicker();
+      updateAccountUi();
+      if (game) game.emitHud();
+    } else {
+      if (game && game.sfx) game.sfx.pickup();
+      setShopFeedback(
+        currentLang === 'en'
+          ? `🎬 Progress saved: ${res.step}/${res.total} videos watched!`
+          : `🎬 ¡Progreso guardado: ${res.step}/${res.total} videos vistos!`
+      );
+      renderShop(false);
+    }
+  });
+}
+
+if (btnShopQuickAd) {
+  btnShopQuickAd.addEventListener('click', () => {
+    btnShopQuickAd.blur();
+    handlePackAdClaim('quick_75');
+  });
+}
+if (btnShopVipTab) {
+  btnShopVipTab.addEventListener('click', () => {
+    btnShopVipTab.blur();
+    setShopCategory('packs', true);
+  });
+}
 if (shopItemsGrid) {
   shopItemsGrid.addEventListener('click', (e) => {
+    const watchBtn = e.target.closest('[data-pack-watch]');
+    if (watchBtn) {
+      handlePackAdClaim(watchBtn.dataset.packWatch);
+      return;
+    }
+    const webBtn = e.target.closest('[data-pack-web]');
+    if (webBtn) {
+      const url = OPTIONAL_WEB_CHECKOUT_LINKS[webBtn.dataset.packWeb];
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const card = e.target.closest('[data-shop-item]');
     if (!card) return;
     const itemId = card.dataset.shopItem;
@@ -2172,6 +2339,23 @@ function renderGameOverOverlay() {
   if (goStatTime) goStatTime.textContent = formatTime(r.time || 0);
   if (goStatStars) goStatStars.textContent = String(r.stars || 0);
 
+  // Botón opcional de Anuncio Recompensado: duplicar estrellas de la ronda (mínimo +25 ⭐ extra!)
+  if (btnGameoverDouble) {
+    const bonusStars = Math.max(25, Number(r.stars) || 0);
+    btnGameoverDouble.classList.remove('hidden');
+    btnGameoverDouble.classList.toggle('claimed', gameoverDoubleClaimed);
+    btnGameoverDouble.disabled = gameoverDoubleClaimed;
+    if (gameoverDoubleClaimed) {
+      btnGameoverDouble.textContent = currentLang === 'en'
+        ? `✅ +${bonusStars} ⭐ BONUS CLAIMED!`
+        : `✅ ¡+${bonusStars} ⭐ EXTRA RECLAMADAS!`;
+    } else {
+      btnGameoverDouble.textContent = (r.stars || 0) >= 25
+        ? (currentLang === 'en' ? `🎬 WATCH VIDEO → +${bonusStars} ⭐ (2x STARS)` : `🎬 VER VIDEO → +${bonusStars} ⭐ EXTRA (x2)`)
+        : (currentLang === 'en' ? `🎬 WATCH VIDEO → +${bonusStars} ⭐ BONUS` : `🎬 VER VIDEO → +${bonusStars} ⭐ EXTRA`);
+    }
+  }
+
   // En sala online: solo el 👑 Líder tiene botón para nueva ronda; invitados esperan sin botón "Ir a la Lobby"
   const inRoom = Boolean(multiplayer.roomCode);
   const isHost = multiplayer.isHost();
@@ -2450,8 +2634,12 @@ function handleStateChange(state) {
   overlayPause.classList.toggle('hidden', state !== 'paused');
   if (overlayGameover) {
     if (state === 'gameover') {
+      gameoverDoubleClaimed = false;
       const r = game.matchResult;
       const showVictoryFirst = Boolean(r && r.winnerName && (r.outcome === 'winner' || r.outcome === 'spectator_end'));
+      if (showVictoryFirst && monetization) {
+        monetization.happytime();
+      }
       if (showVictoryFirst) {
         overlayGameover.classList.add('hidden');
         openVictoryShowcase({
@@ -2492,6 +2680,19 @@ function handleStateChange(state) {
 }
 
 game = new NightHawkGame(ranking, updateHud, handleStateChange, cosmetics, multiplayer);
+monetization = new MonetizationManager({
+  getGame: () => game,
+  cosmetics,
+  onStateUpdate: () => {
+    if (activeModal === 'shop') renderShop(false);
+    if (game) game.emitHud();
+  }
+});
+setInterval(() => {
+  if (activeModal === 'shop') {
+    updateQuickAdHeaderButtons();
+  }
+}, 1000);
 handleStateChange(game.state);
 applyLanguage();
 updateFriendsOnlineBadge();
@@ -2503,7 +2704,11 @@ setInterval(() => {
 
 // Animación suave de la Pantalla de Carga SKYWARD al iniciar
 (function runLoadingScreen() {
-  if (!loadingScreen) return;
+  if (monetization) monetization.loadingStart();
+  if (!loadingScreen) {
+    if (monetization) monetization.loadingStop();
+    return;
+  }
   const tips = currentLang === 'en'
     ? ['Building worlds & traps...', 'Connecting multiplayer rooms...', 'Polishing stars & skins...', 'Ready for liftoff!']
     : ['Preparando mundos y trampas...', 'Conectando salas online...', 'Puliendo estrellas y skins...', '¡Listo para el ascenso!'];
@@ -2519,6 +2724,7 @@ setInterval(() => {
     }
     if (progress >= 100) {
       clearInterval(timer);
+      if (monetization) monetization.loadingStop();
       setTimeout(() => {
         loadingScreen.classList.add('fade-out');
         setTimeout(() => loadingScreen.remove(), 500);
@@ -2550,7 +2756,7 @@ multiplayer.connect();
   }
 })();
 const urlParams = new URLSearchParams(window.location.search);
-const inviteRoom = urlParams.get('sala');
+const inviteRoom = urlParams.get('sala') || (monetization && monetization.getPortalInviteRoom());
 if (inviteRoom) {
   multiplayer.joinRoom(inviteRoom, ranking.getPlayerName(), cosmetics.getEquippedSkin().id, cosmetics.getEquippedTrail().id);
 }
@@ -2592,6 +2798,13 @@ function resolveAction(e) {
 }
 
 const EMOTE_KEYS = { Digit1: '👋', Digit2: '😂', Digit3: '🔥', Digit4: '🏆' };
+
+// Evitar que la rueda del ratón mueva la página padre en portales HTML5 (CrazyGames / Poki) durante la partida
+window.addEventListener('wheel', (e) => {
+  if (!activeModal && game && game.state === 'playing') {
+    e.preventDefault();
+  }
+}, { passive: false });
 
 window.addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') {
@@ -2973,6 +3186,26 @@ if (btnConfirmNo) {
     closeConfirmModal();
   });
 }
+if (btnGameoverDouble) {
+  btnGameoverDouble.addEventListener('click', () => {
+    btnGameoverDouble.blur();
+    if (gameoverDoubleClaimed || !monetization || !game.matchResult) return;
+    const r = game.matchResult;
+    const bonusStars = Math.max(25, Number(r.stars) || 0);
+    monetization.requestRewardedAd({
+      label: currentLang === 'en' ? `+${bonusStars} ⭐ Bonus Stars` : `+${bonusStars} ⭐ Estrellas Extra`,
+      onReward: () => {
+        gameoverDoubleClaimed = true;
+        cosmetics.addStars(bonusStars);
+        r.stars = (Number(r.stars) || 0) + bonusStars;
+        if (game && game.sfx) game.sfx.milestone();
+        renderGameOverOverlay();
+        updateAccountUi();
+        game.emitHud();
+      }
+    });
+  });
+}
 if (btnGameoverRetry) {
   btnGameoverRetry.addEventListener('click', () => {
     btnGameoverRetry.blur();
@@ -2982,6 +3215,8 @@ if (btnGameoverRetry) {
       } else {
         openModal('online');
       }
+    } else if (monetization) {
+      monetization.maybeShowMidgameAd(() => game.start(true));
     } else {
       game.start(true);
     }
@@ -3387,7 +3622,7 @@ btnLeaveRoom.addEventListener('click', () => {
 });
 btnCopyInvite.addEventListener('click', async () => {
   if (!multiplayer.roomCode) return;
-  const inviteUrl = `${window.location.origin}/?sala=${multiplayer.roomCode}`;
+  const inviteUrl = monetization ? monetization.buildInviteUrl(multiplayer.roomCode) : `${window.location.origin}/?sala=${multiplayer.roomCode}`;
   try {
     await navigator.clipboard.writeText(inviteUrl);
     btnCopyInvite.classList.add('copied');
@@ -3406,7 +3641,7 @@ btnCopyInvite.addEventListener('click', async () => {
 if (btnShareInvite) {
   btnShareInvite.addEventListener('click', async () => {
     if (!multiplayer.roomCode) return;
-    const inviteUrl = `${window.location.origin}/?sala=${multiplayer.roomCode}`;
+    const inviteUrl = monetization ? monetization.buildInviteUrl(multiplayer.roomCode) : `${window.location.origin}/?sala=${multiplayer.roomCode}`;
     const shareText = currentLang === 'en'
       ? `🚀 Join my SKYWARD room (${multiplayer.roomCode}) and climb with me!`
       : `🚀 ¡Únete a mi sala ${multiplayer.roomCode} en SKYWARD y compitamos en vivo!`;
@@ -3451,7 +3686,9 @@ let lastTs = performance.now();
 function loop(ts) {
   const dt = (ts - lastTs) / 1000;
   lastTs = ts;
-  game.update(dt);
+  if (!monetization || !monetization.adInProgress) {
+    game.update(dt);
+  }
   renderer.render(game);
   requestAnimationFrame(loop);
 }

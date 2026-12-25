@@ -4434,6 +4434,325 @@ body.is-spectating .touch-controls {
   }
 }
 
+/* =========================================================================
+   MONETIZACIÓN & PORTALES (COFRES DE ESTRELLAS, PACK VIP Y ANUNCIOS RECOMPENSADOS)
+   ========================================================================= */
+.shop-wallet-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.shop-quick-ad-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 2px solid #1f8a35;
+  background: linear-gradient(180deg, #57e369 0%, #24a83b 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2.5px 0 #166325, inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.shop-quick-ad-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.shop-quick-ad-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  background: linear-gradient(180deg, #9aa5b1 0%, #6d7885 100%);
+  border-color: #525c66;
+  box-shadow: none;
+}
+
+.shop-vip-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 2px solid #c9207a;
+  background: linear-gradient(180deg, #ff64b4 0%, #c91878 100%);
+  color: #fffdf4;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 2.5px 0 #820e4d, inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.shop-vip-jump-btn:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.shop-vip-jump-btn.is-vip-owned {
+  border-color: #c98614;
+  background: linear-gradient(180deg, #ffe066 0%, #e09614 100%);
+  color: #4a2808;
+  box-shadow: 0 2.5px 0 #8f5c08;
+}
+
+.shop-packs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.pack-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 12px 11px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f9ff 100%);
+  border: 2.5px solid #99c7f5;
+  box-shadow: 0 3px 0 rgba(62, 114, 176, 0.2), inset 0 1.5px 0 #ffffff;
+  text-align: left;
+}
+
+.pack-card.is-vip-card {
+  grid-column: span 2;
+  background: linear-gradient(135deg, #fff9e6 0%, #ffe8f7 52%, #efe8ff 100%);
+  border: 2.5px solid #e6499b;
+  box-shadow: 0 4px 12px rgba(214, 30, 122, 0.18), 0 3px 0 #b01e6b;
+}
+
+.pack-card-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.pack-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #fff5c8 0%, #ffd86b 100%);
+  border: 2px solid #cfa03c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23px;
+  flex-shrink: 0;
+}
+
+.pack-card.is-vip-card .pack-icon-box {
+  width: 50px;
+  height: 50px;
+  font-size: 26px;
+  background: linear-gradient(135deg, #ffe680 0%, #ff6ec4 100%);
+  border-color: #c91878;
+}
+
+.pack-title-col {
+  min-width: 0;
+  flex: 1;
+}
+
+.pack-badge {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-bottom: 2px;
+}
+
+.pack-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.pack-desc {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5b4634;
+  line-height: 1.3;
+}
+
+.pack-perks-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pack-perk-chip {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1.5px solid #e0b3d4;
+  color: #6b1d4a;
+}
+
+.pack-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pack-progress-bar {
+  flex: 1;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(82, 114, 152, 0.16);
+  overflow: hidden;
+  border: 1px solid rgba(82, 114, 152, 0.24);
+}
+
+.pack-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #32c952 0%, #f5bf32 100%);
+  transition: width 0.25s ease;
+}
+
+.pack-progress-label {
+  font-size: 10px;
+  font-weight: 900;
+  color: #365275;
+  white-space: nowrap;
+}
+
+.pack-actions-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pack-claim-btn {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 2px solid #1c7a30;
+  background: linear-gradient(180deg, #4ce062 0%, #209e36 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #155c23;
+  text-align: center;
+}
+
+.pack-claim-btn.is-vip-btn {
+  border-color: #a81460;
+  background: linear-gradient(180deg, #ff54ad 0%, #c41470 100%);
+  box-shadow: 0 3px 0 #7a0c45;
+}
+
+.pack-claim-btn.is-owned,
+.pack-claim-btn:disabled {
+  border-color: #8c99a6;
+  background: linear-gradient(180deg, #cfd8e3 0%, #a5b2c2 100%);
+  color: #3c4856;
+  box-shadow: none;
+  cursor: default;
+}
+
+.pack-buy-web-btn {
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 2px solid #b87414;
+  background: linear-gradient(180deg, #ffe066 0%, #e69d18 100%);
+  color: #4a2808;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #8a540a;
+}
+
+/* Botón x2 Estrellas Recompensado en Fin de Partida */
+.btn-rewarded-double {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2.5px solid #8a34d6;
+  background: linear-gradient(180deg, #b56bff 0%, #7826c9 100%);
+  color: #fffdf5;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #4f148c, 0 5px 14px rgba(120, 38, 201, 0.28);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.btn-rewarded-double:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.btn-rewarded-double.claimed,
+.btn-rewarded-double:disabled {
+  border-color: #26943b;
+  background: linear-gradient(180deg, #dcfce7 0%, #bbf7d0 100%);
+  color: #166534;
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Modal de Anuncio Simulado (Local / Render) */
+.panel-ad-sim {
+  max-width: 380px !important;
+  z-index: 95;
+}
+
+.ad-sim-badge-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 12px;
+}
+
+.ad-sim-countdown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #fff6b3 0%, #f5bf32 65%, #c48210 100%);
+  border: 3px solid var(--wood-dark);
+  font-size: 21px;
+  font-weight: 900;
+  color: #4a2808;
+  box-shadow: 0 3px 0 #7a481a;
+}
+
+.ad-sim-cancel-btn {
+  width: 100%;
+  margin-top: 10px;
+}
+
+@media (max-width: 560px) {
+  .shop-packs-grid {
+    grid-template-columns: 1fr;
+  }
+  .pack-card.is-vip-card {
+    grid-column: span 1;
+  }
+}
+
 @media (max-width: 520px) {
   .top-chip span[data-i18n] {
     display: none;

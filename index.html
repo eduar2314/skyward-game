@@ -11,7 +11,8 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>SKYWARD // Ascenso Infinito y Multijugador</title>
-  <link rel="stylesheet" href="./style.css?v=43" />
+  <link rel="stylesheet" href="./style.css?v=44" />
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
 </head>
 <body>
   <!-- Pantalla de Carga animada SKYWARD -->
@@ -319,6 +320,7 @@
             </div>
 
             <div id="gameover-guest-wait" class="go-guest-wait hidden">⏳ Esperando a que el 👑 Líder inicie otra ronda...</div>
+            <button id="btn-gameover-double" class="btn-rewarded-double" type="button">🎬 +25 ⭐ EXTRA (VER VIDEO)</button>
             <button id="btn-gameover-retry" class="btn-primary" type="button">▶ <span data-i18n="btnPlayAgain">JUGAR DE NUEVO</span></button>
             <button id="btn-gameover-menu" class="btn-pill pill-gold btn-gameover-menu-full" type="button">🏠 <span data-i18n="btnMainMenu">MENÚ / MODOS</span></button>
           </div>
@@ -711,10 +713,14 @@
             <h1 class="embossed-title online-title-compact" data-i18n="shopTitle">TIENDA DE ESTRELLAS</h1>
 
             <div class="sky-modal-box">
-              <!-- Fila superior: Banco de Estrellas + Filtro En Propiedad / Por Comprar / Todo -->
+              <!-- Fila superior: Banco de Estrellas + Bono Rápido Gratis + Acceso Packs/VIP + Filtros -->
               <div class="shop-top-strip">
-                <div class="shop-wallet-pill">
-                  <strong id="shop-stars-bank">⭐ 20</strong>
+                <div class="shop-wallet-group">
+                  <div class="shop-wallet-pill">
+                    <strong id="shop-stars-bank">⭐ 20</strong>
+                  </div>
+                  <button id="btn-shop-quick-ad" class="shop-quick-ad-btn" type="button" title="Ver anuncio corto para ganar +75 estrellas">🎬 +75 ⭐</button>
+                  <button id="btn-shop-vip-tab" class="shop-vip-jump-btn" type="button" title="Ver Cofres de Estrellas y Pack VIP">👑 VIP / +⭐</button>
                 </div>
                 <div id="shop-filter-bar" class="shop-filter-bar" role="tablist">
                   <button type="button" class="shop-filter-btn active" data-shop-filter="all">✨ <span data-i18n="shopFilterAll">Todo</span></button>
@@ -779,6 +785,24 @@
           </div>
         </div>
 
+        <!-- Modal de Anuncio Recompensado (modo prueba fuera de CrazyGames) -->
+        <div id="overlay-ad-sim" class="overlay hidden">
+          <div class="panel panel-standard panel-ad-sim">
+            <div class="panel-ribbon online-ribbon-compact">🎬 RECOMPENSA ESTELAR 🎬</div>
+            <h1 id="ad-sim-title" class="embossed-title online-title-compact">🎬 ANUNCIO RECOMPENSADO</h1>
+            <div class="sky-modal-box">
+              <p id="ad-sim-sub" class="confirm-msg-text">Preparando tu recompensa...</p>
+              <div class="ad-sim-badge-wrap">
+                <span id="ad-sim-countdown" class="ad-sim-countdown">3s</span>
+              </div>
+              <div class="victory-progress-track">
+                <div id="ad-sim-fill" class="victory-progress-fill"></div>
+              </div>
+              <button id="btn-ad-sim-cancel" class="btn-confirm-cancel ad-sim-cancel-btn" type="button">✕ Cerrar sin recompensa</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Controles Multi-Táctiles Deslizables para Celular / PWA -->
         <div id="touch-controls" class="touch-controls">
           <div id="touch-dpad" class="touch-dpad" role="group" aria-label="Desliza para moverte a izquierda, derecha o agacharte">
@@ -796,6 +820,6 @@
     </main>
   </div>
 
-  <script type="module" src="./src/main.js?v=37"></script>
+  <script type="module" src="./src/main.js?v=38"></script>
 </body>
 </html>

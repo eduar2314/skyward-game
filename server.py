@@ -1075,6 +1075,7 @@ async def send_http_response(writer, status_line, content_type, body: bytes):
         f"HTTP/1.1 {status_line}\r\n"
         f"Content-Type: {content_type}\r\n"
         f"Content-Length: {len(body)}\r\n"
+        "Access-Control-Allow-Origin: *\r\n"
         "Cache-Control: no-store, no-cache, must-revalidate, max-age=0\r\n"
         "Pragma: no-cache\r\n"
         "Expires: 0\r\n"

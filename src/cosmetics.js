@@ -420,7 +420,8 @@ export class CosmeticsStore {
       equippedBackpack: 'none',
       equippedBoots: 'classic',
       equippedIcon: 'compass',
-      equippedVictory: 'classic'
+      equippedVictory: 'classic',
+      vipFounder: false
     };
   }
 
@@ -447,7 +448,8 @@ export class CosmeticsStore {
           equippedBackpack: p.equippedBackpack || 'none',
           equippedBoots: p.equippedBoots || 'classic',
           equippedIcon: p.equippedIcon || 'compass',
-          equippedVictory: p.equippedVictory || 'classic'
+          equippedVictory: p.equippedVictory || 'classic',
+          vipFounder: Boolean(p.vipFounder)
         };
       }
     } catch {
@@ -485,7 +487,8 @@ export class CosmeticsStore {
       `eq_pack:${this.data.equippedBackpack}`,
       `eq_boots:${this.data.equippedBoots}`,
       `eq_icon:${this.data.equippedIcon}`,
-      `eq_victory:${this.data.equippedVictory}`
+      `eq_victory:${this.data.equippedVictory}`,
+      ...(this.data.vipFounder ? ['vip:founder'] : [])
     ];
     return {
       stars: this.data.stars,
@@ -516,10 +519,12 @@ export class CosmeticsStore {
     let eqBoots = this.data.equippedBoots || 'classic';
     let eqIcon = this.data.equippedIcon || 'compass';
     let eqVictory = this.data.equippedVictory || 'classic';
+    let vipFounder = Boolean(this.data.vipFounder);
 
     for (const token of rawList) {
       if (typeof token !== 'string') continue;
-      if (token.startsWith('hat:')) ownedHats.push(token.slice(4));
+      if (token === 'vip:founder') vipFounder = true;
+      else if (token.startsWith('hat:')) ownedHats.push(token.slice(4));
       else if (token.startsWith('shirt:')) ownedShirts.push(token.slice(6));
       else if (token.startsWith('pack:')) ownedBackpacks.push(token.slice(5));
       else if (token.startsWith('boots:')) ownedBoots.push(token.slice(6));
@@ -563,7 +568,8 @@ export class CosmeticsStore {
       equippedBackpack: uniqBackpacks.includes(eqPack) ? eqPack : 'none',
       equippedBoots: uniqBoots.includes(eqBoots) ? eqBoots : 'classic',
       equippedIcon: uniqIcons.includes(eqIcon) ? eqIcon : 'compass',
-      equippedVictory: uniqVictories.includes(eqVictory) ? eqVictory : 'classic'
+      equippedVictory: uniqVictories.includes(eqVictory) ? eqVictory : 'classic',
+      vipFounder
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
@@ -574,6 +580,47 @@ export class CosmeticsStore {
   addStars(amount = 1) {
     if (amount <= 0) return;
     this.data.stars += amount;
+    this.save();
+  }
+
+  isVipFounder() {
+    return Boolean(this.data.vipFounder);
+  }
+
+  setVipFounder(flag = true) {
+    this.data.vipFounder = Boolean(flag);
+    this.save();
+  }
+
+  grantItem(category, id, autoEquip = false) {
+    const ownedKeyMap = {
+      skins: 'ownedSkins',
+      trails: 'ownedTrails',
+      hats: 'ownedHats',
+      shirts: 'ownedShirts',
+      backpacks: 'ownedBackpacks',
+      boots: 'ownedBoots',
+      icons: 'ownedIcons',
+      victories: 'ownedVictories'
+    };
+    const equipKeyMap = {
+      skins: 'equippedSkin',
+      trails: 'equippedTrail',
+      hats: 'equippedHat',
+      shirts: 'equippedShirt',
+      backpacks: 'equippedBackpack',
+      boots: 'equippedBoots',
+      icons: 'equippedIcon',
+      victories: 'equippedVictory'
+    };
+    const oKey = ownedKeyMap[category];
+    if (!oKey) return;
+    if (!this.data[oKey].includes(id)) {
+      this.data[oKey].push(id);
+    }
+    if (autoEquip && equipKeyMap[category]) {
+      this.data[equipKeyMap[category]] = id;
+    }
     this.save();
   }
 

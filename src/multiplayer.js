@@ -45,6 +45,15 @@ export class MultiplayerClient {
   }
 
   getWsUrl() {
+    const host = (window.location.hostname || '').toLowerCase();
+    const port = window.location.port || '';
+    const isLocalBackend = (host === 'localhost' || host === '127.0.0.1') && port === '8090';
+    const isRenderBackend = host.endsWith('.onrender.com');
+    // Cuando el juego corre en CrazyGames, Poki, itch.io o App Android (Capacitor),
+    // conecta directo al servidor oficial de producción en Render!
+    if (!isLocalBackend && !isRenderBackend) {
+      return 'wss://skyward-game.onrender.com/ws';
+    }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${window.location.host}/ws`;
   }
