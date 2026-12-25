@@ -1,15 +1,13 @@
 """
-Genera el paquete oficial `skyward-crazygames.zip` listo para subir a:
-  - CrazyGames Developer Portal (https://developer.crazygames.com/)
-  - Poki / itch.io / GameDistribution
-
-Incluye únicamente los archivos frontend estáticos con `index.html` en la raíz
-y rutas relativas limpias (POSIX forward slashes `/`).
+Genera tanto la carpeta limpia `skyward-crazygames/` (para subir directo a CrazyGames)
+como el archivo `skyward-crazygames.zip` (para itch.io / otros portales HTML5).
 """
 from pathlib import Path
+import shutil
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
+OUT_DIR = ROOT / "skyward-crazygames"
 OUT_ZIP = ROOT / "skyward-crazygames.zip"
 
 ROOT_FILES = [
@@ -21,19 +19,30 @@ ROOT_FILES = [
 ]
 
 
-def build_zip():
+def build_all():
+    if OUT_DIR.exists():
+        shutil.rmtree(OUT_DIR)
+    (OUT_DIR / "src").mkdir(parents=True, exist_ok=True)
+
+    for fname in ROOT_FILES:
+        fpath = ROOT / fname
+        if fpath.is_file():
+            shutil.copy2(fpath, OUT_DIR / fname)
+
+    for js_file in sorted((ROOT / "src").glob("*.js")):
+        shutil.copy2(js_file, OUT_DIR / "src" / js_file.name)
+
     with zipfile.ZipFile(OUT_ZIP, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for fname in ROOT_FILES:
             fpath = ROOT / fname
             if fpath.is_file():
                 zf.write(fpath, arcname=fname)
-        src_dir = ROOT / "src"
-        for js_file in sorted(src_dir.glob("*.js")):
+        for js_file in sorted((ROOT / "src").glob("*.js")):
             zf.write(js_file, arcname=f"src/{js_file.name}")
 
     size_kb = OUT_ZIP.stat().st_size / 1024.0
-    print(f"OK -> {OUT_ZIP} ({size_kb:.1f} KB)")
+    print(f"OK -> {OUT_DIR} & {OUT_ZIP} ({size_kb:.1f} KB)")
 
 
 if __name__ == "__main__":
-    build_zip()
+    build_all()

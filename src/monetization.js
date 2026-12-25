@@ -136,6 +136,10 @@ export class MonetizationManager {
     this.onPortalMuteChange = onPortalMuteChange || (() => {});
     this.dataHookInstalled = false;
     this.settingsHookInstalled = false;
+    this.wantLoadStarted = false;
+    this.wantLoadStopped = false;
+    this.sentLoadStart = false;
+    this.sentLoadStop = false;
 
     this.sdk = null;
     this.sdkReady = false;
@@ -202,6 +206,7 @@ export class MonetizationManager {
         this.sdkEnvironment = this.sdk.environment || 'crazygames';
         this.sdkReady = this.sdkEnvironment !== 'disabled';
         if (this.sdkReady) {
+          this.flushPendingLoadEvents();
           this.setupSdkDataSync();
           this.setupPortalSettingsAndMultiplayer();
         }
@@ -304,16 +309,26 @@ export class MonetizationManager {
     this.onPortalReady({ inviteRoom, isInstantMultiplayer: isInstantMp });
   }
 
-  loadingStart() {
-    if (this.sdkReady && this.sdk && this.sdk.game && typeof this.sdk.game.sdkGameLoadingStart === 'function') {
+  flushPendingLoadEvents() {
+    if (!this.sdkReady || !this.sdk || !this.sdk.game) return;
+    if (this.wantLoadStarted && !this.sentLoadStart && typeof this.sdk.game.sdkGameLoadingStart === 'function') {
+      this.sentLoadStart = true;
       try { this.sdk.game.sdkGameLoadingStart(); } catch {}
+    }
+    if (this.wantLoadStopped && !this.sentLoadStop && typeof this.sdk.game.sdkGameLoadingStop === 'function') {
+      this.sentLoadStop = true;
+      try { this.sdk.game.sdkGameLoadingStop(); } catch {}
     }
   }
 
+  loadingStart() {
+    this.wantLoadStarted = true;
+    this.flushPendingLoadEvents();
+  }
+
   loadingStop() {
-    if (this.sdkReady && this.sdk && this.sdk.game && typeof this.sdk.game.sdkGameLoadingStop === 'function') {
-      try { this.sdk.game.sdkGameLoadingStop(); } catch {}
-    }
+    this.wantLoadStopped = true;
+    this.flushPendingLoadEvents();
   }
 
   setGameplayActive(active) {
@@ -358,10 +373,8 @@ export class MonetizationManager {
   syncPortalInviteButton(roomCode) {
     if (!this.sdkReady || !this.sdk || !this.sdk.game) return;
     try {
-      if (roomCode && typeof this.sdk.game.showInviteButton === 'function') {
-        this.sdk.game.showInviteButton({ sala: roomCode });
-      } else if (!roomCode && typeof this.sdk.game.hideInviteButton === 'function') {
-        this.sdk.game.hideInviteButton();
+      if (roomCode && typeof this.sdk.game.inviteLink === 'function') {
+        this.sdk.game.inviteLink({ sala: roomCode });
       }
     } catch {}
   }
