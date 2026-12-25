@@ -2693,6 +2693,18 @@ game = new NightHawkGame(ranking, updateHud, handleStateChange, cosmetics, multi
 monetization = new MonetizationManager({
   getGame: () => game,
   cosmetics,
+  onCloudDataHydrated: () => {
+    cosmetics.data = cosmetics.load();
+    if (typeof ranking.loadEntries === 'function') {
+      ranking.entries = ranking.loadEntries();
+    }
+    inputPlayerName.value = ranking.getPlayerName();
+    renderProfileIconPicker();
+    updateAccountUi();
+    updateModeSelectorUi(false);
+    if (activeModal === 'shop') renderShop(false);
+    if (game) game.emitHud();
+  },
   onStateUpdate: () => {
     if (activeModal === 'shop') renderShop(false);
     if (game) game.emitHud();

@@ -12,6 +12,20 @@
 
 const MONETIZATION_STORAGE_KEY = 'skyward_monetization_v1';
 
+const SYNCED_SAVE_KEYS = [
+  'brisa_alta_cosmetics_v1',
+  'brisa_alta_ranking_v1',
+  'brisa_alta_player_v1',
+  'skyward_friends_v1',
+  'skyward_monetization_v1',
+  'skyward_game_mode_v1',
+  'skyward_lang_v1',
+  'skyward_checkpoint_free_v1',
+  'skyward_checkpoint_survival_v1',
+  'skyward_checkpoint_hardcore_v1',
+  'skyward_checkpoint_darkness_v1'
+];
+
 // Si más adelante creas Payment Links en Stripe para tu propia web (skyward-game.onrender.com),
 // solo pega aquí los enlaces; dentro de CrazyGames/Poki se ignoran automáticamente para cumplir sus reglas!
 export const OPTIONAL_WEB_CHECKOUT_LINKS = {
@@ -113,10 +127,12 @@ export const REWARD_PACKS = [
 ];
 
 export class MonetizationManager {
-  constructor({ getGame, cosmetics, onStateUpdate } = {}) {
+  constructor({ getGame, cosmetics, onStateUpdate, onCloudDataHydrated } = {}) {
     this.getGame = getGame || (() => null);
     this.cosmetics = cosmetics;
     this.onStateUpdate = onStateUpdate || (() => {});
+    this.onCloudDataHydrated = onCloudDataHydrated || (() => {});
+    this.dataHookInstalled = false;
 
     this.sdk = null;
     this.sdkReady = false;
@@ -182,6 +198,9 @@ export class MonetizationManager {
         this.sdk = window.CrazyGames.SDK;
         this.sdkEnvironment = this.sdk.environment || 'crazygames';
         this.sdkReady = this.sdkEnvironment !== 'disabled';
+        if (this.sdkReady) {
+          this.setupSdkDataSync();
+        }
         this.onStateUpdate();
         return true;
       } catch {
@@ -201,6 +220,48 @@ export class MonetizationManager {
           clearInterval(timer);
         }
       }, 350);
+    }
+  }
+
+  setupSdkDataSync() {
+    if (!this.sdk || !this.sdk.data) return;
+    const sdkData = this.sdk.data;
+    let hydratedAny = false;
+
+    for (const key of SYNCED_SAVE_KEYS) {
+      try {
+        const portalVal = sdkData.getItem(key);
+        const localVal = localStorage.getItem(key);
+        if (portalVal !== null && portalVal !== undefined && portalVal !== localVal) {
+          localStorage.setItem(key, portalVal);
+          hydratedAny = true;
+        } else if (localVal !== null && (portalVal === null || portalVal === undefined)) {
+          sdkData.setItem(key, localVal);
+        }
+      } catch {}
+    }
+
+    if (!this.dataHookInstalled) {
+      this.dataHookInstalled = true;
+      const origSet = localStorage.setItem.bind(localStorage);
+      const origRemove = localStorage.removeItem.bind(localStorage);
+      localStorage.setItem = (k, v) => {
+        origSet(k, v);
+        if (this.sdkReady && this.sdk && this.sdk.data && (SYNCED_SAVE_KEYS.includes(k) || String(k).startsWith('skyward_') || String(k).startsWith('brisa_'))) {
+          try { this.sdk.data.setItem(k, String(v)); } catch {}
+        }
+      };
+      localStorage.removeItem = (k) => {
+        origRemove(k);
+        if (this.sdkReady && this.sdk && this.sdk.data && (SYNCED_SAVE_KEYS.includes(k) || String(k).startsWith('skyward_') || String(k).startsWith('brisa_'))) {
+          try { this.sdk.data.removeItem(k); } catch {}
+        }
+      };
+    }
+
+    if (hydratedAny) {
+      this.progress = this.loadProgress();
+      this.onCloudDataHydrated();
     }
   }
 
